@@ -16,6 +16,7 @@ return {
         "js-debug-adapter",         -- <leader>td debug nearest test (ticket 04)
         "stylua",
         "shfmt",
+        "rust-analyzer",            -- Homebrew rust ships no rust-analyzer; rustaceanvim finds this one
       },
     },
   },
