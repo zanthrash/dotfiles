@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lesson 4 · Scroll, search, copy</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/quiz.js" defer></script>
+</head>
+<body>
+<header>
+  <div class="kicker">tmux · lesson 4 · ~10 min</div>
+  <h1>Scroll, search, copy: copy mode</h1>
+  <p class="lede">After this lesson you can scroll back through a pane's old output, search it, and copy a piece of it to your Mac clipboard, all from the keyboard.</p>
+</header>
+
+<div class="recall"><b>Warm-up, from memory:</b> what does each colour of the PR module mean, and which key shows the failing checks? (Lesson 3. One question in the quiz.)</div>
+
+<h2>1 · Why you need it</h2>
+<p>Inside tmux, Ghostty's own scrollback can't see what went past in a pane: tmux owns the screen. Each pane keeps its <em>own</em> history, and <b>copy mode</b> is how you move around in it.<sup class="cite">[1]</sup> Think of it as freezing the pane and putting a cursor on it.</p>
+<p>Your copy mode uses <b>vim keys</b> (<code>mode-keys vi</code> in your config), so you already know most of it.</p>
+
+<h2>2 · In, move, out</h2>
+<table>
+  <tr><th>Do</th><th>Keys</th></tr>
+  <tr><td>Enter copy mode</td><td><kbd>C-Space</kbd> <kbd>[</kbd> · or just scroll the mouse wheel up</td></tr>
+  <tr><td>Move</td><td><kbd>h</kbd> <kbd>j</kbd> <kbd>k</kbd> <kbd>l</kbd>, <kbd>w</kbd> <kbd>b</kbd>, <kbd>0</kbd> <kbd>$</kbd></td></tr>
+  <tr><td>Half a page up / down</td><td><kbd>Ctrl</kbd>+<kbd>u</kbd> / <kbd>Ctrl</kbd>+<kbd>d</kbd></td></tr>
+  <tr><td>Very top / back to bottom</td><td><kbd>g</kbd> / <kbd>G</kbd></td></tr>
+  <tr><td>Leave</td><td><kbd>q</kbd></td></tr>
+</table>
+<p>While you're in, a <b>scrollbar</b> shows on the pane's edge and a position counter shows top right. Both vanish when you leave. The program in the pane keeps running; you just stopped following it.</p>
+
+<h2>3 · Search</h2>
+<p>You enter copy mode at the <b>bottom</b>, so old stuff is <em>above</em> you:</p>
+<table>
+  <tr><th>Do</th><th>Keys</th></tr>
+  <tr><td>Search <b>up</b> (older), the usual one</td><td><kbd>?</kbd> word <kbd>Enter</kbd></td></tr>
+  <tr><td>Search down (newer)</td><td><kbd>/</kbd> word <kbd>Enter</kbd></td></tr>
+  <tr><td>Next / previous match</td><td><kbd>n</kbd> / <kbd>N</kbd></td></tr>
+</table>
+<p>Every match is highlighted blue; the current one is orange.</p>
+
+<h2>4 · Copy</h2>
+<ol>
+  <li>Move to the start, press <kbd>v</kbd> to start selecting.</li>
+  <li>Move to the end.</li>
+  <li><kbd>y</kbd> copies and leaves copy mode. It lands on your <b>Mac clipboard</b> (your config has <code>set-clipboard on</code>, so tmux hands it to Ghostty).<sup class="cite">[1]</sup> Paste anywhere with <kbd>Cmd</kbd>+<kbd>V</kbd>.</li>
+</ol>
+<p class="note"><kbd>Esc</kbd> only drops the selection. It does <em>not</em> leave copy mode. <kbd>q</kbd> leaves.</p>
+
+<h2>5 · The shortcut: <kbd>C-Space</kbd> <kbd>Tab</kbd></h2>
+<p>Often you just want <em>one thing</em> on screen: a path, a URL, a commit hash. <kbd>C-Space</kbd> <kbd>Tab</kbd> (the extrakto plugin) pulls every word, path and URL in the pane into a fuzzy list. Type a few letters, then:</p>
+<table>
+  <tr><th>Key</th><th>Does</th></tr>
+  <tr><td><kbd>Tab</kbd></td><td>types it into the pane, at your prompt</td></tr>
+  <tr><td><kbd>Enter</kbd></td><td>copies it to the clipboard</td></tr>
+</table>
+<p>Rule of thumb: <b>one word → <kbd>C-Space</kbd> <kbd>Tab</kbd></b>. A block of lines, or reading back → <b>copy mode</b>.</p>
+
+<h2>6 · Check yourself</h2>
+<p class="score" data-quiz-score></p>
+
+<div class="quiz" data-answer="b" data-why="Copy mode scrolls the pane's own history; Ghostty can't see it inside tmux.">
+  <p class="q">Claude printed a long error that scrolled off the top of its pane. How do you read it?</p>
+  <button data-choice="a">C-Space then z</button>
+  <button data-choice="b">C-Space then [</button>
+  <button data-choice="c">C-Space then s</button>
+  <button data-choice="d">C-Space then F</button>
+  <p class="fb"></p>
+</div>
+
+<div class="quiz" data-answer="c" data-why="You start at the bottom, so older output is above: ? searches up.">
+  <p class="q">You're in copy mode and want the last time <code>ERROR</code> appeared. What do you type?</p>
+  <button data-choice="a">Type / then ERROR</button>
+  <button data-choice="b">Type : then ERROR</button>
+  <button data-choice="c">Type ? then ERROR</button>
+  <button data-choice="d">Type n then ERROR</button>
+  <p class="fb"></p>
+</div>
+
+<div class="quiz" data-answer="a" data-why="One thing on screen → extrakto. Tab types it at your prompt.">
+  <p class="q">A commit hash is on screen and you want it at your shell prompt. Fewest keys?</p>
+  <button data-choice="a">C-Space then Tab</button>
+  <button data-choice="b">C-Space then [</button>
+  <button data-choice="c">C-Space then y</button>
+  <button data-choice="d">C-Space then v</button>
+  <p class="fb"></p>
+</div>
+
+<div class="quiz" data-answer="d" data-why="q leaves copy mode. Esc only clears the selection.">
+  <p class="q">You've finished reading back. How do you get back to typing?</p>
+  <button data-choice="a">Press i to leave</button>
+  <button data-choice="b">Press Esc to leave</button>
+  <button data-choice="c">Press Tab to leave</button>
+  <button data-choice="d">Press q to leave</button>
+  <p class="fb"></p>
+</div>
+
+<div class="quiz" data-answer="b" data-why="v starts the selection, y copies to the Mac clipboard and leaves.">
+  <p class="q">You've selected three lines with <kbd>v</kbd>. How do they get to your Mac clipboard?</p>
+  <button data-choice="a">Press p to copy</button>
+  <button data-choice="b">Press y to copy</button>
+  <button data-choice="c">Press c to copy</button>
+  <button data-choice="d">Press x to copy</button>
+  <p class="fb"></p>
+</div>
+
+<div class="quiz" data-answer="a" data-why="The text after the PR number is the review result; ● changes means a reviewer requested changes.">
+  <p class="q">Lesson 3 recall: the PR module ends in <b>● changes</b>. What happened?</p>
+  <button data-choice="a">A reviewer asked for changes</button>
+  <button data-choice="b">Checks are still running now</button>
+  <button data-choice="c">Your branch has local changes</button>
+  <button data-choice="d">The PR has merge conflicts</button>
+  <p class="fb"></p>
+</div>
+
+<h2>7 · Do it for real (5 minutes)</h2>
+<p>In any session's <b>shell</b> window (<kbd>C-Space</kbd> <kbd>2</kbd>):</p>
+<ol class="tasks">
+  <li><label><input type="checkbox"> Run <code>seq 500</code>. <kbd>C-Space</kbd> <kbd>[</kbd>, then <kbd>Ctrl</kbd>+<kbd>u</kbd> a few times, <kbd>g</kbd> to the top, <kbd>G</kbd> back down, <kbd>q</kbd> out.</label></li>
+  <li><label><input type="checkbox"> <kbd>C-Space</kbd> <kbd>[</kbd>, <kbd>?</kbd> <code>25</code> <kbd>Enter</kbd>, then <kbd>n</kbd> a few times. Watch the orange match hop up through older lines.</label></li>
+  <li><label><input type="checkbox"> Still in copy mode: <kbd>v</kbd>, <kbd>j</kbd> <kbd>j</kbd>, <kbd>y</kbd>. Go to the Claude pane (<kbd>C-Space</kbd> <kbd>1</kbd>, <kbd>Ctrl</kbd>+<kbd>l</kbd>) and <kbd>Cmd</kbd>+<kbd>V</kbd>. Delete it before sending.</label></li>
+  <li><label><input type="checkbox"> Back in the shell: <code>git log --oneline -5</code>, then <kbd>C-Space</kbd> <kbd>Tab</kbd>, type part of a hash, <kbd>Tab</kbd>. It's at your prompt.</label></li>
+</ol>
+
+<h2>Read next</h2>
+<p><b>Primary source:</b> <a href="https://github.com/tmux/tmux/wiki/Getting-Started#copy-and-paste">tmux wiki: Getting Started, "Copy and paste"</a> (about 5 minutes). Your keys are the <i>vi</i> column. For <kbd>C-Space</kbd> <kbd>Tab</kbd>: the <a href="https://github.com/laktak/extrakto">extrakto README</a>.</p>
+<p>Quick reference: <a href="../reference/layers-and-moves.html">Layers and moves</a> (now with copy mode) · Previous: <a href="0003-who-needs-me.html">Lesson 3</a> · Your guide: <a href="../../../terminal-workflow.md">terminal-workflow.md</a></p>
+
+<p class="note"><b>Stuck or curious?</b> Ask me (your agent), e.g. "can I copy a rectangle of text?" or "where does my copy go if the clipboard doesn't work?".</p>
+
+<footer>
+  <p class="cite">[1] tmux wiki, <a href="https://github.com/tmux/tmux/wiki/Getting-Started#copy-and-paste">Getting Started, "Copy and paste"</a>; tmux manual, <a href="https://man.openbsd.org/tmux.1#set-clipboard">set-clipboard</a>.</p>
+  <nav class="lessons noprint"><a href="0003-who-needs-me.html">← Lesson 3</a><span>Next: lesson 5 (coming)</span></nav>
+</footer>
+</body>
+</html>
