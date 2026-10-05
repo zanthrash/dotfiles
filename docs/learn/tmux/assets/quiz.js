@@ -24,7 +24,7 @@ document.addEventListener("DOMContentLoaded", () => {
         const right = btn.dataset.choice === answer;
         if (!tried) { tried = true; answered++; if (right) firstTryRight++; update(); }
         btn.classList.add(right ? "right" : "wrong");
-        fb.textContent = right ? `✓ ${quiz.dataset.why}` : "✗ Not quite. Think about the layers and try again.";
+        fb.textContent = right ? `✓ ${quiz.dataset.why}` : "✗ Not quite. Try again.";
       });
     });
   });

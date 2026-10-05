@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lesson 2 · One branch, one session</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/quiz.js" defer></script>
+</head>
+<body>
+<header>
+  <div class="kicker">tmux · lesson 2 · ~10 min</div>
+  <h1>One branch, one session</h1>
+  <p class="lede">After this lesson you can start a piece of work, jump in and out of it, and clean it up. Three keys: <kbd>N</kbd>, <kbd>O</kbd>, <kbd>X</kbd>.</p>
+</header>
+
+<div class="recall"><b>Warm-up, from memory (no scrolling back):</b> name the four layers, biggest to smallest. Which key takes you back to the session you were just in? Answers are in the quiz below.</div>
+
+<h2>1 · A worktree is a second folder</h2>
+<p>Normally one repo = one folder = one branch at a time. Switching branch means stashing, waiting, losing your place.</p>
+<p>A <b>worktree</b> is a second folder of the <em>same</em> repo, checked out on a different branch. Both share the same history, so a commit in one is visible from the other.<sup class="cite">[1]</sup> Yours live in <code>~/work/.worktrees/&lt;repo&gt;.&lt;branch&gt;</code>.</p>
+<pre>~/work/web-app                      main         ← session web-app
+~/work/.worktrees/web-app.add-login  add-login    ← session web-app_add-login</pre>
+<p>Your rule: <b>one branch → one worktree → one tmux session</b>. Each gets its own nvim, its own Claude, its own shell. Nothing bleeds between them.</p>
+
+<h2>2 · The three keys</h2>
+<table>
+  <tr><th>When</th><th>Press</th><th>What happens</th></tr>
+  <tr><td>Start new work</td><td><kbd>C-Space</kbd> <kbd>N</kbd></td><td>Asks a branch name. Makes the worktree from <code>main</code>, opens its session (nvim | Claude, shell).</td></tr>
+  <tr><td>Open a branch that already exists (yours, or a PR to review)</td><td><kbd>C-Space</kbd> <kbd>O</kbd></td><td>Asks a branch name. Reuses its worktree if there is one, else fetches it and makes one. Opens its session.</td></tr>
+  <tr><td>Finished</td><td><kbd>C-Space</kbd> <kbd>X</kbd></td><td>Checks for loose work, removes the worktree, drops you in the app's main session, closes this one.</td></tr>
+</table>
+<p class="note">Run <kbd>N</kbd> and <kbd>O</kbd> from <em>any</em> session of the app you want. They use the folder you're in to know which repo.</p>
+
+<h2>3 · <kbd>X</kbd> asks before it throws anything away</h2>
+<p>Before removing, <kbd>C-Space</kbd> <kbd>X</kbd> looks for three things:</p>
+<ul>
+  <li>files you changed but didn't commit,</li>
+  <li>commits that aren't on GitHub yet,</li>
+  <li>PRs from this branch that are still open.</li>
+</ul>
+<p>Found something? It lists it and asks. <kbd>y</kbd> = throw it away anyway, anything else = stop. It never removes the main checkout, and a branch with unmerged commits is kept, so you can always <kbd>O</kbd>pen it again. Full details: <a href="../../../terminal-workflow.md">guide, "Finish a unit of work"</a>.</p>
+
+<h2>4 · Moving between units of work</h2>
+<p>Nothing new here: each unit is a <b>session</b>, so lesson 1's session keys do the job. <kbd>C-Space</kbd> <kbd>s</kbd> to pick one (type part of the branch name to filter), <kbd>C-Space</kbd> <kbd>L</kbd> to bounce back.</p>
+
+<h2>5 · Check yourself</h2>
+<p class="score" data-quiz-score></p>
+
+<div class="quiz" data-answer="c" data-why="Biggest to smallest: server, session, window, pane. L jumps back to the last session.">
+  <p class="q">You just jumped to another app's session. Which keys take you straight back?</p>
+  <button data-choice="a">C-Space then s</button>
+  <button data-choice="b">C-Space then z</button>
+  <button data-choice="c">C-Space then L</button>
+  <button data-choice="d">C-Space then d</button>
+  <p class="fb"></p>
+</div>
+
+<div class="quiz" data-answer="a" data-why="Same repo, same history, a different branch checked out in its own folder.">
+  <p class="q">What does a worktree give you?</p>
+  <button data-choice="a">A second folder, another branch</button>
+  <button data-choice="b">A second window, same branch</button>
+  <button data-choice="c">A second pane, same folder</button>
+  <button data-choice="d">A second server, new config</button>
+  <p class="fb"></p>
+</div>
+
+<div class="quiz" data-answer="b" data-why="The branch already exists on GitHub, so it's O (open), not N (new).">
+  <p class="q">A teammate asks you to review their branch <code>fix-cart</code>. Which keys?</p>
+  <button data-choice="a">C-Space then N</button>
+  <button data-choice="b">C-Space then O</button>
+  <button data-choice="c">C-Space then X</button>
+  <button data-choice="d">C-Space then g</button>
+  <p class="fb"></p>
+</div>
+
+<div class="quiz" data-answer="d" data-why="X lists the loose work and asks. Only y throws it away.">
+  <p class="q">You press <kbd>C-Space</kbd> <kbd>X</kbd> with changes you never committed. What happens?</p>
+  <button data-choice="a">It deletes them without asking</button>
+  <button data-choice="b">It commits them for you</button>
+  <button data-choice="c">It refuses and does nothing</button>
+  <button data-choice="d">It asks before throwing away</button>
+  <p class="fb"></p>
+</div>
+
+<div class="quiz" data-answer="a" data-why="X closes the worktree's session and moves you to the app's main session first.">
+  <p class="q">After <kbd>C-Space</kbd> <kbd>X</kbd> finishes, where are you?</p>
+  <button data-choice="a">In the app's main session</button>
+  <button data-choice="b">In a shell outside tmux</button>
+  <button data-choice="c">In the gh-dash dash session</button>
+  <button data-choice="d">In the last session used</button>
+  <p class="fb"></p>
+</div>
+
+<div class="quiz" data-answer="b" data-why="Ctrl+l moves right, no prefix. That's the pane layer, from lesson 1.">
+  <p class="q">In the new session, nvim is on the left and Claude on the right. One key to Claude?</p>
+  <button data-choice="a">Ctrl then h</button>
+  <button data-choice="b">Ctrl then l</button>
+  <button data-choice="c">Space then l</button>
+  <button data-choice="d">Alt then l</button>
+  <p class="fb"></p>
+</div>
+
+<h2>6 · Do it for real (5 minutes)</h2>
+<p>Use any app. The branch is throwaway; nothing gets pushed.</p>
+<ol class="tasks">
+  <li><label><input type="checkbox"> In an app's main session: <kbd>C-Space</kbd> <kbd>N</kbd> → type <code>try-lesson-2</code> → Enter. Read the green module: what's the new session called?</label></li>
+  <li><label><input type="checkbox"> <kbd>C-Space</kbd> <kbd>L</kbd> back to main, <kbd>C-Space</kbd> <kbd>L</kbd> again into the worktree. Notice main's nvim didn't move.</label></li>
+  <li><label><input type="checkbox"> In the worktree's <b>shell</b> window (<kbd>C-Space</kbd> <kbd>2</kbd>): <code>touch junk.txt</code>. Then <kbd>C-Space</kbd> <kbd>X</kbd>. It should flag <code>junk.txt</code>. Press <kbd>n</kbd> to stop, then Enter to close the popup.</label></li>
+  <li><label><input type="checkbox"> <kbd>C-Space</kbd> <kbd>X</kbd> again, this time <kbd>y</kbd>. You land in main. <kbd>C-Space</kbd> <kbd>s</kbd> and type <code>try</code>: the session is gone.</label></li>
+</ol>
+
+<h2>Read next</h2>
+<p><b>Primary source:</b> <a href="https://git-scm.com/docs/git-worktree">git docs: git-worktree</a>, just the <i>Description</i> section (about 5 minutes). Written by the git project. <kbd>N</kbd>/<kbd>O</kbd>/<kbd>X</kbd> are this, plus a tmux session on top.</p>
+<p>Quick reference: <a href="../reference/layers-and-moves.html">Layers and moves</a> (now with units of work) · Previous: <a href="0001-where-am-i.html">Lesson 1</a> · Your guide: <a href="../../../terminal-workflow.md">terminal-workflow.md</a></p>
+
+<p class="note"><b>Stuck or curious?</b> Ask me (your agent), e.g. "what does <code>work new</code> actually run?" or "why one session per branch and not one window?".</p>
+
+<footer>
+  <p class="cite">[1] git docs, <a href="https://git-scm.com/docs/git-worktree">git-worktree</a>, Description: one repository, several working trees, each on its own branch.</p>
+  <nav class="lessons noprint"><a href="0001-where-am-i.html">← Lesson 1</a><span>Next: lesson 3 (coming)</span></nav>
+</footer>
+</body>
+</html>

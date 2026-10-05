@@ -10,7 +10,7 @@
 <header>
   <div class="kicker">tmux · reference</div>
   <h1>Layers and moves</h1>
-  <p class="lede">From lesson 1. Prefix = <kbd>Ctrl</kbd>+<kbd>Space</kbd>, written <kbd>C-Space</kbd>.</p>
+  <p class="lede">From lessons 1–2. Prefix = <kbd>Ctrl</kbd>+<kbd>Space</kbd>, written <kbd>C-Space</kbd>.</p>
 </header>
 
 <pre>server   keeps everything alive (closing Ghostty doesn't stop it)
@@ -21,13 +21,17 @@
 <table>
   <tr><th>Move</th><th>Keys</th></tr>
   <tr><td>Session: pick / last</td><td><kbd>C-Space</kbd> <kbd>s</kbd> · <kbd>C-Space</kbd> <kbd>L</kbd></td></tr>
-  <tr><td>Window N</td><td><kbd>C-Space</kbd> <kbd>N</kbd>(number)</td></tr>
+  <tr><td>Window N</td><td><kbd>C-Space</kbd> <kbd>1</kbd> / <kbd>2</kbd> …</td></tr>
   <tr><td>Pane / nvim split</td><td><kbd>Ctrl</kbd>+<kbd>h j k l</kbd> (no prefix)</td></tr>
   <tr><td>Resize pane</td><td><kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>h j k l</kbd></td></tr>
   <tr><td>Zoom pane</td><td><kbd>C-Space</kbd> <kbd>z</kbd></td></tr>
   <tr><td>Detach · reattach</td><td><kbd>C-Space</kbd> <kbd>d</kbd> · <code>tmux a</code></td></tr>
+  <tr><th colspan="2">Units of work (lesson 2): one branch = one worktree = one session</th></tr>
+  <tr><td>Start new branch</td><td><kbd>C-Space</kbd> <kbd>N</kbd></td></tr>
+  <tr><td>Open existing branch / PR</td><td><kbd>C-Space</kbd> <kbd>O</kbd></td></tr>
+  <tr><td>Finish (asks if loose work)</td><td><kbd>C-Space</kbd> <kbd>X</kbd></td></tr>
   <tr><td>Lost</td><td><kbd>C-Space</kbd> <kbd>Space</kbd> (menu) · <kbd>C-Space</kbd> <kbd>K</kbd> (my keys)</td></tr>
 </table>
-<p class="cite">Source: <a href="https://github.com/tmux/tmux/wiki/Getting-Started">tmux wiki, Getting Started</a> · Lesson: <a href="../lessons/0001-where-am-i.html">0001 Where am I?</a></p>
+<p class="cite">Source: <a href="https://github.com/tmux/tmux/wiki/Getting-Started">tmux wiki, Getting Started</a> · <a href="https://git-scm.com/docs/git-worktree">git-worktree</a> · Lessons: <a href="../lessons/0001-where-am-i.html">0001</a>, <a href="../lessons/0002-one-branch-one-session.html">0002</a></p>
 </body>
 </html>
