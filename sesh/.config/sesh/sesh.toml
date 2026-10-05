@@ -1,0 +1,27 @@
+# Terminal workflow 2026, ticket 05. One session = one worktree.
+# Worktrees live in ~/work/.worktrees/<repo>.<branch>; naming each after its own root keeps names readable.
+git_namer_use_worktree_root = true
+sort_order = ["tmux", "config", "zoxide"]
+# Machine/work-specific pinned sessions live in work.toml (git-ignored). Missing file = sesh error,
+# so bootstrap copies work.toml.example → work.toml (terminal-workflow 16).
+import = ["~/.config/sesh/work.toml"]
+
+# Every new session: window 1 "code" = nvim | Claude CLI, window 2 "shell".
+# sesh 2.31 ignores default_session.windows; windows must sit on [[session]]/[[wildcard]].
+[default_session]
+# Claude starts inside fish (exit Claude → prompt stays) after nvim has opened its IDE server.
+startup_command = "tmux rename-window code; tmux split-window -dh -l 40% -c $PWD \"fish -C 'sleep 2; claude --ide'\"; nvim"
+windows = ["shell"]
+
+[[wildcard]]
+pattern = "~/work/**"
+windows = ["shell"]
+
+[[window]]
+name = "shell"
+
+# Always-on PR dashboard (tmux prefix g). Single window, no nvim/Claude.
+[[session]]
+name = "dash"
+path = "~"
+startup_command = "gh dash"

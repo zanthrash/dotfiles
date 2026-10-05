@@ -27,3 +27,8 @@ function fuck -d "Correct your previous console command"
         builtin history merge
     end
 end
+
+# emwt + linkai retired 2026-10-04: `work new` + wt's copy-ignored hook replace them (terminal-workflow 07).
+
+alias cc claude
+alias ccd "claude --dangerously-skip-permissions"

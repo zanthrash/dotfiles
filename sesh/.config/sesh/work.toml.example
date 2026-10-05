@@ -1,0 +1,7 @@
+# Copy to work.toml (git-ignored) and pin your own repos. Imported by sesh.toml; must exist.
+# Names must equal the folder name so `sesh connect <path>` reuses the session.
+
+# [[session]]
+# name = "my-app"
+# path = "~/work/my-app"
+# windows = ["shell"]

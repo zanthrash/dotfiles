@@ -1,0 +1,15 @@
+# worktrunk user config. Terminal workflow 2026, ticket 07.
+# wt's job: create/switch/remove worktrees and make them ready. It never touches tmux/sesh;
+# the fish `work` function orders wt then sesh.
+
+# ~/work/.worktrees/<repo>.<branch>: keeps ~/work to real repos; sesh names the session after this dir.
+worktree-path = "{{ repo_path }}/../.worktrees/{{ repo }}.{{ branch | sanitize }}"
+
+# Copy every gitignored file from the main worktree (env files, node_modules, .next, .gradle, AI symlinks)
+# via APFS reflink. Replaces emwt's env copy + linkai + npm install.
+# ponytail: no per-language install; if a branch changes the lockfile, run the install by hand.
+[pre-start]
+copy = "wt step copy-ignored"
+
+[step.copy-ignored]
+exclude = [".claude/worktrees/"]
