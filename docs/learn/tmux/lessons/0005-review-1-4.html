@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lesson 5 · Review 1–4</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/quiz.js" defer></script>
+</head>
+<body>
+<header>
+  <div class="kicker">tmux · lesson 5 · review · ~10 min</div>
+  <h1>Review: lessons 1–4, all mixed up</h1>
+  <p class="lede">No new keys. This one makes the old ones stick: recall from memory, then mixed scenarios, then one real run-through. Copy mode gets extra practice.</p>
+</header>
+
+<h2>1 · Recall first (don't scroll up, don't open the cheat sheet)</h2>
+<p>Say each answer out loud <em>before</em> you open it. Getting it wrong here is fine; that's the bit that builds memory.<sup class="cite">[1]</sup></p>
+<details><summary>Back to the session you were just in</summary><p><kbd>C-Space</kbd> <kbd>L</kbd></p></details>
+<details><summary>Start new work on a new branch · open an existing branch · finish</summary><p><kbd>C-Space</kbd> <kbd>N</kbd> · <kbd>C-Space</kbd> <kbd>O</kbd> · <kbd>C-Space</kbd> <kbd>X</kbd></p></details>
+<details><summary>Jump to a Claude that's waiting</summary><p><kbd>C-Space</kbd> <kbd>a</kbd> (again to cycle)</p></details>
+<details><summary>Why is my PR red? · all my PRs</summary><p><kbd>C-Space</kbd> <kbd>F</kbd> (<kbd>o</kbd> opens the failure) · <kbd>C-Space</kbd> <kbd>g</kbd> (<kbd>o</kbd> browser, <kbd>T</kbd> session)</p></details>
+<details><summary>Enter copy mode · leave it</summary><p><kbd>C-Space</kbd> <kbd>[</kbd> · <kbd>q</kbd> (not <kbd>Esc</kbd>: that only drops the selection)</p></details>
+<details><summary>In copy mode: search for older output</summary><p><kbd>?</kbd> word <kbd>Enter</kbd>, then <kbd>n</kbd>. You start at the bottom, so older = up = <kbd>?</kbd>.</p></details>
+<details><summary>In copy mode: select, copy to the Mac clipboard</summary><p><kbd>v</kbd> to start, move, <kbd>y</kbd>. Paste with <kbd>Cmd</kbd>+<kbd>V</kbd>.</p></details>
+<details><summary>Grab one hash/path/URL: into the prompt · onto the clipboard</summary><p><kbd>C-Space</kbd> <kbd>Tab</kbd>, then <kbd>Tab</kbd> · <kbd>Enter</kbd></p></details>
+
+<h2>2 · Mixed scenarios</h2>
+<p class="score" data-quiz-score></p>
+
+<div class="quiz" data-answer="c" data-why="You start at the bottom; older output is above, so ? searches up.">
+  <p class="q">An error scrolled far up in the pane. You've pressed <kbd>C-Space</kbd> <kbd>[</kbd>. What next?</p>
+  <button data-choice="a">/ then the word</button>
+  <button data-choice="b">: then the word</button>
+  <button data-choice="c">? then the word</button>
+  <button data-choice="d">n then the word</button>
+  <p class="fb"></p>
+</div>
+
+<div class="quiz" data-answer="b" data-why="a jumps to the next waiting Claude, in any session. L only goes to the last one.">
+  <p class="q">You hear a Claude finish, but you're in a different app's session. Fewest keys?</p>
+  <button data-choice="a">C-Space then L</button>
+  <button data-choice="b">C-Space then a</button>
+  <button data-choice="c">C-Space then s</button>
+  <button data-choice="d">C-Space then g</button>
+  <p class="fb"></p>
+</div>
+
+<div class="quiz" data-answer="a" data-why="Esc only clears the selection. q is what leaves copy mode.">
+  <p class="q">You pressed <kbd>Esc</kbd> in copy mode, but the pane is still frozen. Why?</p>
+  <button data-choice="a">Esc only clears the selection</button>
+  <button data-choice="b">Esc must be pressed twice quickly</button>
+  <button data-choice="c">Esc is unbound inside tmux</button>
+  <button data-choice="d">The pane's program has crashed</button>
+  <p class="fb"></p>
+</div>
+
+<div class="quiz" data-answer="d" data-why="In the extrakto list, Enter copies to the clipboard; Tab types it at your prompt.">
+  <p class="q">In the <kbd>C-Space</kbd> <kbd>Tab</kbd> list, you want a URL on your clipboard, not your prompt.</p>
+  <button data-choice="a">Press Tab on it</button>
+  <button data-choice="b">Press y on it</button>
+  <button data-choice="c">Press v on it</button>
+  <button data-choice="d">Press Enter on it</button>
+  <p class="fb"></p>
+</div>
+
+<div class="quiz" data-answer="a" data-why="Several lines → copy mode: v starts the selection, y copies. extrakto picks single items.">
+  <p class="q">You want three whole lines of a stack trace for a Slack message.</p>
+  <button data-choice="a">copy mode, v then y</button>
+  <button data-choice="b">extrakto, Tab then Enter</button>
+  <button data-choice="c">copy mode, y then v</button>
+  <button data-choice="d">extrakto, Enter then Tab</button>
+  <p class="fb"></p>
+</div>
+
+<div class="quiz" data-answer="c" data-why="The branch is already on GitHub, so it's O. N would make a brand-new branch.">
+  <p class="q">A teammate's branch exists only on GitHub. You want it running locally.</p>
+  <button data-choice="a">C-Space then N</button>
+  <button data-choice="b">C-Space then X</button>
+  <button data-choice="c">C-Space then O</button>
+  <button data-choice="d">C-Space then [</button>
+  <p class="fb"></p>
+</div>
+
+<div class="quiz" data-answer="b" data-why="Yellow with a number = that many checks still running.">
+  <p class="q">The PR module is yellow: <b>3472 … 4</b>. What does it mean?</p>
+  <button data-choice="a">Four checks have already failed</button>
+  <button data-choice="b">Four checks are still running</button>
+  <button data-choice="c">Four reviewers have approved it</button>
+  <button data-choice="d">Four comments are waiting unread</button>
+  <p class="fb"></p>
+</div>
+
+<div class="quiz" data-answer="d" data-why="One branch = one worktree = one session.">
+  <p class="q">In your setup, which layer is one unit of work?</p>
+  <button data-choice="a">A pane, one per branch</button>
+  <button data-choice="b">A window, one per branch</button>
+  <button data-choice="c">A server, one per branch</button>
+  <button data-choice="d">A session, one per branch</button>
+  <p class="fb"></p>
+</div>
+
+<h2>3 · One real run-through (5 minutes, no cheat sheet)</h2>
+<p>Do it in one go. If you have to look something up, note which step: that's what I'll re-teach.</p>
+<ol class="tasks">
+  <li><label><input type="checkbox"> In any app: start new work on branch <code>try-review</code>.</label></li>
+  <li><label><input type="checkbox"> In its shell window, run <code>seq 300</code>. Find <code>150</code> by searching up, select that line and the next two, copy them.</label></li>
+  <li><label><input type="checkbox"> Go to its Claude pane and paste (don't send). Then leave copy mode if you're still in it.</label></li>
+  <li><label><input type="checkbox"> Run <code>git log --oneline -3</code> in the shell, and put one hash on your prompt without typing it.</label></li>
+  <li><label><input type="checkbox"> Bounce to the session you came from and back, then finish the work (say <kbd>y</kbd> if it asks).</label></li>
+</ol>
+
+<h2>Read next</h2>
+<p><b>Primary source:</b> re-read <a href="https://github.com/tmux/tmux/wiki/Getting-Started#copy-and-paste">tmux wiki: "Copy and paste"</a>, the weakest area so far. Five minutes, vi column only.</p>
+<p>Quick reference: <a href="../reference/layers-and-moves.html">Layers and moves</a> · Lessons: <a href="0001-where-am-i.html">1</a> · <a href="0002-one-branch-one-session.html">2</a> · <a href="0003-who-needs-me.html">3</a> · <a href="0004-scroll-search-copy.html">4</a></p>
+
+<p class="note"><b>Stuck or curious?</b> Ask me (your agent) about anything that tripped you up. Tell me which questions you missed too; I'll bring them back in later lessons.</p>
+
+<footer>
+  <p class="cite">[1] Retrieval practice: trying to recall before checking strengthens memory more than re-reading. See Roediger &amp; Karpicke (2006), <a href="https://doi.org/10.1111/j.1467-9280.2006.01693.x">"Test-Enhanced Learning"</a>, <i>Psychological Science</i>.</p>
+  <nav class="lessons noprint"><a href="0004-scroll-search-copy.html">← Lesson 4</a><span>Next: lesson 6 (coming)</span></nav>
+</footer>
+</body>
+</html>
