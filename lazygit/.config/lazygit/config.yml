@@ -1,0 +1,10 @@
+# lazygit. Terminal workflow 2026, ticket 10. Found via XDG_CONFIG_HOME=~/.config (set in fish).
+# Conflicts: quit lazygit, resolve in nvim with diffview (<leader>gm), come back to continue the rebase.
+gui:
+  showRandomTip: false
+disableStartupPopups: true
+git:
+  pagers:
+    - pager: delta --dark --paging=never
+os:
+  editPreset: nvim-remote # `e` opens files in the nvim that launched lazygit

@@ -1,0 +1,36 @@
+# Shared git config (dotfiles). Terminal workflow 2026, ticket 10.
+# Identity + credential helpers live in ~/.gitconfig.local (machine-local, not committed).
+[push]
+  default = current
+  followTags = true
+
+[alias]
+  lg = log --graph --pretty=format:'%Cred%h%Creset -%C(yellow)%d%Creset %s %Cgreen(%cr) %C(bold blue)<%an>%Creset' --abbrev-commit --date=relative
+  f = checkout -b
+  co = checkout
+  su = pull origin main --rebase
+  sync = pull origin main --rebase
+
+[core]
+	editor = vim
+	pager = delta
+[merge]
+	tool = diffview
+	conflictstyle = zdiff3
+[mergetool "diffview"]
+	cmd = nvim -n -c DiffviewOpen \"$MERGED\"
+[mergetool]
+	prompt = false
+	keepBackup = false
+[rerere]
+	enabled = true
+[interactive]
+	diffFilter = delta --color-only
+[delta]
+	navigate = true
+[rebase]
+	autoStash = true
+[fetch]
+	prune = true
+[include]
+	path = ~/.gitconfig.local
