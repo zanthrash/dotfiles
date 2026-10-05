@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lesson 1 · Where am I? Four layers, one key</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/quiz.js" defer></script>
+</head>
+<body>
+<header>
+  <div class="kicker">tmux · lesson 1 · ~10 min</div>
+  <h1>Where am I? Four layers, one key</h1>
+  <p class="lede">After this lesson you can look at your status bar, say exactly where you are, and get to any session, window or pane in two keys or fewer.</p>
+</header>
+
+<h2>1 · Four boxes inside each other</h2>
+<p>tmux is boxes inside boxes. From biggest to smallest:</p>
+<table>
+  <tr><th>Layer</th><th>What it is</th><th>In your setup</th></tr>
+  <tr><td><b>server</b></td><td>The program in the background that keeps everything running. You never see it.<sup class="cite">[1]</sup></td><td>Started the first time you run <code>tmux</code>. Survives closing Ghostty.</td></tr>
+  <tr><td><b>session</b></td><td>A named group of windows. It has one current window.<sup class="cite">[1]</sup></td><td>One per checkout: an app's main repo, or one worktree (one branch).</td></tr>
+  <tr><td><b>window</b></td><td>A full screen inside a session, with a number. Like a browser tab.<sup class="cite">[1]</sup></td><td>Every session starts with <b>1 code</b> and <b>2 shell</b>.</td></tr>
+  <tr><td><b>pane</b></td><td>A rectangle inside a window where a program actually runs.<sup class="cite">[1]</sup></td><td>The code window has two: nvim on the left, Claude on the right.</td></tr>
+</table>
+<p>Ghostty is just a <b>client</b>: a window that looks <em>into</em> the server. Close it and nothing inside stops.<sup class="cite">[1]</sup></p>
+
+<h2>2 · Read it off your status bar</h2>
+<div class="bar">
+  <span class="pill"><span class="c" style="background:#9ece6a">session</span><span class="t">orders-service</span></span>
+  <span class="pill"><span class="t">code</span><span class="c" style="background:#ff9e64">1</span></span>
+  <span class="pill"><span class="t">fish</span><span class="c" style="background:#7aa2f7">2</span></span>
+</div>
+<ul>
+  <li><b>Green module, left</b> = the <b>session</b> you're in. It turns orange while the prefix is armed.</li>
+  <li><b>Each [name][number] module</b> = a <b>window</b>. The <span style="color:var(--orange)"><b>orange</b></span> number is the one you're looking at.</li>
+  <li><b>Panes</b> show as splits on screen. When there are 2+, each gets a label on its border.</li>
+</ul>
+
+<div class="recall"><b>Say it out loud before scrolling on:</b> the four layers, biggest to smallest, and which one Ghostty is <em>not</em>.</div>
+
+<h2>3 · The prefix</h2>
+<p>tmux listens for one special key, the <b>prefix</b>, and treats the next key as a tmux command.<sup class="cite">[1]</sup> Yours is <kbd>Ctrl</kbd>+<kbd>Space</kbd> (stock tmux uses <kbd>Ctrl</kbd>+<kbd>b</kbd>). Press it, let go, then press the next key. Pressing it twice sends a real <kbd>Ctrl</kbd>+<kbd>Space</kbd> to the program.</p>
+
+<h2>4 · One move per layer</h2>
+<table>
+  <tr><th>To change…</th><th>Press</th><th>Keys</th></tr>
+  <tr><td>session</td><td><kbd>C-Space</kbd> <kbd>s</kbd> (pick) · <kbd>C-Space</kbd> <kbd>L</kbd> (back to the last one)</td><td>2</td></tr>
+  <tr><td>window</td><td><kbd>C-Space</kbd> then its number, e.g. <kbd>1</kbd> or <kbd>2</kbd></td><td>2</td></tr>
+  <tr><td>pane</td><td><kbd>Ctrl</kbd>+<kbd>h</kbd>/<kbd>j</kbd>/<kbd>k</kbd>/<kbd>l</kbd>, no prefix (works across nvim splits too)</td><td>1</td></tr>
+  <tr><td>one pane, full screen</td><td><kbd>C-Space</kbd> <kbd>z</kbd> (again to undo)</td><td>2</td></tr>
+  <tr><td>leave, keep it all running</td><td><kbd>C-Space</kbd> <kbd>d</kbd> (detach) · come back with <code>tmux a</code></td><td>2</td></tr>
+</table>
+<p class="note">Forgot a key? <kbd>C-Space</kbd> <kbd>Space</kbd> opens the which-key menu. It's a crutch, and that's fine; the goal is to need it less each week.</p>
+
+<h2>5 · Check yourself</h2>
+<p class="score" data-quiz-score></p>
+
+<div class="quiz" data-answer="a" data-why="The server holds everything. Ghostty is only a client looking in; closing it is a detach.">
+  <p class="q">You close the Ghostty window by accident. What happens to the Claude running in your worktree?</p>
+  <button data-choice="a">It keeps running</button>
+  <button data-choice="b">It gets killed</button>
+  <button data-choice="c">It gets paused</button>
+  <button data-choice="d">It gets saved</button>
+  <p class="fb"></p>
+</div>
+
+<div class="quiz" data-answer="c" data-why="Orange number = the window you're looking at. Blue numbers are the other windows in this session.">
+  <p class="q">In the status bar, what does the orange number block tell you?</p>
+  <button data-choice="a">The current pane's number</button>
+  <button data-choice="b">The waiting agents' count</button>
+  <button data-choice="c">The current window's number</button>
+  <button data-choice="d">The current session's number</button>
+  <p class="fb"></p>
+</div>
+
+<div class="quiz" data-answer="b" data-why="Ctrl+h/j/k/l moves between panes, and through nvim splits too, with no prefix.">
+  <p class="q">Which layer does <kbd>Ctrl</kbd>+<kbd>l</kbd> move you across?</p>
+  <button data-choice="a">Between sessions on the server</button>
+  <button data-choice="b">Between panes and nvim splits</button>
+  <button data-choice="c">Between windows in a session</button>
+  <button data-choice="d">Between lines in the shell</button>
+  <p class="fb"></p>
+</div>
+
+<div class="quiz" data-answer="d" data-why="Another app means another session, so it's the session picker.">
+  <p class="q">You're in <code>orders-service</code> and want <code>web-app</code>. Fewest keys?</p>
+  <button data-choice="a">C-Space then 2</button>
+  <button data-choice="b">C-Space then z</button>
+  <button data-choice="c">Ctrl then l</button>
+  <button data-choice="d">C-Space then s</button>
+  <p class="fb"></p>
+</div>
+
+<div class="quiz" data-answer="a" data-why="The sesh layout gives every session code (nvim | Claude) and shell.">
+  <p class="q">A brand-new worktree session starts with how many windows?</p>
+  <button data-choice="a">Two: code and shell</button>
+  <button data-choice="b">One: code with splits</button>
+  <button data-choice="c">Three: including the dash</button>
+  <button data-choice="d">Four: one per pane</button>
+  <p class="fb"></p>
+</div>
+
+<h2>6 · Do it for real (5 minutes)</h2>
+<ol class="tasks">
+  <li><label><input type="checkbox"> Read your bar: name the <b>session</b>, the <b>current window</b> number, and how many windows there are.</label></li>
+  <li><label><input type="checkbox"> <kbd>C-Space</kbd> <kbd>s</kbd> → jump to another app. Then <kbd>C-Space</kbd> <kbd>L</kbd> to bounce back. Do it three times.</label></li>
+  <li><label><input type="checkbox"> <kbd>C-Space</kbd> <kbd>2</kbd> then <kbd>C-Space</kbd> <kbd>1</kbd>. Watch the orange number move.</label></li>
+  <li><label><input type="checkbox"> In the code window: <kbd>Ctrl</kbd>+<kbd>l</kbd> to Claude, <kbd>Ctrl</kbd>+<kbd>h</kbd> back to nvim, <kbd>C-Space</kbd> <kbd>z</kbd> to zoom and again to unzoom.</label></li>
+  <li><label><input type="checkbox"> <kbd>C-Space</kbd> <kbd>d</kbd> to detach. Your shell is back outside tmux. Run <code>tmux a</code>: everything is exactly where you left it.</label></li>
+</ol>
+
+<h2>Read next</h2>
+<p><b>Primary source:</b> <a href="https://github.com/tmux/tmux/wiki/Getting-Started">tmux wiki: Getting Started</a>, the sections <i>Basic concepts</i> and <i>Sessions, windows and panes</i>. Written by the tmux maintainers; about 10 minutes.</p>
+<p>Quick reference for this lesson: <a href="../reference/layers-and-moves.html">Layers and moves</a> · Your full guide: <a href="../../../terminal-workflow.md">terminal-workflow.md</a></p>
+
+<p class="note"><b>Stuck or curious?</b> Ask me (your agent) anything about this lesson, e.g. "why does closing Ghostty not kill Claude?" or "what happens if the server dies?". That's what I'm here for.</p>
+
+<footer>
+  <p class="cite">[1] tmux wiki, <a href="https://github.com/tmux/tmux/wiki/Getting-Started">Getting Started</a>: "Basic concepts" and "The tmux server and clients".</p>
+  <nav class="lessons noprint"><span>Lesson 1 of the course</span><span>Next: lesson 2 (coming)</span></nav>
+</footer>
+</body>
+</html>

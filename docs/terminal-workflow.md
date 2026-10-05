@@ -1,0 +1,285 @@
+# Terminal workflow
+
+One Ghostty window. Inside it, tmux. Every app and every branch you work on gets its own **session** with
+nvim, Claude, and a shell already laid out. Everything else (PRs, CI, conflicts, k8s) is one key away.
+
+Built 2026-10 (planning notes are kept locally in `docs/wayfinder/`, git-ignored).
+All config lives in this repo and is linked into place with `stow`.
+
+> **Lost? Press `C-Space` then `Space`.** A which-key menu shows every action, grouped (work · PRs · agents · k8s ·
+> sessions · windows · panes · tmux). `C-Space` then `K` lists every custom key; `C-Space` then `?` lists all keys.
+
+---
+
+## 1. The picture
+
+```
+Ghostty
+└── tmux                                   status bar:  [session]  1 code  2 shell ●   ⚑ 1  PR 3472 ✓  14:05
+    ├── session  web-app                         ← main checkout of an app
+    │   ├── window 1 "code"   ┌──────── nvim ────────┬── Claude ──┐
+    │   │                     │                      │ claude --ide│
+    │   │                     └──────────────────────┴────────────┘
+    │   └── window 2 "shell"   dev server, tests, gh, k9s-here …
+    ├── session  web-app_TICKET-123              ← a worktree = one branch = one PR (or one stack)
+    ├── session  orders-service
+    └── session  dash                              ← gh-dash, always running
+```
+
+| Word | Means | Made by |
+|---|---|---|
+| **session** | one checkout: the main repo, or one worktree | `sesh` (`C-Space s`, `work new`, `work open`) |
+| **worktree** | a second folder of the same repo on another branch, in `~/work/.worktrees/<repo>.<branch>` | `wt` (via `work`) |
+| **window** | a tab inside a session (`code`, `shell`) | sesh layout, or `C-Space c` |
+| **pane** | a split inside a window (nvim, Claude) | sesh layout, or `C-Space \|` / `C-Space -` |
+
+Each tool keeps to one job: `wt` = worktrees, `sesh` = sessions, `gh` = GitHub, and the small fish
+function `work` just calls them in order.
+
+---
+
+## 2. How to read keys
+
+- **`C-Space`** is the tmux *prefix*. Press `Ctrl+Space`, let go, then press the next key.
+  The session name in the top-left turns **orange** while the prefix is armed.
+- **`C-Space` then `C-Space`** sends a real `Ctrl+Space` to the app (e.g. nvim completion).
+- Keys marked *(no prefix)* work directly.
+- **`<leader>`** is `Space` in nvim (normal mode).
+
+---
+
+## 3. A day, start to finish
+
+### Start the day
+1. Open Ghostty, run `tmux a` (or `sesh connect dash` if tmux isn't running).
+2. **`C-Space g`** → the `dash` session (gh-dash). Scan the sections:
+   *My Pull Requests · Needs My Review · Reviewed by Me · My Apps · Involved*.
+3. **`C-Space s`** → session picker. Type a few letters of an app, `Enter`.
+4. **`C-Space L`** flips back to the session you were just in. Use it constantly.
+
+### Start a unit of work (a PR)
+1. In any pane of the app's session: **`C-Space N`**, type a branch name, `Enter`.
+2. You land in a new session: worktree ready, env files and `node_modules` copied in (seconds, not minutes),
+   nvim on the left, Claude on the right, a `shell` window behind.
+3. Planning a *stack* of PRs? In the `shell` window: `gsi <branch>` makes this branch the bottom layer.
+   Add layers with `gsa <next-branch>`; move with `gsu` / `gsd` / `gst` / `gsb`.
+
+### Code with Claude beside you
+| Do | Keys |
+|---|---|
+| Move between nvim splits and tmux panes | `Ctrl+h/j/k/l` *(no prefix)* |
+| Resize | `Ctrl+Alt+h/j/k/l` *(no prefix)* |
+| Zoom a pane to the full window (and back) | `C-Space z` |
+| Send selected lines to Claude | visual select, `<leader>aS` |
+| Add the current file to Claude | `<leader>ab` |
+| Accept / deny Claude's proposed diff | `<leader>ay` / `<leader>an` |
+| Focus the Claude pane from nvim | `<leader>aF` (or just `Ctrl+l`) |
+| New line in Claude's prompt | `Shift+Enter` |
+
+Claude connects to the nvim in the same worktree by itself. If not, type `/ide` in Claude.
+If you quit Claude, the pane stays as a shell. Run `claude --ide` to bring it back.
+
+### Juggle several things
+- The status bar is a row of rounded modules: session (green, orange while the prefix is armed) · windows as
+  [icon name][number] (number orange = current; `shell` windows show what runs in them, e.g. `fish`, `node`) ·
+  `󰚩 N waiting` agents · branch · PR (coloured by its checks) · a red **`PROD`** when plain `kubectl` points at a
+  prod cluster · clock. Panes get a label on their border (`nvim`, `claude`) when a window has more than one;
+  inactive panes are dimmed.
+- **`C-Space s`** jumps to any session. **`C-Space L`** jumps back.
+- When a Claude finishes or needs permission, its window gets an orange **`●`** and the status bar shows
+  **`⚑ N`** (how many are waiting, all sessions).
+- **`C-Space a`** jumps to the next waiting Claude, in any session. Press again to cycle.
+
+### Commit, push, open the PR
+1. **`<leader>gg`** in nvim → lazygit. `Space` stages a file, `a` stages all, `c` commits, `P` pushes.
+2. Open the PR from the `shell` window: `gh pr create` (or `gsp` to submit a whole stack as drafts).
+3. The status bar now shows this branch's PR: `PR 3472 ✓` green · `✗ 2` red (failing) · `… 4` yellow
+   (running) · `● changes` orange (changes requested). Updates about once a minute.
+
+### CI failed
+- **`C-Space F`** → checks for this branch, failures first in red. Press **`o`** to open the first failure's
+  CI page in the browser (logs stay in your CI).
+
+### Review a teammate's PR
+1. **`C-Space g`** → gh-dash → *Needs My Review*.
+2. **`o`** opens it in the browser. **`T`** opens its branch in its own session (worktree made if needed).
+   Read it in nvim, run it in the `shell` window, ask Claude about it.
+3. Done reviewing → **`C-Space X`** cleans it up.
+
+### Upstream moved: rebase and resolve conflicts
+1. **`<leader>gg`** → lazygit → `3` (branches) → select `origin/main` → **`r`** to rebase onto it.
+   (Stacks: `gss` in the shell instead. It syncs and rebases every layer.)
+2. On conflict: **`q`** to leave lazygit, then **`<leader>gm`** → diffview, 4 panes:
+
+   ```
+    OURS │ BASE │ THEIRS
+   ──────────────────────
+          RESULT
+   ```
+   ⚠️ During a **rebase**, OURS = `main` (what you rebase onto), THEIRS = *your* commit.
+
+   | Do | Keys |
+   |---|---|
+   | Next / previous conflict | `]x` / `[x` |
+   | Take ours / theirs / base / all / none | `<leader>co` / `<leader>ct` / `<leader>cb` / `<leader>ca` / `dx` |
+   | Save, close | `:w`, `:DiffviewClose` |
+3. **`<leader>gg`** again, continue the rebase (`m` → continue, or lazygit asks).
+4. `rerere` remembers your fix. If the same conflict comes back, git resolves it for you.
+
+### Is it healthy in k8s?
+- **`C-Space k`** → menu → **`d`**ev / **`q`**a / **`p`**rod. k9s opens in a popup, showing only this app's pods.
+  Prod is read-only (twice locked). Not logged in? The popup tells you which login command to run (`$K9S_HERE_LOGIN`).
+- In k9s: `l` logs · `d` describe · `/` filter · `:` jump to a resource (`:deploy`, `:svc`) · `?` help · `q`/`Esc` back.
+- From any shell: `k9s-here [dev|qa|prod]`.
+
+### Finish a unit of work
+- **`C-Space X`** in the worktree's session. It checks for: uncommitted/untracked files, commits not on
+  GitHub, and open PRs (every layer of a stack). If anything is found it asks. Answer `y` to throw it away.
+  Then it removes the worktree, takes you to the app's main session, and closes this one.
+- Shell form: `work done` (asks) · `work done --force` (doesn't ask). The main checkout is never removed.
+  Branches with unmerged commits are kept, so nothing is truly lost.
+
+---
+
+## 4. Cheat sheets
+
+### tmux (prefix = `C-Space`)
+| Keys | Does |
+|---|---|
+| `Space` | **which-key menu** (everything below, grouped) |
+| `s` | session picker (sesh): open sessions, pinned apps, zoxide dirs |
+| `S` | tmux's session tree |
+| `L` | last session |
+| `N` | **new work**: branch → worktree → session |
+| `O` | **open** an existing branch / PR as a session |
+| `X` | **done**: check, remove worktree, close session |
+| `g` | gh-dash session |
+| `F` | PR checks for this branch (`o` = open failure) |
+| `k` | k9s for this repo: `d` dev · `q` qa · `p` prod (read-only) |
+| `a` | next waiting Claude |
+| `c` | new window (same folder) |
+| `\|` / `-` | split side-by-side / top-bottom (same folder) |
+| `z` | zoom pane |
+| `x` | close pane |
+| `1`…`9` | go to window N |
+| `[` | scroll / copy mode (`v` select, `y` copy, `q` quit) |
+| `C-l` | clear the shell (since `Ctrl+l` alone moves panes) |
+| `Tab` | grab text on screen (extrakto): fuzzy-pick a path / URL / hash → copy or insert |
+| `C-s` / `C-r` | save / restore all sessions (resurrect; also auto-saved every 15 min and restored when tmux starts) |
+| `I` / `U` / `T` | plugins: install / update / manager UI (tpack) |
+| `r` | reload tmux config |
+| `K` / `?` | my keys / all keys |
+| `d` | detach (tmux keeps running) |
+| *(no prefix)* `Ctrl+h/j/k/l` | move: nvim split ↔ tmux pane |
+| *(no prefix)* `Ctrl+Alt+h/j/k/l` | resize |
+
+### Shell (fish)
+| Type | Does |
+|---|---|
+| `work new [branch]` | worktree + session (same as `C-Space N`) |
+| `work open [branch]` | existing branch / PR → its worktree + session |
+| `work done [--force]` | finish (same as `C-Space X`) |
+| `gsi` `gsa` `gsu` `gsd` `gst` `gsb` | gh stack: init, add layer, up, down, top, bottom |
+| `gsv` `gss` `gsp` `gsm` | gh stack: view, sync + prune, submit, merge |
+| `k9s-here [env]` | k9s for this repo |
+| `lg` | lazygit (prefer `<leader>gg` inside nvim) |
+| `nn` | nvim-next (until the nvim cutover) |
+
+### nvim (`<leader>` = Space)
+| Keys | Does |
+|---|---|
+| `<leader>gg` | lazygit |
+| `<leader>gm` | diffview: merge conflicts |
+| `<leader>gv` | diffview toggle |
+| `<leader>gF` | file history |
+| `<leader>aS` | send selection to Claude (visual) / add file (file tree) |
+| `<leader>ab` | add current buffer to Claude |
+| `<leader>ay` / `<leader>an` | accept / deny Claude diff |
+| `<leader>aF` | focus Claude |
+| `<leader>aa` `<leader>as` | sidekick: toggle / pick another CLI agent |
+
+### lazygit
+`1`–`5` panels · `Space` stage · `a` stage all · `c` commit · `P` push · `p` pull · `r` (branches) rebase
+onto selected · `m` merge/rebase menu (continue/abort) · `e` edit file in nvim · `?` help · `q` quit.
+
+### gh-dash
+`j/k` move · `o` open in browser · **`T` open as session** (ours) · `?` shows every other key
+(diff, comment, approve, watch checks, switch sections…). Learn them from `?`; they change between versions.
+
+---
+
+## 5. Key-clash audit
+
+Checked: Ghostty, tmux, nvim (nvim-next), fish (vi mode), Claude CLI, lazygit, gh-dash, k9s.
+
+**No tmux key shadows an nvim key.** Pane movement is shared on purpose: smart-splits tells tmux when a pane
+runs nvim, and tmux passes the keys through.
+
+Deliberate trade-offs, all accepted:
+
+| Key | Taken by | Lost in | Use instead |
+|---|---|---|---|
+| `Ctrl+l` | pane nav | fish, Claude: clear screen | `C-Space C-l` |
+| `Ctrl+k` | pane nav | fish, Claude: delete to end of line | fish vi normal `D`; Claude: `Ctrl+u` then retype |
+| `Ctrl+j` | pane nav | Claude: newline | `Shift+Enter` |
+| `Ctrl+h` | pane nav | fish: backspace | Backspace key |
+| `Ctrl+Space` | tmux prefix | nvim: manual completion popup | `C-Space C-Space` (it pops up on its own anyway) |
+| `s`, `L`, `-`, `Space`, `O` (after prefix) | sesh / split / which-key / work open | tmux defaults (session list, last client, delete buffer, next layout; `O` was free) | `S` = old session tree; layouts via menu `Panes…` |
+| `T` (after prefix) | tpack plugin UI | (was free) | gh-dash's own `T` is unaffected (different program) |
+| `<leader>c*` in diffview merge buffers only | diffview conflict picks | LazyVim code actions *in those buffers* | normal elsewhere |
+| `<leader>aa/ad/af/as` | sidekick | claudecode's defaults | claudecode moved to `ay/an/aF/aS` (nvim-2026 ticket 06) |
+
+To check when you first press every key (they can't be confirmed without a person at the keyboard):
+- `Ctrl+j/k` inside **lazygit opened from nvim** should move commits down/up. Inside `lg` from a plain shell
+  they move tmux panes instead. Prefer `<leader>gg`.
+- `Ctrl+k` inside the **k9s popup** should *not* reach k9s (where it means "kill pod"). Good if so.
+
+System keys: macOS's "Select previous/next input source" shortcut (`Ctrl+Space`) must stay **off**.
+Ghostty sets `macos-option-as-alt = true` so `Ctrl+Alt+…` and LazyVim's `Alt+j/k` work.
+
+---
+
+## 6. Where things live
+
+| Thing | File (in `~/dotfiles`) |
+|---|---|
+| tmux | `tmux/.config/tmux/tmux.conf` (keys), `theme.conf` (look), `menus.conf` (which-key), `scripts/` (helpers); plugins via tpack in `~/.local/share/tmux/plugins` (not in dotfiles) |
+| sesh (pinned apps, session layout) | `sesh/.config/sesh/sesh.toml` |
+| worktrunk (worktree path, copy hook) | `worktrunk/.config/worktrunk/config.toml` |
+| `work`, `k9s-here`, `gs*` shortcuts, `XDG_CONFIG_HOME` | `fish/.config/fish/functions/*.fish`, `fish/.config/fish/config.fish` |
+| gh-dash | `gh-dash/.config/gh-dash/config.yml` |
+| git (shared) | `git/.gitconfig` (identity/credentials in `~/.gitconfig.local`, not committed) |
+| lazygit | `lazygit/.config/lazygit/config.yml` |
+| k9s | `k9s/.config/k9s/` (prod read-only lock lives in `~/Library/Application Support/k9s/clusters/…`) |
+| nvim | `~/.config/nvim-next` today; moves to `nvim/.config/nvim` at the cutover |
+| Claude agent-state hooks | `~/.claude/settings.json` (not in dotfiles yet) |
+
+Adding an app to the picker: add a `[[session]]` (name = folder name) to `sesh.toml`.
+Adding a tmux action: define it once as a `command-alias` in `tmux.conf`, bind it with `-N "tag: what it does"` (so it shows in `C-Space K`), and add it to the right sub-menu in `menus.conf`.
+
+---
+
+## 7. Not done yet
+
+- **nvim cutover** (map step 02): `nvim-next` becomes `nvim` in dotfiles. Then sesh starts `nvim` again and
+  the git mergetool drops `NVIM_APPNAME`.
+- **Other languages in nvim** (step 03): Java/Kotlin, Python, Go and Rust support is still cut.
+- **Per-repo tool versions**: `mise` reports missing Java 17 / Node 22.23.1 in some repos.
+- **Learn tmux** (step 15) and **second machine in one command** (step 16).
+
+---
+
+## 8. Work-specific files (not in the public repo)
+
+Anything that names an employer's repos, clusters or tools lives in git-ignored files that the shared config
+loads when they exist. A new machine copies the examples and fills them in.
+
+| File (git-ignored) | Holds | Loaded by |
+|---|---|---|
+| `sesh/.config/sesh/work.toml` | pinned work repos (`[[session]]` blocks). **Must exist**: copy `work.toml.example` | `import` in `sesh.toml` |
+| `gh-dash/.config/gh-dash/work.yml` | full gh-dash config + work repo section + `repoPaths` (needed for `T`) | `GH_DASH_CONFIG` in `work.fish` |
+| `fish/.config/fish/conf.d/work.fish` | `K9S_HERE_CTX_NONPROD`, `K9S_HERE_CTX_PROD`, `K9S_HERE_LOGIN`, `GH_DASH_CONFIG` | fish at startup |
+| `docs/wayfinder/`, `docs/work/` | planning maps and research notes | (reading only) |
+
+Rule of thumb: before committing, `git grep -i <employer-name>` should return nothing.
+

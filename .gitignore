@@ -1,2 +1,12 @@
 .DS_Store
 
+
+# ── work / employer-specific (never pushed to this public repo) ──────────────
+# Shared configs load these if present; see docs/terminal-workflow.md "Work-specific files".
+sesh/.config/sesh/work.toml
+gh-dash/.config/gh-dash/work.yml
+fish/.config/fish/conf.d/work.fish
+docs/wayfinder/
+docs/work/
+# archives/backups left by tooling
+*.pre-[0-9]*.bak

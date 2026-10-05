@@ -1,0 +1,60 @@
+/* Shared course stylesheet: calm, readable, prints well. Every lesson and reference page links this. */
+:root {
+  --ink: #1f2335; --soft: #565f89; --rule: #d5d6db; --paper: #fbfaf7;
+  --blue: #2e7de9; --green: #387068; --orange: #b15c00; --red: #c64343; --hl: #e9e9ed;
+  --mono: "JetBrains Mono", "JetBrainsMono Nerd Font", ui-monospace, Menlo, monospace;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0 auto; padding: 3rem 1.5rem 5rem; max-width: 42rem;
+  background: var(--paper); color: var(--ink);
+  font: 18px/1.6 "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+}
+header .kicker { font: 600 .8rem/1 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--soft); }
+h1 { font-size: 2rem; line-height: 1.2; margin: .4rem 0 .2rem; font-weight: 600; }
+.lede { color: var(--soft); font-size: 1.1rem; margin-top: 0; }
+h2 { font-size: 1.25rem; margin: 2.4rem 0 .6rem; padding-top: .8rem; border-top: 1px solid var(--rule); }
+a { color: var(--blue); }
+code, kbd, pre { font-family: var(--mono); font-size: .85em; }
+code { background: var(--hl); padding: .05em .3em; border-radius: 3px; }
+kbd {
+  display: inline-block; padding: .05em .45em; border: 1px solid #b9bac4; border-bottom-width: 2px;
+  border-radius: 5px; background: #fff; white-space: nowrap;
+}
+pre { background: #1a1b26; color: #c0caf5; padding: 1rem 1.1rem; border-radius: 8px; overflow-x: auto; line-height: 1.45; }
+table { border-collapse: collapse; width: 100%; margin: 1rem 0; font-size: .95rem; }
+th, td { text-align: left; padding: .45rem .6rem; border-bottom: 1px solid var(--rule); vertical-align: top; }
+th { font-weight: 600; color: var(--soft); font-size: .8rem; text-transform: uppercase; letter-spacing: .05em; }
+.cite { font-size: .8rem; color: var(--soft); }
+.note { border-left: 3px solid var(--blue); padding: .4rem 1rem; background: #f0f4fb; margin: 1.2rem 0; }
+.recall { border-left: 3px solid var(--orange); padding: .4rem 1rem; background: #fbf3ea; margin: 1.2rem 0; }
+.tasks li { margin: .5rem 0; }
+.tasks input { transform: scale(1.2); margin-right: .5rem; }
+footer { margin-top: 3rem; padding-top: 1rem; border-top: 1px solid var(--rule); font-size: .9rem; color: var(--soft); }
+nav.lessons { display: flex; justify-content: space-between; font-size: .9rem; }
+
+/* quiz widget (assets/quiz.js) */
+.quiz { margin: 1.4rem 0; padding: 1rem 1.1rem; border: 1px solid var(--rule); border-radius: 10px; background: #fff; }
+.quiz .q { margin: 0 0 .7rem; font-weight: 600; }
+.quiz button {
+  display: block; width: 100%; text-align: left; margin: .35rem 0; padding: .55rem .8rem;
+  font: inherit; font-size: .95rem; background: var(--paper); border: 1px solid var(--rule); border-radius: 7px; cursor: pointer;
+}
+.quiz button:hover { border-color: var(--blue); }
+.quiz button.right { border-color: var(--green); background: #e8f3ef; }
+.quiz button.wrong { border-color: var(--red); background: #fbecec; }
+.quiz .fb { margin: .6rem 0 0; font-size: .95rem; min-height: 1.4em; }
+.score { font: 600 1rem var(--mono); color: var(--soft); }
+
+/* tiny diagram of the status bar */
+.bar { display: flex; flex-wrap: wrap; gap: .35rem; align-items: center; padding: .6rem; border-radius: 8px; background: #1a1b26; font: .8rem var(--mono); }
+.pill { border-radius: 999px; overflow: hidden; display: inline-flex; }
+.pill span { padding: .15rem .55rem; }
+.pill .c { color: #16161e; } .pill .t { background: #292e42; color: #c0caf5; }
+
+@media print {
+  body { background: #fff; font-size: 12pt; padding: 0; max-width: none; }
+  .quiz button { break-inside: avoid; }
+  footer nav, .noprint { display: none; }
+  a { color: inherit; text-decoration: none; }
+}

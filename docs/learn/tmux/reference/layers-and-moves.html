@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reference · Layers and moves</title>
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+<header>
+  <div class="kicker">tmux · reference</div>
+  <h1>Layers and moves</h1>
+  <p class="lede">From lesson 1. Prefix = <kbd>Ctrl</kbd>+<kbd>Space</kbd>, written <kbd>C-Space</kbd>.</p>
+</header>
+
+<pre>server   keeps everything alive (closing Ghostty doesn't stop it)
+└ session   one checkout (app main repo or one worktree)   ← green module
+  └ window    1 code · 2 shell                               ← [name][number], orange = current
+    └ pane      nvim | Claude                                 ← splits; labelled when 2+</pre>
+
+<table>
+  <tr><th>Move</th><th>Keys</th></tr>
+  <tr><td>Session: pick / last</td><td><kbd>C-Space</kbd> <kbd>s</kbd> · <kbd>C-Space</kbd> <kbd>L</kbd></td></tr>
+  <tr><td>Window N</td><td><kbd>C-Space</kbd> <kbd>N</kbd>(number)</td></tr>
+  <tr><td>Pane / nvim split</td><td><kbd>Ctrl</kbd>+<kbd>h j k l</kbd> (no prefix)</td></tr>
+  <tr><td>Resize pane</td><td><kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>h j k l</kbd></td></tr>
+  <tr><td>Zoom pane</td><td><kbd>C-Space</kbd> <kbd>z</kbd></td></tr>
+  <tr><td>Detach · reattach</td><td><kbd>C-Space</kbd> <kbd>d</kbd> · <code>tmux a</code></td></tr>
+  <tr><td>Lost</td><td><kbd>C-Space</kbd> <kbd>Space</kbd> (menu) · <kbd>C-Space</kbd> <kbd>K</kbd> (my keys)</td></tr>
+</table>
+<p class="cite">Source: <a href="https://github.com/tmux/tmux/wiki/Getting-Started">tmux wiki, Getting Started</a> · Lesson: <a href="../lessons/0001-where-am-i.html">0001 Where am I?</a></p>
+</body>
+</html>
