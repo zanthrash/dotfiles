@@ -15,7 +15,7 @@ All config lives in this repo and is linked into place with `stow`.
 
 ```
 Ghostty
-└── tmux                                   status bar:  [session]  1 code  2 shell ●   ⚑ 1  PR 3472 ✓  14:05
+└── tmux                                   status bar:  [session]  1 code  2 shell ●   󰚩 1 waiting  PR 3472 ✓  14:05
     ├── session  web-app                         ← main checkout of an app
     │   ├── window 1 "code"   ┌──────── nvim ────────┬── Claude ──┐
     │   │                     │                      │ claude --ide│
@@ -87,7 +87,7 @@ If you quit Claude, the pane stays as a shell. Run `claude --ide` to bring it ba
   inactive panes are dimmed.
 - **`C-Space s`** jumps to any session. **`C-Space L`** jumps back.
 - When a Claude finishes or needs permission, its window gets an orange **`●`** and the status bar shows
-  **`⚑ N`** (how many are waiting, all sessions).
+  **`󰚩 N waiting`** (how many, across all sessions).
 - **`C-Space a`** jumps to the next waiting Claude, in any session. Press again to cycle.
 
 ### Commit, push, open the PR

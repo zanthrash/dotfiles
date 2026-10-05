@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lesson 3 · Who needs me?</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/quiz.js" defer></script>
+</head>
+<body>
+<header>
+  <div class="kicker">tmux · lesson 3 · ~10 min</div>
+  <h1>Who needs me? Agents and PRs at a glance</h1>
+  <p class="lede">After this lesson you can read the right side of your status bar, jump to a Claude that's waiting, and see why a PR is red, all without leaving tmux.</p>
+</header>
+
+<div class="recall"><b>Warm-up, from memory:</b> you finished a branch and its PR merged. Which key cleans it up, and where do you land? (Lesson 2. Answer in the quiz.)</div>
+
+<h2>1 · The right side of the bar</h2>
+<p>Left side = where you are (lessons 1–2). Right side = what needs you. Left to right:</p>
+<div class="bar">
+  <span class="pill"><span class="c" style="background:#ff9e64">agents</span><span class="t">2 waiting</span></span>
+  <span class="pill"><span class="c" style="background:#bb9af7">branch</span><span class="t">add-login</span></span>
+  <span class="pill"><span class="c" style="background:#f7768e">PR</span><span class="t">3472 ✗ 2</span></span>
+  <span class="pill"><span class="c" style="background:#f7768e">!</span><span class="t">PROD</span></span>
+  <span class="pill"><span class="c" style="background:#7aa2f7">clock</span><span class="t">14:05</span></span>
+</div>
+<table>
+  <tr><th>Module</th><th>Shows</th><th>Only when</th></tr>
+  <tr><td><b>agents</b></td><td>how many Claudes are waiting for you, in <em>every</em> session</td><td>at least one is waiting</td></tr>
+  <tr><td><b>branch</b></td><td>the git branch of the pane you're in</td><td>you're in a repo</td></tr>
+  <tr><td><b>PR</b></td><td>that branch's PR number and its checks</td><td>the branch has a PR</td></tr>
+  <tr><td><b>PROD</b></td><td>plain <code>kubectl</code> would hit a prod cluster</td><td>your current kube context is prod</td></tr>
+</table>
+<p><b>branch</b> and <b>PR</b> follow the pane you're in: switch session and they switch with you. <b>agents</b> counts the whole server.</p>
+<p class="note">Each module is a tiny script tmux runs every few seconds and pastes into the bar.<sup class="cite">[1]</sup> Yours are in <code>~/dotfiles/tmux/.config/tmux/scripts/</code>. Lesson-sized, if you're curious.</p>
+
+<h2>2 · Agents: <kbd>C-Space</kbd> <kbd>a</kbd></h2>
+<p>When a Claude finishes or asks permission, two things light up:</p>
+<ul>
+  <li>its <b>window</b> gets an orange <b style="color:var(--orange)">●</b> after the name,</li>
+  <li>the <b>agents</b> module appears: <i>N waiting</i>.</li>
+</ul>
+<p><kbd>C-Space</kbd> <kbd>a</kbd> jumps straight to the next waiting Claude, in whatever session it is. Press it again to go to the one after. None waiting? It says so. The ● clears when you answer it.</p>
+
+<h2>3 · PRs: read the colour, then <kbd>C-Space</kbd> <kbd>F</kbd></h2>
+<table>
+  <tr><th>PR module</th><th>Means</th></tr>
+  <tr><td style="color:#387068"><b>3472 ✓</b> green</td><td>all checks passed</td></tr>
+  <tr><td style="color:#b15c00"><b>3472 … 4</b> yellow</td><td>4 checks still running</td></tr>
+  <tr><td style="color:#c64343"><b>3472 ✗ 2</b> red</td><td>2 checks failed</td></tr>
+  <tr><td style="color:#565f89"><b>3472 merged</b> grey</td><td>closed or merged: time for <kbd>X</kbd></td></tr>
+  <tr><td>… <b>approved</b> / <b>● changes</b></td><td>review result, added on the end</td></tr>
+</table>
+<p>It refreshes about once a minute. Red? <kbd>C-Space</kbd> <kbd>F</kbd> pops up this branch's checks, failures first. Press <kbd>o</kbd> to open the first failure in the browser, any other key to close.</p>
+
+<h2>4 · Every PR at once: <kbd>C-Space</kbd> <kbd>g</kbd></h2>
+<p><kbd>C-Space</kbd> <kbd>g</kbd> jumps to the <code>dash</code> session running gh-dash: your PRs and the ones waiting for your review, across every repo. Inside it:</p>
+<table>
+  <tr><th>Key</th><th>Does</th></tr>
+  <tr><td><kbd>j</kbd> / <kbd>k</kbd></td><td>move down / up</td></tr>
+  <tr><td><kbd>o</kbd></td><td>open the PR in the browser</td></tr>
+  <tr><td><kbd>T</kbd></td><td>open its branch as its own session (like <kbd>C-Space</kbd> <kbd>O</kbd>)</td></tr>
+  <tr><td><kbd>?</kbd></td><td>every other key</td></tr>
+</table>
+<p>It's just a session, so <kbd>C-Space</kbd> <kbd>L</kbd> takes you back to where you were.</p>
+
+<h2>5 · Check yourself</h2>
+<p>Scenarios this time, mixing all three lessons.</p>
+<p class="score" data-quiz-score></p>
+
+<div class="quiz" data-answer="d" data-why="X: it checks for loose work, removes the worktree and drops you in the app's main session.">
+  <p class="q">Your PR module just turned grey: <b>merged</b>. What now?</p>
+  <button data-choice="a">C-Space then d</button>
+  <button data-choice="b">C-Space then z</button>
+  <button data-choice="c">C-Space then N</button>
+  <button data-choice="d">C-Space then X</button>
+  <p class="fb"></p>
+</div>
+
+<div class="quiz" data-answer="a" data-why="a jumps to the next waiting Claude in any session; you don't need to know which one.">
+  <p class="q">The bar says <b>2 waiting</b>, but no window in this session has a ●. Fewest keys to reach one?</p>
+  <button data-choice="a">C-Space then a</button>
+  <button data-choice="b">C-Space then s</button>
+  <button data-choice="c">C-Space then L</button>
+  <button data-choice="d">C-Space then g</button>
+  <p class="fb"></p>
+</div>
+
+<div class="quiz" data-answer="c" data-why="F shows this branch's checks, failures first, and o opens the failure.">
+  <p class="q">Your PR module is red: <b>✗ 2</b>. Fastest way to see which checks failed?</p>
+  <button data-choice="a">C-Space then g</button>
+  <button data-choice="b">C-Space then O</button>
+  <button data-choice="c">C-Space then F</button>
+  <button data-choice="d">C-Space then k</button>
+  <p class="fb"></p>
+</div>
+
+<div class="quiz" data-answer="b" data-why="T opens the PR's branch as its own session, worktree and all.">
+  <p class="q">In gh-dash, a teammate's PR needs your review. You want to run it locally. Which key?</p>
+  <button data-choice="a">o, open in browser</button>
+  <button data-choice="b">T, open as session</button>
+  <button data-choice="c">q, quit the dash</button>
+  <button data-choice="d">j, move down one</button>
+  <p class="fb"></p>
+</div>
+
+<div class="quiz" data-answer="a" data-why="branch and PR follow the pane you're in; agents counts every session.">
+  <p class="q">You jump from <code>web-app_add-login</code> to <code>orders-service</code>. What do the branch and PR modules do?</p>
+  <button data-choice="a">They switch to the new branch</button>
+  <button data-choice="b">They keep showing the old one</button>
+  <button data-choice="c">They vanish until you press r</button>
+  <button data-choice="d">They list every branch at once</button>
+  <p class="fb"></p>
+</div>
+
+<div class="quiz" data-answer="c" data-why="PROD warns that a bare kubectl command would hit a prod cluster. k9s-here always picks its own context.">
+  <p class="q">A red <b>PROD</b> module appears. What is it telling you?</p>
+  <button data-choice="a">A prod deploy is running now</button>
+  <button data-choice="b">Your PR failed its prod checks</button>
+  <button data-choice="c">Plain kubectl now points at prod</button>
+  <button data-choice="d">k9s opened a prod cluster window</button>
+  <p class="fb"></p>
+</div>
+
+<h2>6 · Do it for real (5 minutes)</h2>
+<ol class="tasks">
+  <li><label><input type="checkbox"> In any session, read the right side of your bar out loud: agents? branch? PR and its colour?</label></li>
+  <li><label><input type="checkbox"> Give a Claude a small question, then <kbd>C-Space</kbd> <kbd>L</kbd> away. When <i>1 waiting</i> appears, <kbd>C-Space</kbd> <kbd>a</kbd>. Did you land in its pane?</label></li>
+  <li><label><input type="checkbox"> In a branch with a PR: <kbd>C-Space</kbd> <kbd>F</kbd>. Read the list, any key to close.</label></li>
+  <li><label><input type="checkbox"> <kbd>C-Space</kbd> <kbd>g</kbd> → <kbd>j</kbd>/<kbd>k</kbd> to any PR → <kbd>o</kbd>. Then <kbd>C-Space</kbd> <kbd>L</kbd> back.</label></li>
+</ol>
+
+<h2>Read next</h2>
+<p><b>Primary source:</b> <a href="https://github.com/tmux/tmux/wiki/Getting-Started#the-status-line">tmux wiki: Getting Started, "The status line"</a> (about 5 minutes). Then open <code>~/dotfiles/tmux/.config/tmux/scripts/agent-count</code>: three lines, and you'll see how a module works.</p>
+<p>Quick reference: <a href="../reference/layers-and-moves.html">Layers and moves</a> (now with "what needs me") · Previous: <a href="0002-one-branch-one-session.html">Lesson 2</a> · Your guide: <a href="../../../terminal-workflow.md">terminal-workflow.md</a>, "Juggle several things"</p>
+
+<p class="note"><b>Stuck or curious?</b> Ask me (your agent), e.g. "how does tmux know Claude is waiting?" or "how would I add my own module to the bar?". That last one is a future lesson.</p>
+
+<footer>
+  <p class="cite">[1] tmux manual, <a href="https://man.openbsd.org/tmux.1#FORMATS">FORMATS</a>: <code>#(command)</code> inserts a shell command's output into the status line; <code>status-interval</code> sets how often it reruns.</p>
+  <nav class="lessons noprint"><a href="0002-one-branch-one-session.html">← Lesson 2</a><span>Next: lesson 4 (coming)</span></nav>
+</footer>
+</body>
+</html>
