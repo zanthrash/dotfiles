@@ -36,10 +36,47 @@ set fish_cursor_visual block
 set fish_vi_force_cursor 1
 
 starship init fish | source
+zoxide init fish | source
 
 alias vim="nvim"
 alias vi="nvim"
 
+# XDG: lazygit + k9s read ~/.config (stowable) instead of ~/Library/Application Support (terminal-workflow 10)
+set -gx XDG_CONFIG_HOME $HOME/.config
+
+# Abbreviations
+abbr --add tc 'tsc --noEmit'
+abbr --add pi 'pnpm install'
+abbr --add pa 'pnpm add'
+abbr --add pd 'pnpm dev'
+
+# gh stack (terminal-workflow 08): one worktree per stack; layers move with up/down
+abbr --add gsi 'gh stack init'
+abbr --add gsa 'gh stack add'
+abbr --add gsu 'gh stack up'
+abbr --add gsd 'gh stack down'
+abbr --add gst 'gh stack top'
+abbr --add gsb 'gh stack bottom'
+abbr --add gsv 'gh stack view'
+abbr --add gss 'gh stack sync --prune'
+abbr --add gsp 'gh stack submit'
+abbr --add gsm 'gh stack merge'
+
 # bun
 set --export BUN_INSTALL "$HOME/.bun"
 set --export PATH $BUN_INSTALL/bin $PATH
+
+# opencode
+fish_add_path /Users/zanthrash/.opencode/bin
+
+# pnpm
+set -gx PNPM_HOME "/Users/zanthrash/Library/pnpm"
+if not string match -q -- $PNPM_HOME $PATH
+  set -gx PATH "$PNPM_HOME" $PATH
+end
+# pnpm end
+mise activate fish | source
+
+# Added by OrbStack: command-line tools and integration
+# This won't be added again if you remove it.
+source ~/.orbstack/shell/init2.fish 2>/dev/null || :

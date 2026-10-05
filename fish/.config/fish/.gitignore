@@ -1,4 +1,7 @@
-/functions
+# fisher-installed plugins live in functions/ and conf.d/; only track our own files.
+/functions/*
+!/functions/work.fish
+!/functions/k9s-here.fish
 /conf.d
 /completions
 fish_variables
