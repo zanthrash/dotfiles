@@ -183,7 +183,6 @@ If you quit Claude, the pane stays as a shell. Run `claude --ide` to bring it ba
 | `gsv` `gss` `gsp` `gsm` | gh stack: view, sync + prune, submit, merge |
 | `k9s-here [env]` | k9s for this repo |
 | `lg` | lazygit (prefer `<leader>gg` inside nvim) |
-| `nn` | nvim-next (until the nvim cutover) |
 
 ### nvim (`<leader>` = Space)
 | Keys | Does |
@@ -197,6 +196,14 @@ If you quit Claude, the pane stays as a shell. Run `claude --ide` to bring it ba
 | `<leader>ay` / `<leader>an` | accept / deny Claude diff |
 | `<leader>aF` | focus Claude |
 | `<leader>aa` `<leader>as` | sidekick: toggle / pick another CLI agent |
+
+### Languages and tests in nvim
+TypeScript, Java, Python, Go and Rust each get a language server (go-to-definition, errors as you type) and
+run tests through neotest with the same keys: `<leader>tt` run file · `<leader>tr` nearest · `<leader>ts`
+summary · `<leader>to` output · `<leader>tl` last.
+- **Java, once per machine:** press any `<leader>t` key in a Java file, then `:NeotestJava setup` → *Yes, download*.
+  jdtls runs on mise's Java 21 by itself; each project still builds with the JDK it pins (`.tool-versions`).
+- **Python:** tests are found when the project has a `pyproject.toml` / `pytest.ini`; pytest must be in the project's venv.
 
 ### lazygit
 `1`–`5` panels · `Space` stage · `a` stage all · `c` commit · `P` push · `p` pull · `r` (branches) rebase
@@ -251,7 +258,7 @@ Ghostty sets `macos-option-as-alt = true` so `Ctrl+Alt+…` and LazyVim's `Alt+j
 | git (shared) | `git/.gitconfig` (identity/credentials in `~/.gitconfig.local`, not committed) |
 | lazygit | `lazygit/.config/lazygit/config.yml` |
 | k9s | `k9s/.config/k9s/` (prod read-only lock lives in `~/Library/Application Support/k9s/clusters/…`) |
-| nvim | `~/.config/nvim-next` today; moves to `nvim/.config/nvim` at the cutover |
+| nvim | `nvim/.config/nvim` (stowed to `~/.config/nvim`) — LSP + neotest for TS, Java, Python, Go, Rust |
 | Claude agent-state hooks | `~/.claude/settings.json` (not in dotfiles yet) |
 
 Adding an app to the picker: add a `[[session]]` (name = folder name) to `sesh.toml`.
@@ -261,9 +268,6 @@ Adding a tmux action: define it once as a `command-alias` in `tmux.conf`, bind i
 
 ## 7. Not done yet
 
-- **nvim cutover** (map step 02): `nvim-next` becomes `nvim` in dotfiles. Then sesh starts `nvim` again and
-  the git mergetool drops `NVIM_APPNAME`.
-- **Other languages in nvim** (step 03): Java/Kotlin, Python, Go and Rust support is still cut.
 - **Per-repo tool versions**: `mise` reports missing Java 17 / Node 22.23.1 in some repos.
 - **Learn tmux** (step 15) and **second machine in one command** (step 16).
 
