@@ -1,0 +1,10 @@
+#!/bin/sh
+# Claude Code hook → tmux: mark this pane's agent state. Terminal workflow 2026, ticket 13.
+#   agent-state working|waiting|clear
+# Sets @agent on the pane (for prefix a) and its window (for the ● in the window list). No-op outside tmux.
+[ -n "$TMUX_PANE" ] || exit 0
+case "$1" in
+  clear) tmux set -pu -t "$TMUX_PANE" @agent \; set -wu -t "$TMUX_PANE" @agent ;;
+  working|waiting) tmux set -p -t "$TMUX_PANE" @agent "$1" \; set -w -t "$TMUX_PANE" @agent "$1" ;;
+esac
+exit 0

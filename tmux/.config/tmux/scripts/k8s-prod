@@ -1,0 +1,10 @@
+#!/bin/sh
+# status-right module: red warning when plain kubectl would hit prod (current-context contains "prod"). Ticket 17.
+# Reads kubeconfig directly (no kubectl startup cost). k9s-here always passes --context, so this is for bare kubectl.
+ctx=$(sed -n 's/^current-context: *//p' "${KUBECONFIG%%:*}" 2>/dev/null)
+[ -n "$ctx" ] || ctx=$(sed -n 's/^current-context: *//p' "$HOME/.kube/config" 2>/dev/null)
+case "$ctx" in
+  *nonprod*) ;;
+  *prod*) "${0%/*}/pill" '#f7768e' '󱃾' 'PROD' ;;
+esac
+exit 0

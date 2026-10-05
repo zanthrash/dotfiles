@@ -1,0 +1,5 @@
+#!/bin/sh
+# status-right module: branch of the active pane's repo. Ticket 17.
+b=$(git -C "$1" branch --show-current 2>/dev/null)
+[ -n "$b" ] && "${0%/*}/pill" '#bb9af7' '' "$b"
+exit 0

@@ -1,0 +1,3 @@
+#!/bin/sh
+# Popup body for `work new|open|done` (fish); stays open on error so you can read it. Tickets 07/17.
+exec fish -c "work $1; or read -P 'press enter '"

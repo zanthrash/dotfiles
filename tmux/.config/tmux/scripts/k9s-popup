@@ -1,0 +1,3 @@
+#!/bin/sh
+# prefix k menu item → popup running fish `k9s-here <env>`; stays open on error. Terminal workflow 2026, ticket 12.
+exec fish -c "k9s-here $1; or read -P 'press enter '"

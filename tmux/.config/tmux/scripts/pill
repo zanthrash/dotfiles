@@ -1,0 +1,4 @@
+#!/bin/sh
+# pill COLOR ICON TEXT → one rounded status module: [colored icon block][dark text block]. Ticket 17.
+# Same shape as theme.conf's inline modules; keep the two in sync.
+printf '#[fg=%s,bg=default]#[fg=#16161e,bg=%s]%s #[fg=#c0caf5,bg=#292e42] %s#[fg=#292e42,bg=default] ' "$1" "$1" "$2" "$3"

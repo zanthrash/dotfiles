@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# prefix F popup: current branch's PR checks, failures first; `o` opens the first failure (CircleCI) in the browser.
+# Terminal workflow 2026, ticket 09. Logs stay in CircleCI (pulling them here would need an API token).
+cd "${1:-.}" || { read -rsn1 -p "cannot cd to $1 [any key]"; exit 1; }
+checks=$(gh pr checks 2>&1)
+if [ -z "$checks" ] || ! printf '%s' "$checks" | grep -q $'\t'; then
+  echo "${checks:-no checks}"; read -rsn1 -p "[any key]"; exit 0
+fi
+# tab-separated: name, state, elapsed, link, description
+sorted=$(printf '%s\n' "$checks" | awk -F'\t' '{p = ($2=="fail") ? 0 : ($2=="pending") ? 1 : 2; print p "\t" $0}' | sort -k1,1n -s | cut -f2-)
+printf '%s\n' "$sorted" | awk -F'\t' '{c = ($2=="fail") ? "\033[31m" : ($2=="pending") ? "\033[33m" : "\033[32m"; printf "%s%-8s\033[0m %s\n", c, $2, $1}'
+fail_url=$(printf '%s\n' "$sorted" | awk -F'\t' '$2=="fail" && $4 != "" {print $4; exit}')
+echo
+if [ -n "$fail_url" ]; then
+  read -rsn1 -p "o = open first failure in browser, any other key = close " key
+  [ "$key" = o ] && open "$fail_url"
+else
+  read -rsn1 -p "[any key]"
+fi

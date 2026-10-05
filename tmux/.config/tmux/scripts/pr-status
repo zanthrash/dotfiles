@@ -1,0 +1,33 @@
+#!/bin/sh
+# tmux status-right module: PR badge for the branch at $1 (pane path). Terminal workflow 2026, ticket 09.
+# Cached 60s per repo+branch; refresh runs in the background so the status bar never waits on gh.
+dir=$1
+branch=$(git -C "$dir" branch --show-current 2>/dev/null)
+[ -n "$branch" ] || exit 0
+top=$(git -C "$dir" rev-parse --show-toplevel)
+cache="${XDG_CACHE_HOME:-$HOME/.cache}/tmux-pr/$(printf '%s' "$top:$branch" | shasum | cut -c1-16)"
+mkdir -p "${cache%/*}"
+
+if [ -z "$(find "$cache" -mmin -1 2>/dev/null)" ]; then
+  touch "$cache" # claim this refresh; old badge stays until the new one lands
+  (
+    cd "$top" && gh pr view "$branch" --json number,state,reviewDecision,statusCheckRollup 2>/dev/null | jq -r '
+      def s: (.conclusion // .state // "") | ascii_upcase;
+      # cache line = "COLOR|TEXT"; colour = checks (red fail · yellow running · green ok), grey once closed
+      if .state != "OPEN" then "#565f89|\(.number) \(.state | ascii_downcase)" else
+        ([.statusCheckRollup[] | s]) as $c
+        | ($c | map(select(IN("FAILURE","ERROR","TIMED_OUT","CANCELLED","ACTION_REQUIRED","STARTUP_FAILURE"))) | length) as $f
+        | ($c | map(select(IN("","PENDING","EXPECTED","IN_PROGRESS","QUEUED"))) | length) as $p
+        | (if $f > 0 then "#f7768e|\(.number) ✗ \($f)"
+           elif $p > 0 then "#e0af68|\(.number) … \($p)"
+           else "#9ece6a|\(.number) ✓" end)
+          + (if .reviewDecision == "APPROVED" then " approved"
+             elif .reviewDecision == "CHANGES_REQUESTED" then " ● changes"
+             else "" end)
+      end' >"$cache.tmp"
+    mv "$cache.tmp" "$cache"
+  ) >/dev/null 2>&1 &
+fi
+IFS="|" read -r color text <"$cache"
+[ -n "$text" ] && "${0%/*}/pill" "$color" "" "$text"
+exit 0

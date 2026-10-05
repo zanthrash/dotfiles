@@ -1,0 +1,5 @@
+#!/bin/sh
+# status-right module: "⚑ N" when N Claude agents are waiting across all sessions; empty otherwise. Tickets 13/17.
+n=$(tmux list-panes -a -F '#{@agent}' | grep -c '^waiting$')
+[ "$n" -gt 0 ] && "${0%/*}/pill" '#ff9e64' '󰚩' "$n waiting"
+exit 0
