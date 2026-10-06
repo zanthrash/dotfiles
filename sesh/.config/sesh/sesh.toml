@@ -25,3 +25,9 @@ name = "shell"
 name = "dash"
 path = "~"
 startup_command = "gh dash"
+
+# Notes vault, full-size (tmux prefix j pops the same session). Writing only: no Claude split, no shell window.
+[[session]]
+name = "notes"
+path = "~/Notes"
+startup_command = "nvim -c 'Obsidian today'"

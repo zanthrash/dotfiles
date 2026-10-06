@@ -1,0 +1,4 @@
+#!/bin/sh
+# Popup body for prefix j: attach (nested) to the hidden "notes" session; first start opens today's daily.
+# Same session sesh opens full-size. Notes plan ticket 07.
+exec env -u TMUX tmux new -A -s notes -c "$HOME/Notes" "nvim -c 'Obsidian today'"

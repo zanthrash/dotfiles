@@ -7,6 +7,7 @@ sesh/.config/sesh/work.toml
 gh-dash/.config/gh-dash/work.yml
 fish/.config/fish/conf.d/work.fish
 docs/wayfinder/
+docs/notes-plan/
 docs/work/
 # archives/backups left by tooling
 *.pre-[0-9]*.bak

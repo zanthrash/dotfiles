@@ -1,0 +1,8 @@
+#!/bin/sh
+# Popup body for prefix J: one-line todo → today's daily ## Todo, via the same nvim helper as <leader>nc.
+# Text goes through an env var, so quotes/apostrophes are safe. Notes plan ticket 07.
+printf 'todo: '
+IFS= read -r t || exit 0
+[ -n "$t" ] || exit 0
+NOTES_TODO="$t" nvim --headless -c 'lua require("notes").capture_todo(os.getenv("NOTES_TODO"))' -c qa 2>&1 \
+  || { printf 'failed — press enter '; read -r _; }

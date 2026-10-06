@@ -18,6 +18,7 @@ brew "jq"
 brew "lazygit"
 brew "neovim"
 brew "pipx"
+brew "pngpaste" # obsidian.nvim image paste (notes plan)
 brew "pnpm"
 brew "pyenv"
 brew "pyenv-virtualenv"
