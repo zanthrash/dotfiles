@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lesson 6 · Add your own key</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/quiz.js" defer></script>
+</head>
+<body>
+<header>
+  <div class="kicker">tmux · lesson 6 · ~15 min</div>
+  <h1>Add your own key: three lines</h1>
+  <p class="lede">After this lesson you can add an action to your tmux: a key, an entry in the which-key menu, and a line in <kbd>C-Space</kbd> <kbd>K</kbd>. You'll build <kbd>C-Space</kbd> <kbd>G</kbd> = lazygit in a popup, yourself.</p>
+</header>
+
+<div class="recall"><b>Warm-up, from memory:</b> in copy mode, which key searches toward <em>newer</em> output? (Lesson 4. In the quiz.)</div>
+
+<h2>1 · Read one you already have</h2>
+<p>Your notes popup (<kbd>C-Space</kbd> <kbd>j</kbd>) is built from three pieces in two files. Open them alongside: <code>~/dotfiles/tmux/.config/tmux/tmux.conf</code> and <code>menus.conf</code>.</p>
+<pre><span style="color:#7aa2f7"># ① the action: one name for one command (tmux.conf, "actions" block)</span>
+set -s command-alias[110] 'notes-pop=display-popup -E -w 85% -h 85% -T " notes " "~/.config/tmux/scripts/notes-pop"'
+
+<span style="color:#7aa2f7"># ② the key: prefix j runs it; -N is the description (tmux.conf, "keys")</span>
+bind -N "notes: popup (persistent; today's daily)" j notes-pop
+
+<span style="color:#7aa2f7"># ③ the menu item: label, hotkey, same action (menus.conf, menu-root)</span>
+  "Notes"          j notes-pop \</pre>
+<table>
+  <tr><th>Piece</th><th>Why</th></tr>
+  <tr><td>① <code>command-alias[N]</code></td><td>Gives the command a short name. Key and menu both call the name, so they can never drift apart.<sup class="cite">[1]</sup> <code>N</code> is just a free slot number; yours use 100–111 (and 150+ for menus).</td></tr>
+  <tr><td>② <code>bind -N "tag: words"</code></td><td>The key, after the prefix. <code>-N</code> is a note: <kbd>C-Space</kbd> <kbd>?</kbd> shows it.<sup class="cite">[2]</sup> <kbd>C-Space</kbd> <kbd>K</kbd> shows it only if the <b>tag</b> before the colon is in its list: <code>work pr k8s agent notes session pane nav window tmux</code>.</td></tr>
+  <tr><td>③ menu line</td><td><code>"label" hotkey action \</code>. The <code>\</code> continues to the next line; the last item has none.</td></tr>
+</table>
+
+<h2>2 · The popup command</h2>
+<p><code>display-popup</code> opens a floating window over the current pane and runs a command in it.<sup class="cite">[3]</sup> The flags you'll use:</p>
+<table>
+  <tr><th>Flag</th><th>Means</th></tr>
+  <tr><td><code>-E</code></td><td>close the popup when the command <b>e</b>xits</td></tr>
+  <tr><td><code>-d "#{pane_current_path}"</code></td><td>start in the pane's folder (so lazygit sees this repo)</td></tr>
+  <tr><td><code>-w 90% -h 90%</code></td><td>width and height</td></tr>
+  <tr><td><code>-T " title "</code></td><td>title on the border (optional)</td></tr>
+</table>
+<p class="note">Put the folder in <code>-d</code>, never inside the command string: tmux doesn't fill in <code>#{…}</code> there. (That exact bug made <kbd>C-Space</kbd> <kbd>F</kbd> flash and vanish during setup.)</p>
+
+<h2>3 · Apply and check</h2>
+<p><kbd>C-Space</kbd> <kbd>r</kbd> reloads the config; no restart. A typo shows an error at the bottom with the line number. Then check all three places: the key, <kbd>C-Space</kbd> <kbd>K</kbd>, and the menu.</p>
+
+<h2>4 · Check yourself</h2>
+<p class="score" data-quiz-score></p>
+
+<div class="quiz" data-answer="b" data-why="One definition, called by both the key and the menu, so they can't drift apart.">
+  <p class="q">Why does every action live in a <code>command-alias</code>?</p>
+  <button data-choice="a">tmux requires aliases for every key</button>
+  <button data-choice="b">One definition, key and menu share</button>
+  <button data-choice="c">Aliases run faster than plain commands</button>
+  <button data-choice="d">Menus cannot run any other commands</button>
+  <p class="fb"></p>
+</div>
+
+<div class="quiz" data-answer="a" data-why="K only lists notes whose tag is in its filter list. C-Space ? shows every key.">
+  <p class="q">Your new key works, but <kbd>C-Space</kbd> <kbd>K</kbd> doesn't list it. Likely cause?</p>
+  <button data-choice="a">Its tag isn't in the filter</button>
+  <button data-choice="b">The config file was never reloaded</button>
+  <button data-choice="c">The key is already used elsewhere</button>
+  <button data-choice="d">Popups never show in that list</button>
+  <p class="fb"></p>
+</div>
+
+<div class="quiz" data-answer="d" data-why="-d sets the popup's starting folder; #{} isn't filled in inside the command string.">
+  <p class="q">The popup must open in the pane's folder. Which flag carries it?</p>
+  <button data-choice="a">-E with pane_current_path</button>
+  <button data-choice="b">-w with pane_current_path</button>
+  <button data-choice="c">-T with pane_current_path</button>
+  <button data-choice="d">-d with pane_current_path</button>
+  <p class="fb"></p>
+</div>
+
+<div class="quiz" data-answer="c" data-why="-E closes the popup when its command exits.">
+  <p class="q">The popup should close by itself when lazygit quits. Which flag?</p>
+  <button data-choice="a">-d, done closes it</button>
+  <button data-choice="b">-T, title closes it</button>
+  <button data-choice="c">-E, exit closes it</button>
+  <button data-choice="d">-w, wait closes it</button>
+  <p class="fb"></p>
+</div>
+
+<div class="quiz" data-answer="a" data-why="r = reload: re-reads tmux.conf (and menus.conf) without restarting.">
+  <p class="q">You saved <code>tmux.conf</code>. Fewest keys to apply it?</p>
+  <button data-choice="a">C-Space then r</button>
+  <button data-choice="b">C-Space then d</button>
+  <button data-choice="c">C-Space then K</button>
+  <button data-choice="d">C-Space then :</button>
+  <p class="fb"></p>
+</div>
+
+<div class="quiz" data-answer="b" data-why="/ searches down, toward newer output. ? searches up, toward older.">
+  <p class="q">Lesson 4 recall: in copy mode, you want text <em>newer</em> than the cursor.</p>
+  <button data-choice="a">? then the word</button>
+  <button data-choice="b">/ then the word</button>
+  <button data-choice="c">: then the word</button>
+  <button data-choice="d">n then the word</button>
+  <p class="fb"></p>
+</div>
+
+<h2>5 · Build it (10 minutes)</h2>
+<p>Goal: <kbd>C-Space</kbd> <kbd>G</kbd> opens lazygit for the current repo in a 90% popup. It also appears in the which-key <b>Work…</b> menu as <kbd>g</kbd>, and in <kbd>C-Space</kbd> <kbd>K</kbd>. <kbd>G</kbd> is free in your config. Write each piece by copying the notes example. Peek only when stuck.</p>
+<ol class="tasks">
+  <li><label><input type="checkbox"> <b>①</b> In <code>tmux.conf</code>, after alias <code>[111]</code>: add a <code>lazygit-pop</code> alias.</label>
+    <details><summary>peek</summary><pre>set -s command-alias[112] 'lazygit-pop=display-popup -E -d "#{pane_current_path}" -w 90% -h 90% lazygit'</pre></details></li>
+  <li><label><input type="checkbox"> <b>②</b> Near the other <code>work:</code> keys: bind <kbd>G</kbd> with a <code>work:</code> tag.</label>
+    <details><summary>peek</summary><pre>bind -N "work: lazygit for this repo (popup)" G lazygit-pop</pre></details></li>
+  <li><label><input type="checkbox"> <b>③</b> In <code>menus.conf</code>, <code>menu-work</code>: add a line with hotkey <kbd>g</kbd>. Mind the <code>\</code> on the line above it, and none on the last line.</label>
+    <details><summary>peek</summary><pre>  "Done (check, remove worktree, close)"   d work-done \
+  "Lazygit (this repo)"                    g lazygit-pop'</pre></details></li>
+  <li><label><input type="checkbox"> <kbd>C-Space</kbd> <kbd>r</kbd>. Any error? Read its line number, fix, reload.</label></li>
+  <li><label><input type="checkbox"> Check all three: <kbd>C-Space</kbd> <kbd>G</kbd> (then <kbd>q</kbd> quits lazygit and the popup closes) · <kbd>C-Space</kbd> <kbd>K</kbd> · <kbd>C-Space</kbd> <kbd>Space</kbd> <kbd>w</kbd>.</label></li>
+</ol>
+<p>Then tell me it's done; I'll read the diff and add it to your guide. (Your dotfiles: commit it yourself when you're happy.)</p>
+
+<h2>Read next</h2>
+<p><b>Primary source:</b> tmux manual, <a href="https://man.openbsd.org/tmux.1#display-popup">display-popup</a> (one paragraph, every flag). Then skim <a href="https://man.openbsd.org/tmux.1#bind-key">bind-key</a> for <code>-N</code> and <code>-n</code> (no prefix, like your <kbd>Ctrl</kbd>+<kbd>h</kbd>).</p>
+<p>Quick reference: <a href="../reference/layers-and-moves.html">Layers and moves</a> (now with "add an action") · Previous: <a href="0005-review-1-4.html">Lesson 5</a></p>
+
+<p class="note"><b>Stuck or curious?</b> Ask me (your agent), e.g. "how would I make a key with no prefix?" or "how do I add a module to the status bar?" (next lesson candidate).</p>
+
+<footer>
+  <p class="cite">[1] tmux manual, <a href="https://man.openbsd.org/tmux.1#command-alias">command-alias</a>. [2] <a href="https://man.openbsd.org/tmux.1#bind-key">bind-key</a> (<code>-N</code> note) and <a href="https://man.openbsd.org/tmux.1#list-keys">list-keys -N</a>. [3] <a href="https://man.openbsd.org/tmux.1#display-popup">display-popup</a>.</p>
+  <nav class="lessons noprint"><a href="0005-review-1-4.html">← Lesson 5</a><span>Next: lesson 7 (coming)</span></nav>
+</footer>
+</body>
+</html>

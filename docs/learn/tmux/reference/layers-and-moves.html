@@ -10,7 +10,7 @@
 <header>
   <div class="kicker">tmux · reference</div>
   <h1>Layers and moves</h1>
-  <p class="lede">From lessons 1–4. Prefix = <kbd>Ctrl</kbd>+<kbd>Space</kbd>, written <kbd>C-Space</kbd>.</p>
+  <p class="lede">From lessons 1–6. Prefix = <kbd>Ctrl</kbd>+<kbd>Space</kbd>, written <kbd>C-Space</kbd>.</p>
 </header>
 
 <pre>server   keeps everything alive (closing Ghostty doesn't stop it)
@@ -41,8 +41,13 @@
   <tr><td>Search up · down · next</td><td><kbd>?</kbd> · <kbd>/</kbd> · <kbd>n</kbd>/<kbd>N</kbd></td></tr>
   <tr><td>Select · copy to Mac clipboard</td><td><kbd>v</kbd> · <kbd>y</kbd></td></tr>
   <tr><td>Grab one word/path/URL (<kbd>Tab</kbd> insert, <kbd>Enter</kbd> copy)</td><td><kbd>C-Space</kbd> <kbd>Tab</kbd></td></tr>
+  <tr><th colspan="2">Add an action (lesson 6): tmux.conf ① ②, menus.conf ③, then C-Space r</th></tr>
+  <tr><td>① name it</td><td><code>set -s command-alias[N] 'name=command'</code></td></tr>
+  <tr><td>② key (tag must be in K's list)</td><td><code>bind -N "tag: words" KEY name</code></td></tr>
+  <tr><td>③ menu line</td><td><code>"label" hotkey name \</code></td></tr>
+  <tr><td>Popup flags</td><td><code>-E</code> close on exit · <code>-d "#{pane_current_path}"</code> folder · <code>-w/-h</code> size · <code>-T</code> title</td></tr>
   <tr><td>Lost</td><td><kbd>C-Space</kbd> <kbd>Space</kbd> (menu) · <kbd>C-Space</kbd> <kbd>K</kbd> (my keys)</td></tr>
 </table>
-<p class="cite">Source: <a href="https://github.com/tmux/tmux/wiki/Getting-Started">tmux wiki, Getting Started</a> · <a href="https://git-scm.com/docs/git-worktree">git-worktree</a> · Lessons: <a href="../lessons/0001-where-am-i.html">0001</a>, <a href="../lessons/0002-one-branch-one-session.html">0002</a>, <a href="../lessons/0003-who-needs-me.html">0003</a>, <a href="../lessons/0004-scroll-search-copy.html">0004</a></p>
+<p class="cite">Source: <a href="https://github.com/tmux/tmux/wiki/Getting-Started">tmux wiki, Getting Started</a> · <a href="https://git-scm.com/docs/git-worktree">git-worktree</a> · Lessons: <a href="../lessons/0001-where-am-i.html">0001</a>, <a href="../lessons/0002-one-branch-one-session.html">0002</a>, <a href="../lessons/0003-who-needs-me.html">0003</a>, <a href="../lessons/0004-scroll-search-copy.html">0004</a>, <a href="../lessons/0005-review-1-4.html">0005</a>, <a href="../lessons/0006-add-your-own-key.html">0006</a></p>
 </body>
 </html>
