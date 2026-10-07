@@ -109,11 +109,11 @@ bind -N "notes: popup (persistent; today's daily)" j notes-pop
 <h2>5 · Your turn: build <kbd>C-Space</kbd> <kbd>G</kbd> = lazygit popup (10 minutes)</h2>
 <p>Goal: <kbd>C-Space</kbd> <kbd>G</kbd> opens lazygit for the current repo in a 90% popup. It also appears in the which-key <b>Work…</b> menu as <kbd>g</kbd>, and in <kbd>C-Space</kbd> <kbd>K</kbd>. <kbd>G</kbd> is free in your config. You add three new lines, one per piece, using the notes lines from section 1 as the pattern. Peek only when stuck.</p>
 <ol class="tasks">
-  <li><label><input type="checkbox"> <b>①</b> In <code>tmux.conf</code>, after alias <code>[111]</code>: add a <code>lazygit-pop</code> alias.</label>
+  <li><label><input type="checkbox"> <b>①</b> In <code>~/dotfiles/tmux/.config/tmux/tmux.conf</code>, find the line that starts <code>set -s command-alias[111] 'notes-todo=</code> (line 48 today; in nvim type <code>:48</code>, or search <code>/notes-todo=</code>). Add a new line right under it that defines <code>lazygit-pop</code>, numbered <code>[112]</code>.</label>
     <details><summary>peek</summary><pre>set -s command-alias[112] 'lazygit-pop=display-popup -E -d "#{pane_current_path}" -w 90% -h 90% lazygit'</pre></details></li>
-  <li><label><input type="checkbox"> <b>②</b> Near the other <code>work:</code> keys: bind <kbd>G</kbd> with a <code>work:</code> tag.</label>
+  <li><label><input type="checkbox"> <b>②</b> Same file: find <code>bind -N "work: done</code> (line 66, the <kbd>X</kbd> key) and add a new line under it that binds <kbd>G</kbd> to <code>lazygit-pop</code>, with a <code>work:</code> tag.</label>
     <details><summary>peek</summary><pre>bind -N "work: lazygit for this repo (popup)" G lazygit-pop</pre></details></li>
-  <li><label><input type="checkbox"> <b>③</b> In <code>menus.conf</code>, <code>menu-work</code>: add a line with hotkey <kbd>g</kbd>. Mind the <code>\</code> on the line above it, and none on the last line.</label>
+  <li><label><input type="checkbox"> <b>③</b> In <code>~/dotfiles/tmux/.config/tmux/menus.conf</code>, find <code>menu-work</code> (search <code>/menu-work=</code>); its last line is the <code>"Done (check, remove worktree, close)"</code> item. add a line with hotkey <kbd>g</kbd>. Mind the <code>\</code> on the line above it, and none on the last line.</label>
     <details><summary>peek</summary><pre>  "Done (check, remove worktree, close)"   d work-done \
   "Lazygit (this repo)"                    g lazygit-pop'</pre></details></li>
   <li><label><input type="checkbox"> <kbd>C-Space</kbd> <kbd>r</kbd>. Any error? Read its line number, fix, reload.</label></li>
