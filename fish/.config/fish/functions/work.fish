@@ -43,10 +43,11 @@ function work -d "worktree + tmux session lifecycle: new | done"
             set -q unpushed[1]; and set -a problems (count $unpushed)" commit(s) not on any remote"
             # In a gh stack, every layer's branch counts; otherwise just this one. PR state comes
             # live from GitHub: `gh stack view` caches it locally and goes stale until a sync.
+            # Only my PRs count: a teammate's PR checked out for review isn't loose work.
             set -l branches (gh stack view --json 2>/dev/null | jq -r '.branches[].name' 2>/dev/null)
             set -q branches[1]; or set branches $branch
             set -l prs "unknown (gh failed)"
-            set -l open (gh pr list --state open --limit 200 --json headRefName,url 2>/dev/null)
+            set -l open (gh pr list --state open --author @me --limit 200 --json headRefName,url 2>/dev/null)
             and set prs (printf '%s\n' $open | jq -r '.[] | select(.headRefName | IN($ARGS.positional[])) | "\(.headRefName) \(.url)"' --args $branches)
             for pr in $prs
                 set -a problems "open PR: $pr"

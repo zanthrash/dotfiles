@@ -87,6 +87,9 @@ keybindings:
     - key: T
       name: worktree session
       command: cd {{.RepoPath}} && fish -c 'work open {{.HeadRefName}}'
+    - key: E
+      name: examine (Claude review, throwaway checkout)
+      command: ~/.config/tmux/scripts/pr-review {{.RepoPath}} {{.PrNumber}}
 repoPaths: {} # set in work.yml (git-ignored); `T` needs a repo path
 theme:
   ui:

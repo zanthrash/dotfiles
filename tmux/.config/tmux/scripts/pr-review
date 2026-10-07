@@ -1,0 +1,31 @@
+#!/bin/sh
+# gh-dash `E` (examine): review a PR in a throwaway checkout, in its own window in the dash session.
+#   pr-review <repo-path> <pr-number>
+# Claude drafts the review (`/pr-review <n>`); its window gets the ● when the draft waits for you
+# (C-Space a jumps there). Quit Claude → window closes and the checkout is deleted. No branch, no session.
+# Runs outside wt on purpose: wt manages branch worktrees; this is a detached, disposable checkout.
+repo=${1%/}; n=$2
+[ -d "$repo/.git" ] && [ -n "$n" ] || { echo "usage: pr-review <repo-path> <pr-number>" >&2; exit 1; }
+name="pr-$n"
+dir="$repo/../.worktrees/$(basename "$repo").$name"
+
+# Called by gh-dash (not yet inside the window): open or focus the window, then return to gh-dash.
+if [ -z "$PR_REVIEW_IN_WINDOW" ]; then
+  if tmux list-windows -t dash -F '#W' 2>/dev/null | grep -qx "$name"; then
+    tmux select-window -t "dash:$name"
+  else
+    tmux new-window -d -t dash: -n "$name" -c "$repo" -e PR_REVIEW_IN_WINDOW=1 "$0 '$repo' $n"
+    tmux display "reviewing #$n in dash:$name — ● when the draft is ready (C-Space a)"
+  fi
+  exit 0
+fi
+
+[ -d "$dir" ] && git -C "$repo" worktree remove --force "$dir" 2>/dev/null # leftover from a crash
+if ! { git -C "$repo" fetch -q origin "pull/$n/head" && git -C "$repo" worktree add -q --detach "$dir" FETCH_HEAD; }; then
+  printf 'could not check out PR #%s — press enter ' "$n"; read -r _; exit 1
+fi
+# Cleanup watcher: outlives this script (nohup), deletes the checkout once it's gone, however it ends.
+# (A shell EXIT/HUP trap doesn't fire when tmux kills the window.)
+nohup sh -c 'while kill -0 "$1" 2>/dev/null; do sleep 2; done; git -C "$2" worktree remove --force "$3"; git -C "$2" worktree prune' \
+  _ $$ "$repo" "$dir" >/dev/null 2>&1 &
+cd "$dir" && claude -n "review #$n" "/pr-review $n"
