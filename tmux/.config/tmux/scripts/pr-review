@@ -28,4 +28,4 @@ fi
 # (A shell EXIT/HUP trap doesn't fire when tmux kills the window.)
 nohup sh -c 'while kill -0 "$1" 2>/dev/null; do sleep 2; done; git -C "$2" worktree remove --force "$3"; git -C "$2" worktree prune' \
   _ $$ "$repo" "$dir" >/dev/null 2>&1 &
-cd "$dir" && claude -n "review #$n" "/pr-review $n"
+cd "$dir" && claude --model opus -n "review #$n" "/pr-review $n"

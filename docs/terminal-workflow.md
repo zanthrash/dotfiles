@@ -101,10 +101,15 @@ If you quit Claude, the pane stays as a shell. Run `claude --ide` to bring it ba
   CI page in the browser (logs stay in your CI).
 
 ### Review a teammate's PR
-1. **`C-Space g`** → gh-dash → *Needs My Review*.
-2. **`o`** opens it in the browser. **`T`** opens its branch in its own session (worktree made if needed).
-   Read it in nvim, run it in the `shell` window, ask Claude about it.
-3. Done reviewing → **`C-Space X`** cleans it up.
+1. **`C-Space g`** → gh-dash → *Needs My Review* → **`E`** (examine). A window `pr-<number>` opens in the
+   `dash` session with a throwaway checkout of the PR, and Claude (Opus) drafts the review with `/pr-review`.
+   You stay in gh-dash; press `E` on several PRs and they draft side by side.
+2. Draft ready → the window gets the orange **`●`**. **`C-Space a`** jumps there.
+3. Read the numbered draft and reply: `post` (blocking + suggestions) · `post 1 3` · `post all` (incl. nits) ·
+   `revise 2: shorter` · `none`. Posted comments are saved as a **pending** review: open the link, pick
+   Approve / Request changes, Submit.
+4. Quit Claude (`/exit`). The window closes and the checkout is deleted. No branch, no session to clean up.
+- Want to *run* the PR? **`T`** instead: its branch in a full session (worktree, nvim, Claude). Done → **`C-Space X`**.
 
 ### Upstream moved: rebase and resolve conflicts
 1. **`<leader>gg`** → lazygit → `3` (branches) → select `origin/main` → **`r`** to rebase onto it.
@@ -211,7 +216,7 @@ summary · `<leader>to` output · `<leader>tl` last.
 onto selected · `m` merge/rebase menu (continue/abort) · `e` edit file in nvim · `?` help · `q` quit.
 
 ### gh-dash
-`j/k` move · `o` open in browser · **`T` open as session** (ours) · `?` shows every other key
+`j/k` move · `o` open in browser · **`E` Claude review** · **`T` open as session** (ours) · `?` shows every other key
 (diff, comment, approve, watch checks, switch sections…). Learn them from `?`; they change between versions.
 
 ---
