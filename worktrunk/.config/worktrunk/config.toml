@@ -6,10 +6,12 @@
 worktree-path = "{{ repo_path }}/../.worktrees/{{ repo }}.{{ branch | sanitize }}"
 
 # Copy every gitignored file from the main worktree (env files, node_modules, .next, .gradle, AI symlinks)
-# via APFS reflink. Replaces emwt's env copy + linkai + npm install.
+# via APFS reflink: copies share disk blocks until one side changes, so ~0 extra disk
+# (measured 2026-10-07: 763MB copied, 32KB free space used; `du` still reports full size). Replaces emwt's env copy + linkai + npm install.
 # ponytail: no per-language install; if a branch changes the lockfile, run the install by hand.
 [pre-start]
 copy = "wt step copy-ignored"
 
 [step.copy-ignored]
-exclude = [".claude/worktrees/"]
+# .venv: absolute paths inside, a copy points back at the main checkout; run `uv sync` instead.
+exclude = [".claude/worktrees/", ".venv/"]
