@@ -14,9 +14,11 @@
   <p class="lede">After this lesson you can add an action to your tmux: a key, an entry in the which-key menu, and a line in <kbd>C-Space</kbd> <kbd>K</kbd>. You'll build <kbd>C-Space</kbd> <kbd>G</kbd> = lazygit in a popup, yourself.</p>
 </header>
 
+<div class="note"><b>What you'll build:</b> one new key, <kbd>C-Space</kbd> <kbd>G</kbd>, that opens <b>lazygit</b> for the repo you're in, in a floating popup. You'll also add it to the which-key <b>Work…</b> menu and to <kbd>C-Space</kbd> <kbd>K</kbd>.<br><b>Not</b> building: the notes popup. It already exists; section 1 only takes it apart as an example to copy from.</div>
+
 <div class="recall"><b>Warm-up, from memory:</b> in copy mode, which key searches toward <em>newer</em> output? (Lesson 4. In the quiz.)</div>
 
-<h2>1 · Read one you already have</h2>
+<h2>1 · Example only: how your notes key is built (already done, don't rebuild it)</h2>
 <p>Your notes popup (<kbd>C-Space</kbd> <kbd>j</kbd>) is built from three pieces in two files. Open them alongside: <code>~/dotfiles/tmux/.config/tmux/tmux.conf</code> and <code>menus.conf</code>.</p>
 <pre><span style="color:#7aa2f7"># ① the action: one name for one command (tmux.conf, "actions" block)</span>
 set -s command-alias[110] 'notes-pop=display-popup -E -w 85% -h 85% -T " notes " "~/.config/tmux/scripts/notes-pop"'
@@ -104,8 +106,8 @@ bind -N "notes: popup (persistent; today's daily)" j notes-pop
   <p class="fb"></p>
 </div>
 
-<h2>5 · Build it (10 minutes)</h2>
-<p>Goal: <kbd>C-Space</kbd> <kbd>G</kbd> opens lazygit for the current repo in a 90% popup. It also appears in the which-key <b>Work…</b> menu as <kbd>g</kbd>, and in <kbd>C-Space</kbd> <kbd>K</kbd>. <kbd>G</kbd> is free in your config. Write each piece by copying the notes example. Peek only when stuck.</p>
+<h2>5 · Your turn: build <kbd>C-Space</kbd> <kbd>G</kbd> = lazygit popup (10 minutes)</h2>
+<p>Goal: <kbd>C-Space</kbd> <kbd>G</kbd> opens lazygit for the current repo in a 90% popup. It also appears in the which-key <b>Work…</b> menu as <kbd>g</kbd>, and in <kbd>C-Space</kbd> <kbd>K</kbd>. <kbd>G</kbd> is free in your config. You add three new lines, one per piece, using the notes lines from section 1 as the pattern. Peek only when stuck.</p>
 <ol class="tasks">
   <li><label><input type="checkbox"> <b>①</b> In <code>tmux.conf</code>, after alias <code>[111]</code>: add a <code>lazygit-pop</code> alias.</label>
     <details><summary>peek</summary><pre>set -s command-alias[112] 'lazygit-pop=display-popup -E -d "#{pane_current_path}" -w 90% -h 90% lazygit'</pre></details></li>
