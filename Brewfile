@@ -19,6 +19,8 @@ brew "lazygit"
 brew "neovim"
 brew "pipx"
 brew "pngpaste" # obsidian.nvim image paste (notes plan)
+brew "mermaid-cli" # mmdc: mermaid diagrams render inline in nvim (snacks.image)
+brew "imagemagick" # magick: non-png images in nvim (snacks.image)
 brew "pnpm"
 brew "pyenv"
 brew "pyenv-virtualenv"
