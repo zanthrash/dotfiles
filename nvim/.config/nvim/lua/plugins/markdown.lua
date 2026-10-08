@@ -23,6 +23,14 @@ return {
   -- Images + mermaid inline (Ghostty via tmux passthrough). Needs magick, mmdc (Brewfile).
   {
     "folke/snacks.nvim",
+    init = function()
+      -- In tmux, snacks asks the terminal its name (XTVERSION) but tmux answers "tmux" itself, so
+      -- Ghostty is never detected and images are disabled. Ask tmux which terminal the client is.
+      if vim.env.TMUX and not vim.env.SNACKS_GHOSTTY then
+        local term = vim.fn.system({ "tmux", "display-message", "-p", "#{client_termname}" })
+        if term:find("ghostty") then vim.env.SNACKS_GHOSTTY = "true" end
+      end
+    end,
     opts = {
       image = { enabled = true, math = { enabled = false } },
     },
