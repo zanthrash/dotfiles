@@ -211,6 +211,19 @@ summary · `<leader>to` output · `<leader>tl` last.
   jdtls runs on mise's Java 21 by itself; each project still builds with the JDK it pins (`.tool-versions`).
 - **Python:** tests are found when the project has a `pyproject.toml` / `pytest.ini`; pytest must be in the project's venv.
 
+### Markdown in nvim
+| Do | Keys |
+|---|---|
+| Rendered ↔ raw (raw always shows while typing) | `<leader>um` |
+| Browser preview (live, scroll-synced, mermaid) · stop | `<leader>cp` · `<leader>cP` |
+| Distraction-free | `<leader>uz` |
+| Fold / unfold a heading section | `za` (`zR` open all, `zM` close all) |
+| Next list item / checkbox (outside the vault) | `Enter` in insert mode continues `-`, `1.`, `- [ ]` |
+| Fix a spelling / grammar hint | `<leader>ca` on it (harper) · `z=` (spell) |
+
+Images and ```` ```mermaid ```` blocks render inline. Callouts (`> [!note]`) get boxes. Notes in `~/Notes` are
+never auto-formatted; repo docs format with prettier + markdownlint on save. Vault keys: `<leader>n…`.
+
 ### lazygit
 `1`–`5` panels · `Space` stage · `a` stage all · `c` commit · `P` push · `p` pull · `r` (branches) rebase
 onto selected · `m` merge/rebase menu (continue/abort) · `e` edit file in nvim · `?` help · `q` quit.
