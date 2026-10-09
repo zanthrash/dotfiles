@@ -25,9 +25,10 @@ return {
     "folke/snacks.nvim",
     init = function()
       -- In tmux, snacks asks the terminal its name (XTVERSION) but tmux answers "tmux" itself, so
-      -- Ghostty is never detected and images are disabled. Ask tmux which terminal the client is.
+      -- Ghostty is never detected and images are disabled. Ask tmux what its clients are. All of them:
+      -- nvim started in the notes popup sees the popup's nested client ("tmux-256color") as current.
       if vim.env.TMUX and not vim.env.SNACKS_GHOSTTY then
-        local term = vim.fn.system({ "tmux", "display-message", "-p", "#{client_termname}" })
+        local term = vim.fn.system({ "tmux", "list-clients", "-F", "#{client_termname}" })
         if term:find("ghostty") then vim.env.SNACKS_GHOSTTY = "true" end
       end
     end,
