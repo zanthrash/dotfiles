@@ -1,14 +1,15 @@
 #!/bin/sh
 # Claude Code hook → tmux: mark this pane's agent state. Terminal workflow 2026, ticket 13.
 #   agent-state working|waiting|clear
-# Sets @agent on the pane (for prefix a) and its window (for the ● in the window list). No-op outside tmux.
+# Sets @agent on the pane (for prefix a/A) and @agent-win on its window (for the ● in the window list). No-op outside tmux.
+# Different names on purpose: a pane option inherits the window option of the same name (nvim beside Claude would count).
 # @agent_since: when it started waiting (for "waiting 4m" in prefix A). Kept if it was already waiting.
 [ -n "$TMUX_PANE" ] || exit 0
 case "$1" in
-  clear) tmux set -pu -t "$TMUX_PANE" @agent \; set -pu -t "$TMUX_PANE" @agent_since \; set -wu -t "$TMUX_PANE" @agent ;;
-  working) tmux set -p -t "$TMUX_PANE" @agent working \; set -pu -t "$TMUX_PANE" @agent_since \; set -w -t "$TMUX_PANE" @agent working ;;
+  clear) tmux set -pu -t "$TMUX_PANE" @agent \; set -pu -t "$TMUX_PANE" @agent_since \; set -wu -t "$TMUX_PANE" @agent-win ;;
+  working) tmux set -p -t "$TMUX_PANE" @agent working \; set -pu -t "$TMUX_PANE" @agent_since \; set -w -t "$TMUX_PANE" @agent-win working ;;
   waiting)
     [ "$(tmux display -p -t "$TMUX_PANE" '#{@agent}')" = waiting ] || tmux set -p -t "$TMUX_PANE" @agent_since "$(date +%s)"
-    tmux set -p -t "$TMUX_PANE" @agent waiting \; set -w -t "$TMUX_PANE" @agent waiting ;;
+    tmux set -p -t "$TMUX_PANE" @agent waiting \; set -w -t "$TMUX_PANE" @agent-win waiting ;;
 esac
 exit 0

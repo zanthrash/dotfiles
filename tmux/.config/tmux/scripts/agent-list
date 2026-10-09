@@ -1,0 +1,16 @@
+#!/bin/sh
+# prefix A: every waiting Claude, oldest first. One line each: age · session · task. Live preview; Enter jumps.
+now=$(date +%s)
+tmux list-panes -a -F "#{@agent_since}|#{pane_id}|#{@agent}|#{session_name}|#{pane_title}" | # tmux turns tabs into _
+  awk -F'|' -v now="$now" '$3 == "waiting" {
+    s = $1 ? $1 : now; m = int((now - s) / 60)
+    age = $1 ? (m >= 60 ? int(m / 60) "h" m % 60 "m" : m "m") : "?"
+    t = $0; for (i = 0; i < 4; i++) sub(/^[^|]*\|/, "", t)   # title may contain |
+    sub(/^[^[:alnum:]]+/, "", t)   # drop Claude spinner glyph
+    printf "%s\t%s\t%5s  %-34.34s  %s\n", s, $2, age, $4, t }' |
+  sort -n |
+  fzf --delimiter '\t' --with-nth 3 --no-sort --reverse --ansi \
+      --header 'waiting agents (oldest first) · enter = go · esc = close' \
+      --preview 'tmux capture-pane -ep -t {2} | tail -40' --preview-window 'down,65%' |
+  cut -f2 | { read -r p && [ -n "$p" ] && tmux switch-client -t "$p"; }
+exit 0
