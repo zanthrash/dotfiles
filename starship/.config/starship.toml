@@ -9,6 +9,7 @@ $directory\
 [](fg:color_yellow bg:color_aqua)\
 $git_branch\
 $git_status\
+$git_metrics\
 [](fg:color_aqua bg:color_blue)\
 $c\
 $rust\
@@ -108,7 +109,7 @@ format = '[ $user ]($style)'
 style = "fg:color_fg1 bg:color_yellow"
 format = "[ $path ]($style)"
 read_only = " 󰌾"
-truncation_length = 3
+truncation_length = 4
 truncation_symbol = "…/"
 
 [directory.substitutions]
@@ -126,6 +127,12 @@ format = '[[ $symbol $branch ](fg:color_fg0 bg:color_aqua)]($style)'
 [git_status]
 style = "bg:color_aqua"
 format = '[[($all_status$ahead_behind )](fg:color_fg0 bg:color_aqua)]($style)'
+
+[git_metrics]
+added_style = "fg:color_fg0 bg:color_aqua"
+deleted_style = "fg:color_fg0 bg:color_aqua"
+format = '([+$added ](fg:color_fg0 bg:color_aqua))([-$deleted ](fg:color_fg0 bg:color_aqua))'
+disabled = false
 
 [nodejs]
 symbol = ""

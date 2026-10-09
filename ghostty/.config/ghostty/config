@@ -29,3 +29,4 @@ shell-integration-features = cursor,sudo,no-title
 macos-icon = xray 
 
 
+keybind = shift+enter=text:\x1b\r

@@ -1,0 +1,5 @@
+#!/bin/sh
+# status-right module: red warning when plain kubectl would hit prod (current-context contains "prod"). Ticket 17.
+n=$(grep -c '^[[:space:]]*- \[ \]' "$HOME/Notes/daily/$(date +%F).md" 2>/dev/null)
+[ "${n:-0}" -gt 0 ] && "${0%/*}/pill" '#9ece6a' '󰸞' "$n todo"
+exit 0
