@@ -82,7 +82,7 @@ If you quit Claude, the pane stays as a shell. Run `claude --ide` to bring it ba
 ### Juggle several things
 - The status bar is a row of rounded modules: session (green, orange while the prefix is armed) · windows as
   [icon name][number] (number orange = current; `shell` windows show what runs in them, e.g. `fish`, `node`) ·
-  `󰚩 N waiting` agents · branch · PR (coloured by its checks) · a red **`PROD`** when plain `kubectl` points at a
+  `󰚩 N waiting` agents · green `N todo` (open todos in today's daily note; click → notes) · branch · PR (coloured by its checks) · a red **`PROD`** when plain `kubectl` points at a
   prod cluster · clock. Panes get a label on their border (`nvim`, `claude`) when a window has more than one;
   inactive panes are dimmed.
 - **`C-Space s`** jumps to any session. **`C-Space L`** jumps back.
