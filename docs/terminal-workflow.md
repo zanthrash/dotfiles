@@ -89,6 +89,7 @@ If you quit Claude, the pane stays as a shell. Run `claude --ide` to bring it ba
 - When a Claude finishes or needs permission, its window gets an orange **`●`** and the status bar shows
   **`󰚩 N waiting`** (how many, across all sessions).
 - **`C-Space a`** jumps to the next waiting Claude, in any session. Press again to cycle.
+- **`C-Space A`** (or click the `N waiting` pill) lists every waiting Claude with how long it's waited and a live preview. Pick one, Enter.
 
 ### Commit, push, open the PR
 1. **`<leader>gg`** in nvim → lazygit. `Space` stages a file, `a` stages all, `c` commits, `P` pushes.
@@ -163,6 +164,7 @@ If you quit Claude, the pane stays as a shell. Run `claude --ide` to bring it ba
 | `F` | PR checks for this branch (`o` = open failure) |
 | `k` | k9s for this repo: `d` dev · `q` qa · `p` prod (read-only) |
 | `a` | next waiting Claude |
+| `A` | list all waiting Claudes (pick one) |
 | `c` | new window (same folder) |
 | `\|` / `-` | split side-by-side / top-bottom (same folder) |
 | `z` | zoom pane |
