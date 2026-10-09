@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lesson 8 · When a config edit breaks tmux</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/quiz.js" defer></script>
+</head>
+<body>
+<header>
+  <div class="kicker">tmux · lesson 8 · ~15 min</div>
+  <h1>When a config edit breaks tmux</h1>
+  <p class="lede">After this lesson a broken config is a two-minute fix, not a scare. You'll check your files without applying them, read the error, undo with git, and know the one "big red button" and what it costs.</p>
+</header>
+
+<div class="note"><b>What you'll do:</b> break <code>menus.conf</code> on purpose (the exact mistake you made in lesson 6), find it with one command, fix it, and undo a change with git. Nothing new gets built.</div>
+
+<div class="recall"><b>Warm-up, from memory:</b> what does <kbd>C-Space</kbd> <kbd>r</kbd> do, and why didn't you have to restart tmux in lessons 6 and 7?</div>
+
+<h2>1 · A real error: yours</h2>
+<p>Earlier this week, restarting tmux printed this:</p>
+<pre>/Users/zanthrash/.config/tmux/menus.conf:64: command set-option: too many arguments (need at most 2)
+'tpack init' returned 1</pre>
+<table>
+  <tr><th>Part</th><th>Means</th></tr>
+  <tr><td><code>menus.conf:64</code></td><td>File and line where tmux <em>gave up</em>. Open it: <code>nvim +64 ~/dotfiles/tmux/.config/tmux/menus.conf</code>.</td></tr>
+  <tr><td><code>too many arguments</code></td><td>The command got more pieces than it allows. Almost always a quote <code>'</code> or <code>"</code> is missing or extra.</td></tr>
+  <tr><td><code>'tpack init' returned 1</code></td><td>A knock-on error: the plugin loader failed <em>because</em> the line above broke. <b>Fix the first error only</b>, then check again.</td></tr>
+</table>
+<p class="note"><b>The trap:</b> the real mistake was on line <b>24</b>, not 64. Line 24's closing <code>'</code> had become a <code>j</code>, so tmux kept reading the next 40 lines as one long string until it hit a quote that made no sense. When the line number looks fine, walk <b>up</b> to the last quote that opened and never closed.</p>
+
+<h2>2 · Check without applying</h2>
+<p><kbd>C-Space</kbd> <kbd>r</kbd> runs the file for real. To only <em>check</em> it, use <code>-n</code> (parse, don't run):<sup class="cite">[1]</sup></p>
+<pre>tmux source-file -n ~/.config/tmux/*.conf</pre>
+<table>
+  <tr><th>Result</th><th>Means</th></tr>
+  <tr><td>no output</td><td>All three files are fine. Now <kbd>C-Space</kbd> <kbd>r</kbd>.</td></tr>
+  <tr><td><code>file:line: message</code></td><td>Fix that, run it again, repeat until silent.</td></tr>
+</table>
+<p>It checks every file the <code>*</code> matches (tmux.conf, theme.conf, menus.conf), and changes nothing in your running tmux.</p>
+
+<h2>3 · Undo with git</h2>
+<p>Your config lives in <code>~/dotfiles</code>, which is a git repo. That's your undo button, but only for what you've <b>committed</b>.</p>
+<table>
+  <tr><th>Want</th><th>Command</th></tr>
+  <tr><td>See what you changed</td><td><code>git -C ~/dotfiles diff tmux/</code></td></tr>
+  <tr><td>Throw away changes to one file (back to the last commit)</td><td><code>git -C ~/dotfiles restore tmux/.config/tmux/menus.conf</code></td></tr>
+</table>
+<p class="note"><code>restore</code> deletes <b>every</b> uncommitted change in that file, the good ones too. Habit: <b>commit before you edit config</b>, so the undo point is "just before this edit", not "last week".</p>
+
+<h2>4 · The big red button</h2>
+<p>If tmux itself is stuck or confused (not just a bad file), <code>tmux kill-server</code> ends tmux completely: <b>every session, window and pane closes</b>, and any running program in them stops.</p>
+<p>Your safety net is tmux-continuum: it saves your layout every 15 minutes and restores it the next time tmux starts. Save right before you press the button, with <kbd>C-Space</kbd> <kbd>Ctrl</kbd>+<kbd>s</kbd>, so nothing is lost. Claude panes come back as <code>claude --continue</code>.</p>
+<p>Remember: a broken tmux is not a broken terminal. A Ghostty tab still gives you a plain shell to run <code>nvim</code> and fix the file.</p>
+
+<h2>5 · Check yourself</h2>
+<p class="score" data-quiz-score></p>
+
+<div class="quiz" data-answer="b" data-why="An unclosed quote earlier makes tmux swallow lines until it trips. Walk up to the last quote that opened.">
+  <p class="q">The error says <code>menus.conf:65</code>, but line 65 looks perfect. Most likely?</p>
+  <button data-choice="a">tmux counts lines from zero</button>
+  <button data-choice="b">A quote above never closed</button>
+  <button data-choice="c">The file was saved as UTF-16</button>
+  <button data-choice="d">Line 65 has a hidden tab</button>
+  <p class="fb"></p>
+</div>
+
+<div class="quiz" data-answer="a" data-why="The tpack line is a knock-on. Fix the first error, check again; the second usually vanishes.">
+  <p class="q">You see a <code>menus.conf:64</code> error, then <code>'tpack init' returned 1</code>. Fix first?</p>
+  <button data-choice="a">The menus.conf line 64 one</button>
+  <button data-choice="b">Reinstall tpack, then reload</button>
+  <button data-choice="c">Both at once, in either order</button>
+  <button data-choice="d">The tpack one, it came last</button>
+  <p class="fb"></p>
+</div>
+
+<div class="quiz" data-answer="c" data-why="-n = parse only. Silence means every file is fine; nothing in your tmux changes.">
+  <p class="q">Check all three config files for mistakes without changing your running tmux:</p>
+  <button data-choice="a">C-Space r, then read the bar</button>
+  <button data-choice="b">tmux kill-server, then tmux</button>
+  <button data-choice="c">tmux source-file -n …/*.conf</button>
+  <button data-choice="d">tmux show-options -g | less</button>
+  <p class="fb"></p>
+</div>
+
+<div class="quiz" data-answer="d" data-why="restore goes back to the last commit. Commit first, and that point is right before your edit.">
+  <p class="q">What makes <code>git restore</code> a safe, one-command undo for a config edit?</p>
+  <button data-choice="a">Running it inside tmux only</button>
+  <button data-choice="b">Running tmux source-file -n</button>
+  <button data-choice="c">Saving the file in nvim first</button>
+  <button data-choice="d">Committing right before editing</button>
+  <p class="fb"></p>
+</div>
+
+<div class="quiz" data-answer="b" data-why="kill-server ends every session. continuum restores the last save on start; C-Space C-s saves right now.">
+  <p class="q">Before <code>tmux kill-server</code>, what keeps your sessions coming back?</p>
+  <button data-choice="a">C-Space r to reload the config</button>
+  <button data-choice="b">C-Space Ctrl+s to save them</button>
+  <button data-choice="c">C-Space d to detach the client</button>
+  <button data-choice="d">git commit in your dotfiles</button>
+  <p class="fb"></p>
+</div>
+
+<div class="quiz" data-answer="a" data-why="? searches up, toward older output. / searches down, toward newer.">
+  <p class="q">Copy-mode recall: find an error that scrolled by <em>earlier</em> in this pane.</p>
+  <button data-choice="a">C-Space [, then ? and the word</button>
+  <button data-choice="b">C-Space [, then / and the word</button>
+  <button data-choice="c">C-Space ?, then type the word</button>
+  <button data-choice="d">C-Space /, then type the word</button>
+  <p class="fb"></p>
+</div>
+
+<h2>6 · Your turn: break it, find it, fix it (10 minutes)</h2>
+<ol class="tasks">
+  <li><label><input type="checkbox"> <b>Make an undo point.</b> Commit your lesson 6 and 7 work (G key, todo pill) in <code>~/dotfiles</code>, e.g. with lazygit (<kbd>C-Space</kbd> <kbd>G</kbd>). Then <code>git -C ~/dotfiles status</code> should show no <code>tmux/</code> files changed.</label></li>
+  <li><label><input type="checkbox"> <b>Check a good config.</b> Run <code>tmux source-file -n ~/.config/tmux/*.conf</code>. Expect silence.</label></li>
+  <li><label><input type="checkbox"> <b>Break it.</b> In <code>menus.conf</code>, on the <code>"Lazygit (this repo)"</code> line, delete the closing <code>'</code> at the very end (yes, your lesson-6 bug). Save. <b>Don't</b> press <kbd>C-Space</kbd> <kbd>r</kbd>.</label></li>
+  <li><label><input type="checkbox"> <b>Find it.</b> Run the check again. Write down the line number it reports, and compare it with the line you actually broke. Why are they different?</label>
+    <details><summary>peek</summary><p>The error points at a line further down: without the <code>'</code>, tmux keeps reading the next alias as part of the work menu, until a quote doesn't fit. Same trap as section 1.</p></details></li>
+  <li><label><input type="checkbox"> <b>Undo with git.</b> Instead of fixing it by hand: <code>git -C ~/dotfiles diff tmux/</code> (see your one-character change), then <code>git -C ~/dotfiles restore tmux/.config/tmux/menus.conf</code>. Check again: silence.</label></li>
+  <li><label><input type="checkbox"> <b>Apply.</b> <kbd>C-Space</kbd> <kbd>r</kbd>, then <kbd>C-Space</kbd> <kbd>Space</kbd> <kbd>w</kbd>: the Lazygit item is still there.</label></li>
+</ol>
+<p>Then tell me your quiz score, and the two line numbers from step 4.</p>
+<p class="note"><b>Want to make it a key?</b> Optional: make your own <kbd>C-Space</kbd> <kbd>R</kbd> that runs the check in a popup. Same three pieces as lesson 6. Hint: <code>display-popup -E "tmux source-file -n ~/.config/tmux/*.conf &amp;&amp; echo all good; read"</code>.</p>
+
+<h2>Read next</h2>
+<p><b>Primary source:</b> tmux manual, <a href="https://man.openbsd.org/tmux.1#source-file">source-file</a> (one paragraph: <code>-n</code>, <code>-q</code>, <code>-v</code>). Then <a href="https://github.com/tmux-plugins/tmux-continuum">tmux-continuum README</a>, "Automatic restore".</p>
+<p>Quick reference: <a href="../reference/layers-and-moves.html">Layers and moves</a> (now with "recovery") · Previous: <a href="0007-status-bar-item.html">Lesson 7</a></p>
+
+<p class="note"><b>Stuck or curious?</b> Ask me (your agent), e.g. "my tmux won't start at all, now what?" Next up: a mixed review of lessons 5–8.</p>
+
+<footer>
+  <p class="cite">[1] tmux manual, <a href="https://man.openbsd.org/tmux.1#source-file">source-file</a>: "With -n, the file is parsed but no commands are executed."</p>
+  <nav class="lessons noprint"><a href="0007-status-bar-item.html">← Lesson 7</a><span>Next: lesson 9, review 5–8 (coming)</span></nav>
+</footer>
+</body>
+</html>

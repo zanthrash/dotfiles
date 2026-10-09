@@ -50,8 +50,13 @@
   <tr><td>Script</td><td>prints a <code>pill COLOR ICON TEXT</code>, or nothing to hide · always <code>exit 0</code> · fast, offline (runs every 5 s)</td></tr>
   <tr><td>Show it</td><td><code>theme.conf</code> <code>status-right</code>: <code>#(~/.config/tmux/scripts/NAME)</code></td></tr>
   <tr><td>Click it (same name twice)</td><td><code>#[range=user|NAME]…#[norange]</code> + <code>if -F "#{==:#{mouse_status_range},NAME}" action { else }</code></td></tr>
+  <tr><th colspan="2">Recovery (lesson 8)</th></tr>
+  <tr><td>Check, don't apply</td><td><code>tmux source-file -n ~/.config/tmux/*.conf</code> (silence = fine)</td></tr>
+  <tr><td>Read the error</td><td><code>file:line</code>; fix the <b>first</b> error only · line looks fine → walk up to an unclosed quote</td></tr>
+  <tr><td>Undo</td><td><code>git -C ~/dotfiles diff tmux/</code> · <code>git -C ~/dotfiles restore FILE</code> (commit before editing)</td></tr>
+  <tr><td>Big red button</td><td><kbd>C-Space</kbd> <kbd>Ctrl</kbd>+<kbd>s</kbd> save, then <code>tmux kill-server</code>; continuum restores on start</td></tr>
   <tr><td>Lost</td><td><kbd>C-Space</kbd> <kbd>Space</kbd> (menu) · <kbd>C-Space</kbd> <kbd>K</kbd> (my keys)</td></tr>
 </table>
-<p class="cite">Source: <a href="https://github.com/tmux/tmux/wiki/Getting-Started">tmux wiki, Getting Started</a> · <a href="https://git-scm.com/docs/git-worktree">git-worktree</a> · Lessons: <a href="../lessons/0001-where-am-i.html">0001</a>, <a href="../lessons/0002-one-branch-one-session.html">0002</a>, <a href="../lessons/0003-who-needs-me.html">0003</a>, <a href="../lessons/0004-scroll-search-copy.html">0004</a>, <a href="../lessons/0005-review-1-4.html">0005</a>, <a href="../lessons/0006-add-your-own-key.html">0006</a>, <a href="../lessons/0007-status-bar-item.html">0007</a></p>
+<p class="cite">Source: <a href="https://github.com/tmux/tmux/wiki/Getting-Started">tmux wiki, Getting Started</a> · <a href="https://git-scm.com/docs/git-worktree">git-worktree</a> · Lessons: <a href="../lessons/0001-where-am-i.html">0001</a>, <a href="../lessons/0002-one-branch-one-session.html">0002</a>, <a href="../lessons/0003-who-needs-me.html">0003</a>, <a href="../lessons/0004-scroll-search-copy.html">0004</a>, <a href="../lessons/0005-review-1-4.html">0005</a>, <a href="../lessons/0006-add-your-own-key.html">0006</a>, <a href="../lessons/0007-status-bar-item.html">0007</a>, <a href="../lessons/0008-recovery.html">0008</a></p>
 </body>
 </html>
