@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lesson 7 · Your own status bar item</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/quiz.js" defer></script>
+</head>
+<body>
+<header>
+  <div class="kicker">tmux · lesson 7 · ~15 min</div>
+  <h1>Your own status bar item</h1>
+  <p class="lede">After this lesson you can put anything on the right side of your status bar, and make it clickable. You'll build a green <b>todo</b> pill: how many open todos today's daily note has. Click it and your notes open.</p>
+</header>
+
+<div class="note"><b>What you'll build:</b> one new script <code>todo-count</code>, one change to the <code>status-right</code> line in <code>theme.conf</code>, and one change to the mouse-click line in <code>tmux.conf</code>.<br><b>Not</b> building: the <code>N waiting</code> or PROD items. They already exist; section 1 only takes one apart as an example.</div>
+
+<div class="recall"><b>Warm-up, from memory:</b> in lesson 6, what does a <code>command-alias</code> give you that a plain key binding doesn't? (Answer in section 3.)</div>
+
+<h2>1 · Example only: how the PROD warning works (already done)</h2>
+<p>Every item on the right of your bar is a tiny script. tmux runs it, and whatever it prints is shown. Here is <code>scripts/k8s-prod</code>, the red <b>PROD</b> warning:</p>
+<pre><span style="color:#7aa2f7"># read the kube context; if it says prod, print a red pill</span>
+ctx=$(sed -n 's/^current-context: *//p' "$HOME/.kube/config")
+case "$ctx" in
+  *nonprod*) ;;
+  *prod*) "${0%/*}/pill" '#f7768e' '&#xF10FE;' 'PROD' ;;
+esac
+exit 0</pre>
+<table>
+  <tr><th>Piece</th><th>Why</th></tr>
+  <tr><td><code>pill COLOR ICON TEXT</code></td><td>A helper that draws the rounded block. Every item uses it, so they all look alike. <code>"${0%/*}"</code> means "the folder this script is in".</td></tr>
+  <tr><td>prints nothing</td><td>The item disappears. That's why PROD is invisible most of the time: no special "hide" code needed.</td></tr>
+  <tr><td><code>exit 0</code></td><td>Always end happy, so tmux never shows an error in your bar.</td></tr>
+</table>
+
+<h2>2 · How tmux runs it</h2>
+<p>In <code>theme.conf</code> line 27, <code>status-right</code> lists the items left to right. Each script is wrapped in <code>#(…)</code>:<sup class="cite">[1]</sup></p>
+<pre>set -g status-right "#[range=user|agents]#(~/.config/tmux/scripts/agent-count)#[norange]#(…git-branch…)#(…pr-status…)#(~/.config/tmux/scripts/k8s-prod)…clock…"</pre>
+<table>
+  <tr><th>Rule</th><th>Means</th></tr>
+  <tr><td><code>#(command)</code></td><td>Run the command, show what it prints. tmux re-runs it every <code>status-interval</code>: <b>5 seconds</b> in your config. So keep scripts fast and offline (read a file, not the internet).</td></tr>
+  <tr><td><code>#[range=user|NAME]</code> … <code>#[norange]</code></td><td>Gives that part of the bar a name, so a mouse click can tell <em>what</em> you clicked.<sup class="cite">[2]</sup></td></tr>
+</table>
+
+<h2>3 · Clicks: one name, two places (like lesson 6)</h2>
+<p>Lesson 6's rule was "the alias name is defined once, and the key and menu call it by the same name". Clicks work the same way. The range name in <code>theme.conf</code> must match, letter for letter, the name the click binding checks in <code>tmux.conf</code> line 80:</p>
+<pre><span style="color:#7aa2f7"># theme.conf: name the area</span>
+#[range=user|<b>agents</b>]#(…agent-count)#[norange]
+
+<span style="color:#7aa2f7"># tmux.conf line 80: on a click, if the clicked area is named "agents", open the agent list; else do the normal thing</span>
+bind -n MouseDown1Status if -F "#{==:#{mouse_status_range},<b>agents</b>}" agent-list { switch-client -t = }</pre>
+<p><code>if -F "test" A { B }</code> means: if the test is true run A, else run B. <code>{ switch-client -t = }</code> is tmux's normal click (switch to the window you clicked). Keep it as the last "else", or clicking window names stops working.</p>
+
+<h2>4 · Check yourself</h2>
+<p class="score" data-quiz-score></p>
+
+<div class="quiz" data-answer="c" data-why="#() re-runs every status-interval, which is 5 seconds in your theme.conf.">
+  <p class="q">How often does tmux run a <code>#(script)</code> in your bar?</p>
+  <button data-choice="a">Once, when tmux first starts</button>
+  <button data-choice="b">Only after C-Space r reloads</button>
+  <button data-choice="c">Every 5 s (status-interval)</button>
+  <button data-choice="d">Every time you press a key</button>
+  <p class="fb"></p>
+</div>
+
+<div class="quiz" data-answer="a" data-why="No output, no item. That's how PROD and N waiting hide themselves.">
+  <p class="q">Your script finds zero todos and prints nothing. What shows in the bar?</p>
+  <button data-choice="a">Nothing: the item disappears</button>
+  <button data-choice="b">An empty pill with no text</button>
+  <button data-choice="c">A red error from the script</button>
+  <button data-choice="d">The last count it printed</button>
+  <p class="fb"></p>
+</div>
+
+<div class="quiz" data-answer="d" data-why="The names don't match, so the test is false and the else part runs: the normal click.">
+  <p class="q"><code>theme.conf</code> says <code>range=user|todo</code>, the binding checks <code>todos</code>. You click the pill. What happens?</p>
+  <button data-choice="a">tmux shows a config error</button>
+  <button data-choice="b">Your notes open as planned</button>
+  <button data-choice="c">The agent list opens instead</button>
+  <button data-choice="d">Just the normal click action</button>
+  <p class="fb"></p>
+</div>
+
+<div class="quiz" data-answer="b" data-why="-d sets the popup's starting folder. Without it, lazygit starts in the wrong place.">
+  <p class="q">Lesson 6 recall: your lazygit popup opens in the wrong repo. Which flag is missing?</p>
+  <button data-choice="a">-E with pane_current_path</button>
+  <button data-choice="b">-d with pane_current_path</button>
+  <button data-choice="c">-T with pane_current_path</button>
+  <button data-choice="d">-w with pane_current_path</button>
+  <p class="fb"></p>
+</div>
+
+<div class="quiz" data-answer="c" data-why="-E = close on exit. Without it, the empty popup stays until you press a key.">
+  <p class="q">Lesson 6 recall: you quit lazygit but the empty popup stays on screen. Missing flag?</p>
+  <button data-choice="a">-d, so it knows the folder</button>
+  <button data-choice="b">-T, so it has a title bar</button>
+  <button data-choice="c">-E, so it closes on exit</button>
+  <button data-choice="d">-h, so it has a height</button>
+  <p class="fb"></p>
+</div>
+
+<div class="quiz" data-answer="a" data-why="v starts the selection, y copies it to the Mac clipboard and leaves copy mode.">
+  <p class="q">Copy mode recall: cursor is on a word you want in your clipboard. Keys?</p>
+  <button data-choice="a">v, move to the end, then y</button>
+  <button data-choice="b">y, move to the end, then v</button>
+  <button data-choice="c">Space, move to the end, then q</button>
+  <button data-choice="d">/, type the word, then Enter</button>
+  <p class="fb"></p>
+</div>
+
+<h2>5 · Your turn: the todo pill (10 minutes)</h2>
+<p>Goal: a green pill like <code>&#xF0131; 3 todo</code> appears left of <code>N waiting</code> when today's daily note (<code>~/Notes/daily/YYYY-MM-DD.md</code>) has open <code>- [ ]</code> items. It hides when there are none. Clicking it opens your notes popup (<code>notes-pop</code>, the alias behind <kbd>C-Space</kbd> <kbd>j</kbd>). Peek only when stuck.</p>
+<ol class="tasks">
+  <li><label><input type="checkbox"> <b>①</b> Create a new file <code>~/dotfiles/tmux/.config/tmux/scripts/todo-count</code>, shaped like <code>k8s-prod</code>. It counts lines starting with <code>- [ ]</code> in today's note and prints a pill only if the count is above 0. Color <code>#9ece6a</code> (green). Then make it runnable: <code>chmod +x</code> it.</label>
+    <details><summary>hint: count</summary><pre>grep -c '^[[:space:]]*- \[ \]' "$HOME/Notes/daily/$(date +%F).md"</pre><p><code>grep -c</code> prints how many lines match. <code>date +%F</code> is today as <code>2026-10-09</code>.</p></details>
+    <details><summary>peek: whole script</summary><pre>#!/bin/sh
+# status-right module: open todos in today's daily note. Lesson 7.
+n=$(grep -c '^[[:space:]]*- \[ \]' "$HOME/Notes/daily/$(date +%F).md" 2>/dev/null)
+[ "${n:-0}" -gt 0 ] &amp;&amp; "${0%/*}/pill" '#9ece6a' '&#xF0131;' "$n todo"
+exit 0</pre></details></li>
+  <li><label><input type="checkbox"> Test it in a shell before tmux sees it: <code>~/.config/tmux/scripts/todo-count</code>. You should see <code>#[fg=#9ece6a…] 1 todo…</code>. (Ugly is fine: those <code>#[…]</code> bits are colors only tmux reads.)</label></li>
+  <li><label><input type="checkbox"> <b>②</b> In <code>~/dotfiles/tmux/.config/tmux/theme.conf</code> line 27, add your item right after the first <code>#[norange]</code> (after agent-count). Wrap it in a range named <code>todos</code>.</label>
+    <details><summary>peek</summary><pre>…agent-count)#[norange]<b>#[range=user|todos]#(~/.config/tmux/scripts/todo-count)#[norange]</b>#(~/.config/tmux/scripts/git-branch …</pre></details></li>
+  <li><label><input type="checkbox"> <b>③</b> In <code>~/dotfiles/tmux/.config/tmux/tmux.conf</code> line 80, add a second check: if the range is <code>todos</code>, run <code>notes-pop</code>. It goes inside the else <code>{ }</code>, and the normal click stays last.</label>
+    <details><summary>peek</summary><pre>bind -n MouseDown1Status if -F "#{==:#{mouse_status_range},agents}" agent-list { if -F "#{==:#{mouse_status_range},todos}" notes-pop { switch-client -t = } }</pre></details></li>
+  <li><label><input type="checkbox"> <kbd>C-Space</kbd> <kbd>r</kbd>. Wait up to 5 s for the pill. Then check: click the pill (notes open), click a window name (still switches), add a <code>- [ ] test</code> line in today's note and watch the count go up.</label></li>
+</ol>
+<p class="note">Pill cut off on the right? The bar has a length limit: <code>status-right-length 160</code> in <code>theme.conf</code> line 13. Raise it to 200.</p>
+<p>Then tell me your quiz score and that it's built; I'll read the diff and add it to your guide. (Commit it yourself when you're happy.)</p>
+
+<h2>Read next</h2>
+<p><b>Primary source:</b> tmux manual, <a href="https://man.openbsd.org/tmux.1#FORMATS">FORMATS</a>: just the <code>#()</code> paragraph and the <code>#{==:…}</code> comparisons. Then <a href="https://man.openbsd.org/tmux.1#STYLES">STYLES</a> for <code>range=</code>.</p>
+<p>Quick reference: <a href="../reference/layers-and-moves.html">Layers and moves</a> (now with "status bar item") · Previous: <a href="0006-add-your-own-key.html">Lesson 6</a></p>
+
+<p class="note"><b>Stuck or curious?</b> Ask me (your agent), e.g. "why does my pill show 0 todo?" or "what if tmux won't start after my edit?" (next lesson: recovery).</p>
+
+<footer>
+  <p class="cite">[1] tmux manual, <a href="https://man.openbsd.org/tmux.1#FORMATS">FORMATS</a> (<code>#()</code> and <code>status-interval</code>). [2] <a href="https://man.openbsd.org/tmux.1#STYLES">STYLES</a> (<code>range=user</code>) and <a href="https://man.openbsd.org/tmux.1#MOUSE_SUPPORT">MOUSE SUPPORT</a> (<code>mouse_status_range</code>).</p>
+  <nav class="lessons noprint"><a href="0006-add-your-own-key.html">← Lesson 6</a><span>Next: lesson 8, recovery (coming)</span></nav>
+</footer>
+</body>
+</html>
