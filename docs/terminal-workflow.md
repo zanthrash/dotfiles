@@ -160,6 +160,9 @@ If you quit Claude, the pane stays as a shell. Run `claude --ide` to bring it ba
 | `O` | **open** an existing branch / PR as a session |
 | `X` | **done**: check, remove worktree, close session |
 | `G` | **lazygit** for this repo, in a popup (`q` closes) |
+| `*` | scratch shell in this folder, 90% popup (`exit` / `Ctrl+D` closes, nothing kept) |
+| `b` | **Slack** (`slk`) popup; keeps running in a hidden `slack` session |
+| `e` | **superfile** (`spf`) in this folder, popup (`q` closes) |
 | `g` | gh-dash session |
 | `F` | PR checks for this branch (`o` = open failure) |
 | `k` | k9s for this repo: `d` dev · `q` qa · `p` prod (read-only) |

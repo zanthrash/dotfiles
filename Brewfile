@@ -27,6 +27,7 @@ brew "pyenv-virtualenv"
 brew "ripgrep"
 brew "starship"
 brew "stow"
+brew "superfile" # spf: file manager TUI (tmux prefix e)
 brew "thefuck"
 brew "tldr"
 brew "tmux"
@@ -54,3 +55,4 @@ vscode "ms-vscode-remote.remote-containers"
 vscode "neotan.vscode-auto-restart-typescript-eslint-servers"
 vscode "postman.postman-for-vscode"
 vscode "vscodevim.vim"
+# slk (Slack TUI, tmux prefix b): not in Homebrew; release binary installed by hand to /usr/local/bin

@@ -1,0 +1,4 @@
+#!/bin/sh
+# Popup body for prefix b: attach (nested) to the hidden "slack" session running slk, so it stays signed in
+# between opens. Quit slk → session ends; next open starts it again. Same pattern as notes-pop.
+exec env -u TMUX tmux new -A -s slack slk
