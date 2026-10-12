@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lesson 9 · Review 5–8</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/quiz.js" defer></script>
+</head>
+<body>
+<header>
+  <div class="kicker">tmux · lesson 9 · review · ~15 min</div>
+  <h1>Review: lessons 5–8, all mixed up</h1>
+  <p class="lede">No new keys. Recall from memory, then mixed scenarios, then one real run-through that uses everything you built. Copy mode gets extra practice again.</p>
+</header>
+
+<h2>1 · Recall first (don't scroll up, don't open the cheat sheet)</h2>
+<p>Say each answer out loud <em>before</em> you open it. Getting it wrong here is the useful part.<sup class="cite">[1]</sup></p>
+<details><summary>See every waiting Claude and pick one · jump to the next one</summary><p><kbd>C-Space</kbd> <kbd>A</kbd> (or click the <code>N waiting</code> pill) · <kbd>C-Space</kbd> <kbd>a</kbd></p></details>
+<details><summary>lazygit for this repo · notes · a quick todo</summary><p><kbd>C-Space</kbd> <kbd>G</kbd> · <kbd>C-Space</kbd> <kbd>j</kbd> (or click the todo pill) · <kbd>C-Space</kbd> <kbd>J</kbd></p></details>
+<details><summary>The three pieces of a new action, and which file each lives in</summary><p>① <code>command-alias[N] 'name=…'</code> and ② <code>bind -N "tag: …" KEY name</code> in <code>tmux.conf</code> · ③ <code>"label" hotkey name \</code> in <code>menus.conf</code>. Same name all three times.</p></details>
+<details><summary>Popup flags: close when done · start in this folder</summary><p><code>-E</code> · <code>-d "#{pane_current_path}"</code> (never <code>#{…}</code> inside the command string)</p></details>
+<details><summary>A status bar item: how often it runs · how it hides · how a click finds it</summary><p>Every 5 s (<code>status-interval</code>) · prints nothing · <code>#[range=user|NAME]</code> in theme.conf + <code>mouse_status_range</code> = NAME in the click binding</p></details>
+<details><summary>Check the config without applying it</summary><p><code>tmux source-file -n ~/.config/tmux/*.conf</code> (silence = fine)</p></details>
+<details><summary>Undo a bad config edit · what makes that safe</summary><p><code>git -C ~/dotfiles restore FILE</code> · committing right before you edit</p></details>
+<details><summary>Copy mode: search older output · next match · select · copy · drop selection · leave</summary><p><kbd>?</kbd> word <kbd>Enter</kbd> · <kbd>n</kbd> · <kbd>v</kbd> · <kbd>y</kbd> · <kbd>Esc</kbd> · <kbd>q</kbd></p></details>
+
+<h2>2 · Mixed scenarios</h2>
+<p class="score" data-quiz-score></p>
+
+<div class="quiz" data-answer="b" data-why="Esc drops the selection but keeps you in copy mode; then v starts a new one.">
+  <p class="q">Copy mode: you selected the wrong lines. Start the selection over without leaving copy mode.</p>
+  <button data-choice="a">q, then v again</button>
+  <button data-choice="b">Esc, then v again</button>
+  <button data-choice="c">y, then v again</button>
+  <button data-choice="d">?, then v again</button>
+  <p class="fb"></p>
+</div>
+
+<div class="quiz" data-answer="d" data-why="n repeats the last search in the same direction: after ?, that's further up (older).">
+  <p class="q">Copy mode: <kbd>?</kbd> found <code>ERROR</code>, but you need the one <em>before</em> it (older). Next key?</p>
+  <button data-choice="a">/ to search downward</button>
+  <button data-choice="b">N to flip direction</button>
+  <button data-choice="c">? then retype ERROR</button>
+  <button data-choice="d">n to repeat the search</button>
+  <p class="fb"></p>
+</div>
+
+<div class="quiz" data-answer="a" data-why="y copies to the Mac clipboard and leaves copy mode, so Cmd+V works anywhere.">
+  <p class="q">You pressed <kbd>y</kbd> on a selection. Paste it into Slack:</p>
+  <button data-choice="a">Cmd+V in Slack, as usual</button>
+  <button data-choice="b">C-Space ] in Slack window</button>
+  <button data-choice="c">p back inside copy mode</button>
+  <button data-choice="d">C-Space Tab, then Enter</button>
+  <p class="fb"></p>
+</div>
+
+<div class="quiz" data-answer="c" data-why="A shows every waiting Claude with session and age, so you pick watchlist directly. a only cycles.">
+  <p class="q">Three Claudes are waiting. You care about the one in <code>watchlist</code> right now.</p>
+  <button data-choice="a">C-Space a, three times over</button>
+  <button data-choice="b">C-Space s, then watchlist</button>
+  <button data-choice="c">C-Space A, pick watchlist</button>
+  <button data-choice="d">C-Space L, back to watchlist</button>
+  <p class="fb"></p>
+</div>
+
+<div class="quiz" data-answer="b" data-why="-E closes the popup when its command exits.">
+  <p class="q">Your new popup key works, but after the app quits an empty box stays open. Missing?</p>
+  <button data-choice="a">-d "#{pane_current_path}"</button>
+  <button data-choice="b">-E on the display-popup</button>
+  <button data-choice="c">-T " title " on the popup</button>
+  <button data-choice="d">-N "tag: words" on the bind</button>
+  <p class="fb"></p>
+</div>
+
+<div class="quiz" data-answer="a" data-why="tmux only reads theme.conf on start or reload. Reload, then wait up to 5 s.">
+  <p class="q">Your new status script prints fine in a shell, but nothing shows in the bar. First thing to try?</p>
+  <button data-choice="a">C-Space r, then wait 5 s</button>
+  <button data-choice="b">tmux kill-server, restart</button>
+  <button data-choice="c">git restore theme.conf</button>
+  <button data-choice="d">C-Space A to list items</button>
+  <p class="fb"></p>
+</div>
+
+<div class="quiz" data-answer="d" data-why="An unclosed quote earlier makes tmux swallow lines. Walk up to the quote that never closed.">
+  <p class="q">The check says <code>tmux.conf:52: too many arguments</code>. Line 52 looks fine. Where to look?</p>
+  <button data-choice="a">Line 53, just below it</button>
+  <button data-choice="b">At theme.conf line 52</button>
+  <button data-choice="c">At the tpack plugin list</button>
+  <button data-choice="d">Above, for an open quote</button>
+  <p class="fb"></p>
+</div>
+
+<div class="quiz" data-answer="c" data-why="C-Space K only lists notes whose tag is in its filter list (work, pr, k8s, agent, …).">
+  <p class="q">Your new key works and shows in <kbd>C-Space</kbd> <kbd>?</kbd>, but not in <kbd>C-Space</kbd> <kbd>K</kbd>. Why?</p>
+  <button data-choice="a">The menus.conf line is missing</button>
+  <button data-choice="b">The alias number is too high</button>
+  <button data-choice="c">Its -N tag isn't in K's list</button>
+  <button data-choice="d">The config needs a restart</button>
+  <p class="fb"></p>
+</div>
+
+<h2>3 · One real run-through (5 minutes, no cheat sheet)</h2>
+<p>Do it in one go. If you have to look something up, note which step: that's what I'll re-teach.</p>
+<ol class="tasks">
+  <li><label><input type="checkbox"> In your dotfiles session: open lazygit for the repo, look at the last commit, quit. The popup should close by itself.</label></li>
+  <li><label><input type="checkbox"> Add a quick todo <code>review test</code> without opening your notes. Within 5 s the todo pill's count goes up.</label></li>
+  <li><label><input type="checkbox"> Click the todo pill. Tick or delete <code>review test</code> in the note, save, close. The count goes back down.</label></li>
+  <li><label><input type="checkbox"> In a shell, run <code>seq 300</code>. Find <code>120</code> by searching up, copy it and the next two lines, and paste them into the Claude pane (don't send). Clear the prompt.</label></li>
+  <li><label><input type="checkbox"> Check your tmux config without applying it.</label></li>
+  <li><label><input type="checkbox"> Open the list of waiting Claudes. If one is waiting, jump to it; if not, you'll see "no agent waiting".</label></li>
+</ol>
+<p>Then tell me your quiz score and any step you had to look up.</p>
+
+<h2>Read next</h2>
+<p><b>Primary source:</b> the tmux manual's <a href="https://man.openbsd.org/tmux.1#WINDOWS_AND_PANES">copy mode key table</a> (scroll to the vi column). You know the core keys; skim it for one you'd use, like <kbd>w</kbd>/<kbd>b</kbd> word jumps or <kbd>V</kbd> whole-line select.</p>
+<p>Quick reference: <a href="../reference/layers-and-moves.html">Layers and moves</a> · Lessons: <a href="0005-review-1-4.html">5</a> · <a href="0006-add-your-own-key.html">6</a> · <a href="0007-status-bar-item.html">7</a> · <a href="0008-recovery.html">8</a></p>
+
+<p class="note"><b>Stuck or curious?</b> Ask me (your agent) about anything that tripped you up. After this, we check the goal: your daily routine with no cheat sheet.</p>
+
+<footer>
+  <p class="cite">[1] Retrieval practice: trying to recall before checking strengthens memory more than re-reading. See Roediger &amp; Karpicke (2006), <a href="https://doi.org/10.1111/j.1467-9280.2006.01693.x">"Test-Enhanced Learning"</a>, <i>Psychological Science</i>.</p>
+  <nav class="lessons noprint"><a href="0008-recovery.html">← Lesson 8</a><span>Next: the goal check (coming)</span></nav>
+</footer>
+</body>
+</html>
