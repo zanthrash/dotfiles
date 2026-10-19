@@ -86,10 +86,14 @@ If you quit Claude, the pane stays as a shell. Run `claude --ide` to bring it ba
   prod cluster · clock. Panes get a label on their border (`nvim`, `claude`) when a window has more than one;
   inactive panes are dimmed.
 - **`C-Space s`** jumps to any session. **`C-Space L`** jumps back.
-- When a Claude finishes or needs permission, its window gets an orange **`●`** and the status bar shows
-  **`󰚩 N waiting`** (how many, across all sessions).
-- **`C-Space a`** jumps to the next waiting Claude, in any session. Press again to cycle.
-- **`C-Space A`** (or click the `N waiting` pill) lists every waiting Claude with how long it's waited and a live preview. Pick one, Enter.
+- When a Claude **needs you** (permission, a question, plan approval), its window gets an orange **`●`** and the
+  status bar shows **`󰚩 N waiting`** (how many, across all sessions). When it **finishes**, the window gets a green
+  **`✓`** instead; the `✓` clears once you visit that window.
+- **`C-Space a`** jumps to the next Claude that needs you, then the finished ones. Press again to cycle.
+- **`C-Space A`** (or click the `N waiting` pill) lists **every** Claude: needs-you first, then done, working, idle,
+  each with how long it's been that way, its uncommitted `+/-` lines, and a live preview. Keys: **Enter** go ·
+  **`d`** lazygit in its folder (see the diff, stage, commit) · **`o`** open its PR · **`i`** type one line to it
+  without leaving the list · `j`/`k` move.
 
 ### Commit, push, open the PR
 1. **`<leader>gg`** in nvim → lazygit. `Space` stages a file, `a` stages all, `c` commits, `P` pushes.
@@ -166,8 +170,8 @@ If you quit Claude, the pane stays as a shell. Run `claude --ide` to bring it ba
 | `g` | gh-dash session |
 | `F` | PR checks for this branch (`o` = open failure) |
 | `k` | k9s for this repo: `d` dev · `q` qa · `p` prod (read-only) |
-| `a` | next waiting Claude |
-| `A` | list all waiting Claudes (pick one) |
+| `a` | next Claude that needs you (then done ones) |
+| `A` | all Claudes: Enter go · `d` diff · `o` PR · `i` type to it |
 | `c` | new window (same folder) |
 | `\|` / `-` | split side-by-side / top-bottom (same folder) |
 | `z` | zoom pane |

@@ -181,8 +181,11 @@ any existing `"hooks"`):
   "hooks": {
     "UserPromptSubmit": [{ "hooks": [{ "type": "command", "async": true, "command": "~/.config/tmux/scripts/agent-state working" }] }],
     "PostToolUse":      [{ "hooks": [{ "type": "command", "async": true, "command": "~/.config/tmux/scripts/agent-state working" }] }],
-    "Notification":     [{ "hooks": [{ "type": "command", "async": true, "command": "~/.config/tmux/scripts/agent-state waiting" }] }],
-    "Stop":             [{ "hooks": [{ "type": "command", "async": true, "command": "~/.config/tmux/scripts/agent-state waiting" }] }],
+    "PreToolUse":       [{ "matcher": "AskUserQuestion|ExitPlanMode",
+                           "hooks": [{ "type": "command", "async": true, "command": "~/.config/tmux/scripts/agent-state waiting" }] }],
+    "Notification":     [{ "matcher": "permission_prompt|elicitation_dialog",
+                           "hooks": [{ "type": "command", "async": true, "command": "~/.config/tmux/scripts/agent-state waiting" }] }],
+    "Stop":             [{ "hooks": [{ "type": "command", "async": true, "command": "~/.config/tmux/scripts/agent-state done" }] }],
     "SessionEnd":       [{ "hooks": [{ "type": "command", "async": true, "command": "~/.config/tmux/scripts/agent-state clear" }] }]
   }
 }
@@ -195,7 +198,7 @@ this repo yet). Copy it from the old machine.
 
 - [ ] `tmux source-file -n ~/.config/tmux/*.conf` prints nothing (config is valid).
 - [ ] `C-Space s` lists your repos, and `C-Space N` makes a branch, worktree and session.
-- [ ] Ask Claude something in a pane: the window gets an orange `●` and the bar shows `󰚩 1 waiting` when it's done.
+- [ ] Ask Claude something in a pane: the window gets a green `✓` when it finishes, an orange `●` (and `󰚩 1 waiting`) when it asks permission.
 - [ ] `C-Space g` shows your PRs, `C-Space k` opens k9s, `C-Space j` opens today's note, `C-Space b` opens Slack.
 - [ ] In nvim, a markdown file with a mermaid block shows the diagram.
 

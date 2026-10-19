@@ -1,0 +1,10 @@
+#!/bin/sh
+# tmux hook: you're looking at this window, so its finished agents are seen: done → idle (mark clears). Waiting stays.
+#   agent-seen WINDOW_ID
+w=$1
+[ "$(tmux display -p -t "$w" '#{session_attached}')" -gt 0 ] 2>/dev/null || exit 0
+tmux list-panes -t "$w" -F '#{pane_id} #{@agent}' | while read -r p s; do
+  [ "$s" = done ] && tmux set -p -t "$p" @agent idle \; set -p -t "$p" @agent_since "$(date +%s)"
+done
+[ "$(tmux display -p -t "$w" '#{@agent-win}')" = done ] && tmux set -wu -t "$w" @agent-win
+exit 0

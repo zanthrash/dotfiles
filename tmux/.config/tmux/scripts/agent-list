@@ -1,16 +1,34 @@
 #!/bin/sh
-# prefix A: every waiting Claude, oldest first. One line each: age · session · task. Live preview; Enter jumps.
-now=$(date +%s)
-tmux list-panes -a -F "#{@agent_since}|#{pane_id}|#{@agent}|#{session_name}|#{pane_title}" | # tmux turns tabs into _
-  awk -F'|' -v now="$now" '$3 == "waiting" {
-    s = $1 ? $1 : now; m = int((now - s) / 60)
-    age = $1 ? (m >= 60 ? int(m / 60) "h" m % 60 "m" : m "m") : "?"
-    t = $0; for (i = 0; i < 4; i++) sub(/^[^|]*\|/, "", t)   # title may contain |
-    sub(/^[^[:alnum:]]+/, "", t)   # drop Claude spinner glyph
-    printf "%s\t%s\t%5s  %-34.34s  %s\n", s, $2, age, $4, t }' |
-  sort -n |
-  fzf --delimiter '\t' --with-nth 3 --no-sort --reverse --ansi \
-      --header 'waiting agents (oldest first) · enter = go · esc = close' \
-      --preview 'tmux capture-pane -ep -t {2} | tail -40' --preview-window 'down,65%' |
+# prefix A: every Claude agent, needs-you first, then done, working, idle; oldest first in each. Ideas from workmux's dashboard.
+# One line each: state · age in that state · session · uncommitted +/- · task. Live preview of the pane.
+# Keys: enter go · d lazygit in its folder · o its PR · i type one line to it (stay here) · j/k move.
+export SHELL=/bin/sh   # fzf runs execute() in $SHELL; fish would choke on the sh below
+self=$0
+if [ "$1" = rows ]; then
+  now=$(date +%s)
+  tmux list-panes -a -F "#{@agent}|#{@agent_since}|#{pane_id}|#{pane_current_path}|#{session_name}|#{pane_title}" | # tmux turns tabs into _
+    while IFS='|' read -r st since pane path sess title; do   # title keeps any extra |
+      [ -n "$st" ] || continue
+      git=$(git -C "$path" diff --shortstat HEAD 2>/dev/null |
+        awk '{for (i = 2; i <= NF; i++) {if ($i ~ /^insertion/) a = $(i-1); if ($i ~ /^deletion/) d = $(i-1)}} END {if (a || d) printf "+%d -%d", a, d}')
+      printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$st" "${since:-$now}" "$pane" "$path" "$sess" "$git" "$title"
+    done |
+    awk -F'\t' -v now="$now" '{
+      r = $1 == "waiting" ? 0 : $1 == "done" ? 1 : $1 == "working" ? 2 : 3
+      icon = r == 0 ? "\033[38;2;255;158;100m● needs you" : r == 1 ? "\033[38;2;158;206;106m✓ done     " : r == 2 ? "\033[38;2;122;162;247m◐ working  " : "\033[38;2;86;95;137m· idle     "
+      m = int((now - $2) / 60); age = m >= 60 ? int(m / 60) "h" m % 60 "m" : m "m"
+      t = $7; sub(/^[^[:alnum:]]+/, "", t)   # drop Claude spinner glyph
+      printf "%d %s\t%s\t%s\t%s\033[0m %5s  %-28.28s  \033[38;2;158;206;106m%-11s\033[0m  %s\n", r, $2, $3, $4, icon, age, $5, $6, t }' |
+    sort -k1,1n -k2,2n
+  exit 0
+fi
+"$self" rows |
+  fzf --delimiter '\t' --with-nth 4 --no-sort --reverse --ansi --no-input \
+      --header 'enter go · d diff (lazygit) · o PR · i type to it · j/k move · esc close' \
+      --bind 'j:down,k:up' \
+      --bind 'd:execute(lazygit -p {3})' \
+      --bind 'o:execute-silent(cd {3} && gh pr view --web)' \
+      --bind "i:execute(printf 'to agent: '; read -r l && [ -n \"\$l\" ] && tmux send-keys -t {2} -l \"\$l\" && tmux send-keys -t {2} Enter)+reload($self rows)" \
+      --preview 'tmux capture-pane -ep -t {2} | tail -40' --preview-window 'down,60%' |
   cut -f2 | { read -r p && [ -n "$p" ] && tmux switch-client -t "$p"; }
 exit 0
