@@ -157,7 +157,7 @@ If you quit Claude, the pane stays as a shell. Run `claude --ide` to bring it ba
 | Keys | Does |
 |---|---|
 | `Space` | **which-key menu** (everything below, grouped) |
-| `s` | session picker (sesh): open sessions, pinned apps, zoxide dirs |
+| `s` | session picker (sesh): open sessions, then pinned apps + zoxide repo roots by use. Type `pd`/`nn`/`df` = jump to dash/notes/dotfiles; `#` = number keys; `ctrl+x` = kill |
 | `S` | tmux's session tree |
 | `L` | last session |
 | `N` | **new work**: branch → worktree → session |
@@ -289,7 +289,7 @@ Ghostty sets `macos-option-as-alt = true` so `Ctrl+Alt+…` and LazyVim's `Alt+j
 | nvim | `nvim/.config/nvim` (stowed to `~/.config/nvim`) — LSP + neotest for TS, Java, Python, Go, Rust |
 | Claude agent-state hooks | `~/.claude/settings.json` (not in dotfiles yet) |
 
-Adding an app to the picker: add a `[[session]]` (name = folder name) to `sesh.toml`.
+Adding an app to the picker: add a `[[session]]` (name = folder name, optional `alias`) to `sesh.toml`. Picker hides dotdirs, system dirs and repo subfolders (`blacklist`); `z` still knows them.
 Adding a tmux action: define it once as a `command-alias` in `tmux.conf`, bind it with `-N "tag: what it does"` (so it shows in `C-Space K`), and add it to the right sub-menu in `menus.conf`.
 
 ---

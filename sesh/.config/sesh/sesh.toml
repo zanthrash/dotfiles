@@ -1,10 +1,18 @@
 # Terminal workflow 2026, ticket 05. One session = one worktree.
 # Worktrees live in ~/work/.worktrees/<repo>.<branch>; naming each after its own root keeps names readable.
 git_namer_use_worktree_root = true
-sort_order = ["tmux", "config", "zoxide"]
+# Open sessions first; pinned + zoxide dirs ranked together.
+sort_order = ["tmux", ["config", "zoxide"]]
+strict_mode = true
+# Picker noise: hide zoxide junk (dotdirs, system dirs, repo subfolders). `z` still knows them.
+blacklist = ["^~/\\.", "^/(etc|usr|opt|private|tmp|Users)?$", "^/(etc|usr|opt|private|tmp|Users|Library)/", "/work/[^/]+/.", "/dotfiles/.", "^~/(Downloads|Desktop)$"]
 # Machine/work-specific pinned sessions live in work.toml (git-ignored). Missing file = sesh error,
 # so bootstrap copies work.toml.example → work.toml (terminal-workflow 16).
 import = ["~/.config/sesh/work.toml"]
+
+[tui]
+show_icons = true
+preview = true
 
 # Every new session: window 1 "code" = nvim | Claude CLI, window 2 "shell".
 # sesh 2.31 ignores default_session.windows; windows must sit on [[session]]/[[wildcard]].
@@ -24,10 +32,22 @@ name = "shell"
 [[session]]
 name = "dash"
 path = "~"
+alias = "pd"
+alias_auto_connect = true
 startup_command = "gh dash"
 
 # Notes vault, full-size (tmux prefix j pops the same session). Writing only: no Claude split, no shell window.
 [[session]]
 name = "notes"
 path = "~/Notes"
+alias = "nn"
+alias_auto_connect = true
 startup_command = "nvim -c 'Obsidian today'"
+
+# Dotfiles (~/.config/* is hidden from the picker; edit from here).
+[[session]]
+name = "dotfiles"
+path = "~/dotfiles"
+alias = "df"
+alias_auto_connect = true
+windows = ["shell"]
