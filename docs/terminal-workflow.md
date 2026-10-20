@@ -166,6 +166,7 @@ If you quit Claude, the pane stays as a shell. Run `claude --ide` to bring it ba
 | `G` | **lazygit** for this repo, in a popup (`q` closes) |
 | `*` | scratch shell in this folder, 90% popup (`exit` / `Ctrl+D` closes, nothing kept) |
 | `b` | **Slack** (`slk`) popup; keeps running in a hidden `slack` session |
+| `j` / `J` | **notes** popup (today's daily) / one-line todo → today's daily |
 | `e` | **superfile** (`spf`) in this folder, popup (`q` closes) |
 | `g` | gh-dash session |
 | `F` | PR checks for this branch (`o` = open failure) |
@@ -187,6 +188,31 @@ If you quit Claude, the pane stays as a shell. Run `claude --ide` to bring it ba
 | `d` | detach (tmux keeps running) |
 | *(no prefix)* `Ctrl+h/j/k/l` | move: nvim split ↔ tmux pane |
 | *(no prefix)* `Ctrl+Alt+h/j/k/l` | resize |
+
+### Popups (what happens inside)
+A popup floats over your pane and takes every key until it closes. tmux keys don't reach the pane underneath.
+Two kinds: **one-shot** (closes when its program ends, nothing kept) and **kept** (a hidden session you peek
+into; `C-Space d` hides it and it keeps running; quitting the app inside ends it).
+
+| Key | Popup | Inside | Closes | Kept? |
+|---|---|---|---|---|
+| `s` | sesh picker | type to filter · `pd`/`nn`/`df` jump · `#` numbers · `ctrl+x` kill · Enter go | Enter / `Esc` | no |
+| `A` | all Claudes | `j`/`k` move · Enter go · `d` lazygit · `o` PR · `i` type to it | Enter / `Esc` | no |
+| `N` / `O` / `X` | `work new` / `open` / `done` | answers its prompts | when done; on error waits for Enter | no |
+| `F` | PR checks | `o` opens first failure in browser | any key | no |
+| `G` | lazygit (this folder) | lazygit keys | `q` | no |
+| `e` | superfile (this folder) | spf keys | `q` | no |
+| `k` → `d`/`q`/`p` | k9s for this repo | `l` logs · `d` describe · `/` filter · `?` help | `:q` / `Ctrl+c`; on error waits for Enter | no |
+| `*` | scratch shell (this folder) | any shell work | `exit` / `Ctrl+D` | **no**: history and state thrown away |
+| `J` | quick todo | type one line, Enter | Enter (empty = cancel) | no |
+| `j` | notes (`notes` session) | nvim | `C-Space d` hides | **yes** |
+| `b` | Slack (`slack` session) | slk | `C-Space d` hides | **yes** (quit slk = gone) |
+| `K` | my keys | `less`: `/` search | `q` | no |
+| `Tab` | extrakto | type to filter · Enter copy · `Tab` insert | Enter / `Tab` / `Esc` | no |
+
+Later, maybe: a scratch shell that stays alive (per session) and can be resized or turned into a window.
+Options looked at 2026-10-20: tmux-floax plugin, tmux 3.8's own floating panes (needs a tmux restart; server
+still 3.7c), or the `notes-pop` pattern. Parked.
 
 ### Shell (fish)
 | Type | Does |
