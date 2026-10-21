@@ -99,7 +99,7 @@ Everything marked **brew** is in the [Brewfile](Brewfile).
 | [tmux](https://github.com/tmux/tmux) 3.7+ | multiplexer | brew |
 | [tpack](https://github.com/tmuxpack/tpack) | tmux plugins: resurrect, continuum, extrakto, [tmux-assistant-resurrect](https://github.com/timvw/tmux-assistant-resurrect) (each Claude resumes its own chat) | brew |
 | [tmux-fingers](https://github.com/Morantron/tmux-fingers) | letter-hint copy (`C-Space f`) | brew |
-| [hunk](https://hunk.dev) 0.24+ | diff review with agent notes (`C-Space R`, `d` in `C-Space A`) + its `hunk-review` Claude skill | `bun add -g hunkdiff` (brew lags), `npx skills add modem-dev/hunk -g --skill hunk-review` |
+| [hunk](https://hunk.dev) 0.24+ | diff review with agent notes (`C-Space R`, `d` in `C-Space A`) + its `hunk-review` Claude skill | brew (`homebrew/core/hunk`; not the old `modem-dev/tap`), then `npx skills add modem-dev/hunk -g --skill hunk-review` |
 | [terminal-notifier](https://github.com/julienXX/terminal-notifier) + [ntfy](https://ntfy.sh) app | Mac / phone alerts when a Claude needs you | brew / App Store |
 | [ccusage](https://github.com/ccusage/ccusage) | Claude usage (`C-Space $`) | none: runs via `bunx` |
 | [sesh](https://github.com/joshmedeski/sesh) | session picker (`C-Space s`) | brew |
@@ -213,7 +213,7 @@ These three repo files are git-ignored. The guide's ["Work-specific files"](docs
 1. **tmux:** run `tmux`, then press `C-Space I` to install plugins (resurrect, continuum, extrakto, assistant-resurrect).
    assistant-resurrect adds its own SessionStart/SessionEnd hooks to `~/.claude/settings.json`.
    **Alerts:** allow *terminal-notifier* in System Settings → Notifications, and in Claude `/config` set
-   notifications off (our alert replaces it). `peon notifications off` keeps peon-ping to sounds only.
+   notifications off (our alert replaces it). `peon notifications off` keeps peon-ping to sounds only; in its config set `"focus_detect": true, "focus_detect_mode": "sound"` (quiet during macOS Focus; needs peon-ping 2.37+).
 2. **nvim:** run `nvim`. Plugins, language servers and parsers install themselves; wait for it to finish, then
    run `:checkhealth snacks` (images and mermaid) once.
 3. **Notes:** the Obsidian vault lives at `~/Notes` (not in this repo). It needs `daily/` and
