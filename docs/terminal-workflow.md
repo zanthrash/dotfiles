@@ -145,25 +145,53 @@ Watch out:
 4. Quit Claude (`/exit`). The window closes and the checkout is deleted. No branch, no session to clean up.
 - Want to *run* the PR? **`T`** instead: its branch in a full session (worktree, nvim, Claude). Done → **`C-Space X`**.
 
-### Upstream moved: rebase and resolve conflicts
-1. **`<leader>gg`** → lazygit → `3` (branches) → select `origin/main` → **`r`** to rebase onto it.
-   (Stacks: `gss` in the shell instead. It syncs and rebases every layer.)
-2. On conflict: **`q`** to leave lazygit, then **`<leader>gm`** → diffview, 4 panes:
+### Resolve merge conflicts (rebase, merge, or stash)
+**Get into it**
+- **Rebase onto main:** `<leader>gg` → lazygit → `3` (branches) → `origin/main` → **`r`**. Stacks: `gss` instead.
+- **Stash / autostash** (e.g. `pull --rebase --autostash`): no command; git just leaves files conflicted.
+- On conflict: **`q`** out of lazygit, then in nvim **`<leader>gm`**. (`C-Space z` first gives it the whole window.)
 
-   ```
-    OURS │ BASE │ THEIRS
-   ──────────────────────
-          RESULT
-   ```
-   ⚠️ During a **rebase**, OURS = `main` (what you rebase onto), THEIRS = *your* commit.
+**The screen** (WebStorm-style; `g Ctrl-x` cycles layouts, e.g. to see BASE)
+```
+ LEFT (ours) │ RESULT (the real file, you edit) │ RIGHT (theirs)
+```
+In RESULT: **orange** lines are the markers, the **green** block came from LEFT, the **blue** block from RIGHT,
+the dim gray block is BASE (what both started from). Window titles say which side is which.
 
-   | Do | Keys |
-   |---|---|
-   | Next / previous conflict | `]x` / `[x` |
-   | Take ours / theirs / base / all / none | `<leader>co` / `<leader>ct` / `<leader>cb` / `<leader>ca` / `dx` |
-   | Save, close | `:w`, `:DiffviewClose` |
-3. **`<leader>gg`** again, continue the rebase (`m` → continue, or lazygit asks).
-4. `rerere` remembers your fix. If the same conflict comes back, git resolves it for you.
+⚠️ Which side is *you*:
+| Situation | LEFT (ours) | RIGHT (theirs) |
+|---|---|---|
+| merge (`git merge main`) | **you** | main |
+| rebase (`r` in lazygit, `gss`) | main | **you** (your commit being replayed) |
+| stash / autostash | upstream (committed) | **you** (your uncommitted edits) |
+
+**Keys** (in the merge window; `Space m` lists them)
+| Do | Keys |
+|---|---|
+| Next / previous conflict | `]x` / `[x` |
+| Take LEFT / RIGHT | `<leader>mh` / `<leader>ml` |
+| Take BOTH (left, then right) | `<leader>mb` |
+| Take BASE / NONE | `<leader>mB` / `<leader>mx` |
+| Whole file LEFT / RIGHT / NONE | `<leader>mH` / `<leader>mL` / `<leader>mX` |
+| **File done**: save, mark resolved, jump to next conflicted file | `<leader>md` |
+| Next / previous file · file list · all keys | `Tab` / `Shift+Tab` · `<leader>e` · `g?` |
+| Close | `<leader>gv` |
+
+Mixed answer? `<leader>mb` (both), then edit RESULT like normal code until it's right, then `<leader>md`.
+`<leader>md` refuses while markers are left. A **deleted-on-one-side** file (status `DU`/`UD`) has no blocks:
+`git rm <file>` to accept the delete, or `git add <file>` to keep it.
+
+**Finish**
+1. Check: `git diff --check` prints nothing. Then `tc` + the tests.
+2. Then, by situation:
+   - **rebase:** `<leader>gg` → lazygit asks to continue (or `m` → continue). More commits may conflict: repeat.
+   - **merge:** commit (`<leader>gg` → `c`).
+   - **stash / autostash:** no continue. `git restore --staged .` (your work goes back to uncommitted), check
+     `git status`, and **only then** `git stash drop stash@{0}` (check it's the right one first). Until you drop
+     it, the stash is your backup.
+3. `rerere` remembers each fix. If the same conflict comes back, git resolves it for you.
+
+Pause any Claude agents in that worktree while you resolve. They'd edit the same files.
 
 ### Is it healthy in k8s?
 - **`C-Space k`** → menu → **`d`**ev / **`q`**a / **`p`**rod. k9s opens in a popup, showing only this app's pods.
