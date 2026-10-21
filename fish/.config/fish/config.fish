@@ -86,3 +86,6 @@ source ~/.orbstack/shell/init2.fish 2>/dev/null || :
 if status is-interactive
     atuin init fish | source
 end
+
+# peon-ping quick controls
+function peon; bash /Users/zanthrash/.claude/hooks/peon-ping/peon.sh $argv; end
