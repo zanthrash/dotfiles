@@ -100,14 +100,29 @@ If you quit Claude, the pane stays as a shell. Run `claude --ide` to bring it ba
   are sent, never code. Peon-ping still plays its sounds. Settings: `~/.config/agent-notify.conf` (§8).
 - **`C-Space $`**: Claude usage today and in the current 5-hour block (ccusage).
 
-### Review before you commit
-**`C-Space R`** opens a **review** window: **hunk** (left) shows every changed file and its diff (uncommitted
-changes; if there are none, the whole branch vs `main`). A second Claude (right) does an **adversarial review**
-and leaves its findings as notes on the exact lines.
-1. In hunk: `a` shows/hides the notes, `c` writes your reply on a line (e.g. "accept", "reject: …", "why?").
-2. Tell the reviewer **go**. It reads your replies, fixes what you accepted, answers questions, and replies
-   "Addressed" on each fixed note. hunk reloads as files change.
-3. `q` in hunk closes the window. Commit as usual (`C-Space G` / `<leader>gg`). The reviewer never commits.
+### Review before you commit (hunk + adversarial Claude)
+Your coding Claude is done (green **`✓`**, or **`C-Space a`** takes you there). Check its work before committing.
+
+1. **`C-Space R`** opens a **review** window in this session.
+   - **Left: hunk.** The file list and every changed line: uncommitted changes, or (if none) the whole branch vs `main`.
+   - **Right: a reviewer Claude**, already told to be suspicious: bugs, edge cases, security, missing tests.
+   - `C-Space R` again just jumps to that window.
+2. **Look around** while it works: `j`/`k` line · `]`/`[` next/prev change · `.`/`,` next/prev file ·
+   `s` file list · `/` search · `?` all keys.
+3. **Read the findings.** The reviewer pins each one as a **note on the exact line** and jumps you to the first.
+   `a` shows/hides notes · `}`/`{` next/prev chunk with a note. Each note says what's wrong, how it breaks, and a fix.
+4. **Answer each note.** On a note press **`R`** (reply): `accept` · `reject: <why>` · `why? …`.
+   `c` = your own note on any line. `Ctrl+S` saves, `Esc` cancels, `E` edits, `D` deletes.
+5. **Type `go` in the reviewer pane** (`Ctrl+l` to get there). It reads your replies, fixes what you accepted,
+   answers questions, skips rejects, and replies "Addressed: …" on each fixed note. hunk reloads as files change.
+6. **Again if needed:** reply to new notes, type `go`.
+7. **`q` in hunk** closes the window (and the reviewer). Commit as usual (`C-Space G` / `<leader>gg`).
+   The reviewer never commits.
+
+Watch out:
+- **Notes vanish when hunk closes.** Don't `q` until the reviewer has finished fixing.
+- **Two Claudes, one folder.** Let the coding Claude rest while the reviewer fixes, or they edit the same files.
+- **Just want to see a diff?** `d` in `C-Space A` opens hunk for that agent, no reviewer.
 
 ### Commit, push, open the PR
 1. **`<leader>gg`** in nvim → lazygit. `Space` stages a file, `a` stages all, `c` commits, `P` pushes.
