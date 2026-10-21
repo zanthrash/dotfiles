@@ -92,8 +92,22 @@ If you quit Claude, the pane stays as a shell. Run `claude --ide` to bring it ba
 - **`C-Space a`** jumps to the next Claude that needs you, then the finished ones. Press again to cycle.
 - **`C-Space A`** (or click the `N waiting` pill) lists **every** Claude: needs-you first, then done, working, idle,
   each with how long it's been that way, its uncommitted `+/-` lines, and a live preview. Keys: **Enter** go ·
-  **`d`** lazygit in its folder (see the diff, stage, commit) · **`o`** open its PR · **`i`** type one line to it
+  **`d`** its diff in hunk · **`o`** open its PR · **`i`** type one line to it
   without leaving the list · `j`/`k` move.
+- **Alerts.** A Claude that needs you pops a Mac notification ("Claude needs you · session · machine"); click it to
+  jump to that pane. It clears itself once the agent moves on. Away from the desk (no mouse/keyboard for 2 min, or
+  screen locked) and still waiting a minute later → a push to your phone (ntfy). Only the machine and session name
+  are sent, never code. Peon-ping still plays its sounds. Settings: `~/.config/agent-notify.conf` (§8).
+- **`C-Space $`**: Claude usage today and in the current 5-hour block (ccusage).
+
+### Review before you commit
+**`C-Space R`** opens a **review** window: **hunk** (left) shows every changed file and its diff (uncommitted
+changes; if there are none, the whole branch vs `main`). A second Claude (right) does an **adversarial review**
+and leaves its findings as notes on the exact lines.
+1. In hunk: `a` shows/hides the notes, `c` writes your reply on a line (e.g. "accept", "reject: …", "why?").
+2. Tell the reviewer **go**. It reads your replies, fixes what you accepted, answers questions, and replies
+   "Addressed" on each fixed note. hunk reloads as files change.
+3. `q` in hunk closes the window. Commit as usual (`C-Space G` / `<leader>gg`). The reviewer never commits.
 
 ### Commit, push, open the PR
 1. **`<leader>gg`** in nvim → lazygit. `Space` stages a file, `a` stages all, `c` commits, `P` pushes.
@@ -164,6 +178,7 @@ If you quit Claude, the pane stays as a shell. Run `claude --ide` to bring it ba
 | `O` | **open** an existing branch / PR as a session |
 | `X` | **done**: check, remove worktree, close session |
 | `G` | **lazygit** for this repo, in a popup (`q` closes) |
+| `R` | **review** window: hunk + adversarial Claude (see *Review before you commit*) |
 | `*` | scratch shell in this folder, 90% popup (`exit` / `Ctrl+D` closes, nothing kept) |
 | `b` | **Slack** (`slk`) popup; keeps running in a hidden `slack` session |
 | `j` / `J` | **notes** popup (today's daily) / one-line todo → today's daily |
@@ -172,7 +187,8 @@ If you quit Claude, the pane stays as a shell. Run `claude --ide` to bring it ba
 | `F` | PR checks for this branch (`o` = open failure) |
 | `k` | k9s for this repo: `d` dev · `q` qa · `p` prod (read-only) |
 | `a` | next Claude that needs you (then done ones) |
-| `A` | all Claudes: Enter go · `d` diff · `o` PR · `i` type to it |
+| `A` | all Claudes: Enter go · `d` diff (hunk) · `o` PR · `i` type to it |
+| `$` | Claude usage: today + current 5h block (rename session moved to the Sessions menu) |
 | `c` | new window (same folder) |
 | `\|` / `-` | split side-by-side / top-bottom (same folder) |
 | `z` | zoom pane |
@@ -181,7 +197,8 @@ If you quit Claude, the pane stays as a shell. Run `claude --ide` to bring it ba
 | `[` | scroll / copy mode (`v` select, `y` copy, `q` quit) |
 | `C-l` | clear the shell (since `Ctrl+l` alone moves panes) |
 | `Tab` | grab text on screen (extrakto): fuzzy-pick a path / URL / hash → copy or insert |
-| `C-s` / `C-r` | save / restore all sessions (resurrect; also auto-saved every 15 min and restored when tmux starts) |
+| `f` | letter hints on screen (tmux-fingers): type the letters on a SHA / path / URL → copied; SHIFT+letters → copied and pasted. `M-f` = jump the cursor there |
+| `C-s` / `C-r` | save / restore all sessions (resurrect; also auto-saved every 15 min and restored when tmux starts). Each Claude pane resumes its own chat (tmux-assistant-resurrect) |
 | `I` / `U` / `T` | plugins: install / update / manager UI (tpack) |
 | `r` | reload tmux config |
 | `K` / `?` | my keys / all keys |
@@ -197,7 +214,8 @@ into; `C-Space d` hides it and it keeps running; quitting the app inside ends it
 | Key | Popup | Inside | Closes | Kept? |
 |---|---|---|---|---|
 | `s` | sesh picker | type to filter · `pd`/`nn`/`df` jump · `#` numbers · `ctrl+x` kill · Enter go | Enter / `Esc` | no |
-| `A` | all Claudes | `j`/`k` move · Enter go · `d` lazygit · `o` PR · `i` type to it | Enter / `Esc` | no |
+| `A` | all Claudes | `j`/`k` move · Enter go · `d` hunk · `o` PR · `i` type to it | Enter / `Esc` | no |
+| `$` | Claude usage (ccusage) | read | any key | no |
 | `N` / `O` / `X` | `work new` / `open` / `done` | answers its prompts | when done; on error waits for Enter | no |
 | `F` | PR checks | `o` opens first failure in browser | any key | no |
 | `G` | lazygit (this folder) | lazygit keys | `q` | no |
@@ -209,6 +227,8 @@ into; `C-Space d` hides it and it keeps running; quitting the app inside ends it
 | `b` | Slack (`slack` session) | slk | `C-Space d` hides | **yes** (quit slk = gone) |
 | `K` | my keys | `less`: `/` search | `q` | no |
 | `Tab` | extrakto | type to filter · Enter copy · `Tab` insert | Enter / `Tab` / `Esc` | no |
+
+`C-Space R` (review) and `C-Space f` (letter hints) aren't popups: review is a normal window, hints draw over the pane.
 
 Later, maybe: a scratch shell that stays alive (per session) and can be resized or turned into a window.
 Options looked at 2026-10-20: tmux-floax plugin, tmux 3.8's own floating panes (needs a tmux restart; server
@@ -337,6 +357,7 @@ loads when they exist. A new machine copies the examples and fills them in.
 | `sesh/.config/sesh/work.toml` | pinned work repos (`[[session]]` blocks). **Must exist**: copy `work.toml.example` | `import` in `sesh.toml` |
 | `gh-dash/.config/gh-dash/work.yml` | full gh-dash config + work repo section + `repoPaths` (needed for `T`) | `GH_DASH_CONFIG` in `work.fish` |
 | `fish/.config/fish/conf.d/work.fish` | `K9S_HERE_CTX_NONPROD`, `K9S_HERE_CTX_PROD`, `K9S_HERE_LOGIN`, `GH_DASH_CONFIG` | fish at startup |
+| `~/.config/agent-notify.conf` (outside the repo) | `machine` name in alerts, ntfy `ntfy_topic` (secret: anyone with it reads the alerts), idle/delay seconds. Copy `tmux/.config/tmux/agent-notify.conf.example` | `scripts/agent-notify` |
 | `docs/wayfinder/`, `docs/work/` | planning maps and research notes | (reading only) |
 
 Rule of thumb: before committing, `git grep -i <employer-name>` should return nothing.

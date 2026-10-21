@@ -5,6 +5,7 @@
 # Sets @agent on the pane (for prefix a/A) and @agent-win on its window (for the mark in the window list). No-op outside tmux.
 # Different names on purpose: a pane option inherits the window option of the same name (nvim beside Claude would count).
 # @agent_since: when it entered this state (the age in prefix A). Kept while the state doesn't change.
+# On each change it also runs agent-notify (alerts).
 [ -n "$TMUX_PANE" ] || exit 0
 p=$TMUX_PANE
 case "$1" in
@@ -12,5 +13,8 @@ case "$1" in
   working|waiting|done)
     [ "$(tmux display -p -t "$p" '#{@agent}')" = "$1" ] && exit 0
     tmux set -p -t "$p" @agent "$1" \; set -p -t "$p" @agent_since "$(date +%s)" \; set -w -t "$p" @agent-win "$1" ;;
+  *) exit 0 ;;
 esac
+# alerts (Mac notification / phone push) in the background so the hook returns at once
+nohup "$(dirname "$0")/agent-notify" "$1" "$p" </dev/null >/dev/null 2>&1 &
 exit 0

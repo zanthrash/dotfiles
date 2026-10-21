@@ -1,7 +1,7 @@
 #!/bin/sh
 # prefix A: every Claude agent, needs-you first, then done, working, idle; oldest first in each. Ideas from workmux's dashboard.
 # One line each: state · age in that state · session · uncommitted +/- · task. Live preview of the pane.
-# Keys: enter go · d lazygit in its folder · o its PR · i type one line to it (stay here) · j/k move.
+# Keys: enter go · d its diff in hunk · o its PR · i type one line to it (stay here) · j/k move.
 export SHELL=/bin/sh   # fzf runs execute() in $SHELL; fish would choke on the sh below
 self=$0
 if [ "$1" = rows ]; then
@@ -24,9 +24,9 @@ if [ "$1" = rows ]; then
 fi
 "$self" rows |
   fzf --delimiter '\t' --with-nth 4 --no-sort --reverse --ansi --no-input \
-      --header 'enter go · d diff (lazygit) · o PR · i type to it · j/k move · esc close' \
+      --header 'enter go · d diff (hunk) · o PR · i type to it · j/k move · esc close' \
       --bind 'j:down,k:up' \
-      --bind 'd:execute(lazygit -p {3})' \
+      --bind 'd:execute(cd {3} && hunk diff)' \
       --bind 'o:execute-silent(cd {3} && gh pr view --web)' \
       --bind "i:execute(printf 'to agent: '; read -r l && [ -n \"\$l\" ] && tmux send-keys -t {2} -l \"\$l\" && tmux send-keys -t {2} Enter)+reload($self rows)" \
       --preview 'tmux capture-pane -ep -t {2} | tail -40' --preview-window 'down,60%' |

@@ -1,0 +1,11 @@
+# Copy to ~/.config/agent-notify.conf (not in dotfiles) and edit. Read by scripts/agent-notify (sh syntax).
+# Name shown in alerts, so you can tell machines apart. Default: this Mac's LocalHostName.
+# machine=work-mbp
+# Phone push (ntfy). The topic works like a password: anyone who knows it can read the alerts. Empty = no phone push.
+# Make one: echo "agents-$(openssl rand -hex 12)"   then subscribe to it in the ntfy app.
+ntfy_topic=
+# ntfy_server=https://ntfy.sh
+# Push only when idle longer than this many seconds (or screen locked)…
+# away_after=120
+# …and still waiting this many seconds after the alert.
+# away_delay=60

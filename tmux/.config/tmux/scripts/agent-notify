@@ -1,0 +1,33 @@
+#!/bin/sh
+# Alerts for one Claude pane; agent-state runs this in the background when the state changes.
+#   agent-notify <state> <pane>
+# waiting → Mac notification (click = jump to the pane), then after $away_delay s, if still waiting and you've been
+# idle > $away_after s (or the screen is locked) → phone push via ntfy. Any other state clears the Mac notification.
+# Payload = machine + session name + "needs you". Never code or prompts.
+# Settings: ~/.config/agent-notify.conf (git-ignored, sh syntax; example: agent-notify.conf.example).
+state=$1 p=$2
+machine=$(scutil --get LocalHostName 2>/dev/null || hostname -s)
+away_after=120 away_delay=60 ntfy_server=https://ntfy.sh ntfy_topic=
+conf=${AGENT_NOTIFY_CONF:-$HOME/.config/agent-notify.conf}
+# shellcheck disable=SC1090
+[ -r "$conf" ] && . "$conf"
+group="agent-$p"
+tn=/opt/homebrew/bin/terminal-notifier
+
+if [ "$state" != waiting ]; then
+  "$tn" -remove "$group" >/dev/null 2>&1
+  exit 0
+fi
+
+s=$(tmux display -p -t "$p" '#S') || exit 0
+"$tn" -title "Claude needs you" -message "$s · $machine" -group "$group" \
+  -activate com.mitchellh.ghostty -execute "$(command -v tmux) switch-client -t '$p'" >/dev/null 2>&1
+
+[ -n "$ntfy_topic" ] || exit 0
+sleep "$away_delay"
+[ "$(tmux display -p -t "$p" '#{@agent}' 2>/dev/null)" = waiting ] || exit 0
+idle=$(ioreg -c IOHIDSystem | awk '/HIDIdleTime/ {print int($NF/1000000000); exit}')
+locked=$(ioreg -n Root -d1 | grep -c '"CGSSessionScreenIsLocked"=Yes')
+[ "${idle:-0}" -ge "$away_after" ] || [ "$locked" -gt 0 ] || exit 0
+curl -fsS -m 10 -H "Title: $machine: $s" -H "Tags: robot" -H "Priority: high" \
+  -d "Claude needs you in $s" "$ntfy_server/$ntfy_topic" >/dev/null 2>&1

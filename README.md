@@ -97,7 +97,11 @@ Everything marked **brew** is in the [Brewfile](Brewfile).
 | [GNU Stow](https://www.gnu.org/software/stow/) | links these files into `~` | brew |
 | JetBrains Mono Nerd Font, Maple Mono | fonts (icons in the bar and nvim) | brew (cask) |
 | [tmux](https://github.com/tmux/tmux) 3.7+ | multiplexer | brew |
-| [tpack](https://github.com/tmuxpack/tpack) | tmux plugins: resurrect, continuum, extrakto | brew |
+| [tpack](https://github.com/tmuxpack/tpack) | tmux plugins: resurrect, continuum, extrakto, [tmux-assistant-resurrect](https://github.com/timvw/tmux-assistant-resurrect) (each Claude resumes its own chat) | brew |
+| [tmux-fingers](https://github.com/Morantron/tmux-fingers) | letter-hint copy (`C-Space f`) | brew |
+| [hunk](https://hunk.dev) 0.24+ | diff review with agent notes (`C-Space R`, `d` in `C-Space A`) + its `hunk-review` Claude skill | `bun add -g hunkdiff` (brew lags), `npx skills add modem-dev/hunk -g --skill hunk-review` |
+| [terminal-notifier](https://github.com/julienXX/terminal-notifier) + [ntfy](https://ntfy.sh) app | Mac / phone alerts when a Claude needs you | brew / App Store |
+| [ccusage](https://github.com/ccusage/ccusage) | Claude usage (`C-Space $`) | none: runs via `bunx` |
 | [sesh](https://github.com/joshmedeski/sesh) | session picker (`C-Space s`) | brew |
 | [fzf](https://github.com/junegunn/fzf) | pickers (sesh, agent list, extrakto) | brew |
 | [worktrunk](https://worktrunk.dev) (`wt`) | worktrees (`C-Space N/O/X`) | brew |
@@ -200,12 +204,16 @@ fish sets `XDG_CONFIG_HOME=~/.config`, so lazygit and k9s read their stowed conf
 | `sesh/.config/sesh/work.toml` | **must exist** (sesh fails without it): `cp sesh/.config/sesh/work.toml.example sesh/.config/sesh/work.toml`, then add your repos |
 | `fish/.config/fish/conf.d/work.fish` | `K9S_HERE_CTX_NONPROD`, `K9S_HERE_CTX_PROD`, `K9S_HERE_LOGIN`, `GH_DASH_CONFIG` |
 | `gh-dash/.config/gh-dash/work.yml` | your gh-dash sections and `repoPaths` (needed for `T` and `E`) |
+| `~/.config/agent-notify.conf` | alert settings: `machine` name, ntfy topic (secret). `cp tmux/.config/tmux/agent-notify.conf.example ~/.config/agent-notify.conf`, make a topic, subscribe to it in the ntfy app |
 
 These three repo files are git-ignored. The guide's ["Work-specific files"](docs/terminal-workflow.md#8-work-specific-files-not-in-the-public-repo) section explains each.
 
 ### 6. First start
 
-1. **tmux:** run `tmux`, then press `C-Space I` to install plugins (resurrect, continuum, extrakto).
+1. **tmux:** run `tmux`, then press `C-Space I` to install plugins (resurrect, continuum, extrakto, assistant-resurrect).
+   assistant-resurrect adds its own SessionStart/SessionEnd hooks to `~/.claude/settings.json`.
+   **Alerts:** allow *terminal-notifier* in System Settings → Notifications, and in Claude `/config` set
+   notifications off (our alert replaces it). `peon notifications off` keeps peon-ping to sounds only.
 2. **nvim:** run `nvim`. Plugins, language servers and parsers install themselves; wait for it to finish, then
    run `:checkhealth snacks` (images and mermaid) once.
 3. **Notes:** the Obsidian vault lives at `~/Notes` (not in this repo). It needs `daily/` and
