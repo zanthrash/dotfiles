@@ -3,6 +3,7 @@
 !/functions/work.fish
 !/functions/hwork.fish
 !/functions/k9s-here.fish
+!/functions/conflict-done.fish
 /conf.d
 /completions
 fish_variables

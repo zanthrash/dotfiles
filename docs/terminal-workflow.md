@@ -150,6 +150,7 @@ Watch out:
 - **Rebase onto main:** `<leader>gg` → lazygit → `3` (branches) → `origin/main` → **`r`**. Stacks: `gss` instead.
 - **Stash / autostash** (e.g. `pull --rebase --autostash`): no command; git just leaves files conflicted.
 - On conflict: **`q`** out of lazygit, then in nvim **`<leader>gm`**. (`C-Space z` first gives it the whole window.)
+- Never `git mergetool`: if it's interrupted it leaves `*_BACKUP_/_BASE_/_LOCAL_/_REMOTE_*` junk files behind.
 
 **The screen** (WebStorm-style; `g Ctrl-x` cycles layouts, e.g. to see BASE)
 ```
@@ -175,21 +176,37 @@ the dim gray block is BASE (what both started from). Window titles say which sid
 | Whole file LEFT / RIGHT / NONE | `<leader>mH` / `<leader>mL` / `<leader>mX` |
 | **File done**: save, mark resolved, jump to next conflicted file | `<leader>md` |
 | Next / previous file · file list · all keys | `Tab` / `Shift+Tab` · `<leader>e` · `g?` |
-| Close | `<leader>gv` |
+| **Close** the merge window (any time) | `<leader>mq` (not `<leader>bd`: it breaks the layout) |
+
+After the last file's `<leader>md` the window **closes by itself** and says: run `conflict-done`.
 
 Mixed answer? `<leader>mb` (both), then edit RESULT like normal code until it's right, then `<leader>md`.
-`<leader>md` refuses while markers are left. A **deleted-on-one-side** file (status `DU`/`UD`) has no blocks:
-`git rm <file>` to accept the delete, or `git add <file>` to keep it.
+`<leader>md` refuses while markers are left.
 
-**Finish**
-1. Check: `git diff --check` prints nothing. Then `tc` + the tests.
-2. Then, by situation:
-   - **rebase:** `<leader>gg` → lazygit asks to continue (or `m` → continue). More commits may conflict: repeat.
-   - **merge:** commit (`<leader>gg` → `c`).
-   - **stash / autostash:** no continue. `git restore --staged .` (your work goes back to uncommitted), check
-     `git status`, and **only then** `git stash drop stash@{0}` (check it's the right one first). Until you drop
-     it, the stash is your backup.
-3. `rerere` remembers each fix. If the same conflict comes back, git resolves it for you.
+**Deleted on one side, edited on the other** (status `DU` / `UD`; diffview says "Failed to create diff
+buffer", that's normal: one side has no file). No blocks to pick, so choose the whole file:
+`<leader>mH` / `<leader>mL` = keep that side. If that side deleted it, the file is deleted (`git rm`);
+if it edited it, the edit is kept (`git add`). Then it jumps to the next file.
+
+**Finish** (after the window closes)
+
+Run **`conflict-done`** in a shell (`conflict-done --full` also runs type-check + `nx affected` lint/test).
+It checks, then prints the exact next command for your case. It never continues, commits, pushes or drops for you.
+
+The same by hand:
+1. **Nothing left:**
+   - `git diff --name-only --diff-filter=U` → empty (no conflicted files)
+   - `rg -l '^(<<<<<<<|>>>>>>>)( |$)'` → empty (no markers)
+   - no `*_BACKUP_*` / `*_BASE_*` / `*_LOCAL_*` / `*_REMOTE_*` / `*.orig` files (`git status`); delete any
+2. **Still works:** `tc`, then `pnpm exec nx affected -t lint,test`.
+3. **Next step, by case** (`conflict-done` tells you which):
+   | Case | Next |
+   |---|---|
+   | rebase | `git rebase --continue` (lazygit: `m` → continue). More commits may conflict: resolve, repeat. When it's finished: **`git push --force-with-lease`** (stacks: `gsp` / `gss`) or the PR won't update. |
+   | merge | `git commit --no-edit` (lazygit: `c`) |
+   | cherry-pick | `git cherry-pick --continue` |
+   | stash / autostash | no continue: `git restore --staged .` (your edits go back to uncommitted) → `git status` (check it's all there) → **commit it** → only then `git stash drop stash@{N}` (the `autostash` one; check `git stash list`). Until then the stash is your backup. |
+4. `rerere` remembers each fix. If the same conflict comes back, git resolves it for you.
 
 Pause any Claude agents in that worktree while you resolve. They'd edit the same files.
 
@@ -283,6 +300,7 @@ still 3.7c), or the `notes-pop` pattern. Parked.
 | `work new [branch]` | worktree + session (same as `C-Space N`) |
 | `work open [branch]` | existing branch / PR → its worktree + session |
 | `work done [--force]` | finish (same as `C-Space X`) |
+| `conflict-done [--full]` | after resolving conflicts: check nothing is left, print the next step (rebase / merge / stash) |
 | `gsi` `gsa` `gsu` `gsd` `gst` `gsb` | gh stack: init, add layer, up, down, top, bottom |
 | `gsv` `gss` `gsp` `gsm` | gh stack: view, sync + prune, submit, merge |
 | `k9s-here [env]` | k9s for this repo |

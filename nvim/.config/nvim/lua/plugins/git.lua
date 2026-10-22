@@ -39,27 +39,54 @@ local function set_hl()
   vim.api.nvim_set_hl(0, "MergeBase", { fg = "#565f89", italic = true })
 end
 
+-- After a file is resolved: refresh, then the next conflicted file, or close when none are left.
+local function goto_next(view, root)
+  local nxt = vim.fn.systemlist({ "git", "-C", root, "diff", "--name-only", "--diff-filter=U" })[1]
+  if not nxt then
+    vim.cmd("DiffviewClose")
+    return vim.notify("merge: all conflicts resolved 🎉  Next: run `conflict-done` in a shell")
+  end
+  view:update_files()
+  vim.defer_fn(function() view:set_file_by_path(nxt, true) end, 400)
+end
+
+local function current()
+  local view = require("diffview.lib").get_current_view()
+  local entry = view and view.cur_entry
+  if not entry then return end
+  return view, view.adapter.ctx.toplevel, entry.path
+end
+
 -- <leader>md: save, mark resolved (git add), jump to the next conflicted file.
 local function merge_done()
-  local buf = vim.api.nvim_get_current_buf()
-  local path = vim.api.nvim_buf_get_name(buf)
-  if path == "" or path:match("^diffview://") then
+  local view, root = current()
+  local path = vim.api.nvim_buf_get_name(0)
+  if not view or path == "" or path:match("^diffview://") then
     return vim.notify("merge: go to the middle (RESULT) pane first", vim.log.levels.WARN)
   end
   if vim.fn.search([[^\(<<<<<<<\|>>>>>>>\)]], "nw") > 0 then
     return vim.notify("merge: conflict markers still in this file", vim.log.levels.WARN)
   end
   vim.cmd("write")
-  local dir = vim.fn.fnamemodify(path, ":h")
-  vim.system({ "git", "-C", dir, "add", "--", path }):wait()
-  local root = vim.fn.systemlist({ "git", "-C", dir, "rev-parse", "--show-toplevel" })[1]
-  local nxt = vim.fn.systemlist({ "git", "-C", root, "diff", "--name-only", "--diff-filter=U" })[1]
-  local view = require("diffview.lib").get_current_view()
-  if view then view:update_files() end
-  if not nxt then return vim.notify("merge: all conflicts resolved 🎉") end
-  vim.defer_fn(function()
-    if view then view:set_file_by_path(nxt, true) end
-  end, 400)
+  vim.system({ "git", "-C", root, "add", "--", path }):wait()
+  goto_next(view, root)
+end
+
+-- <leader>mH / mL: whole file LEFT / RIGHT. Also settles delete-vs-edit conflicts (status DU / UD), which have
+-- no markers: keeping the side that deleted the file = git rm, keeping the side that edited it = git add.
+local function take_file(side)
+  return function()
+    local view, root, rel = current()
+    if not view then return end
+    local xy = vim.fn.system({ "git", "-C", root, "status", "--porcelain=v1", "--", rel }):sub(1, 2)
+    local deleted = ({ DU = "ours", UD = "theirs" })[xy] -- which side deleted it
+    if not deleted then return require("diffview.actions").conflict_choose_all(side)() end
+    local cmd = side == deleted and "rm" or "add"
+    local r = vim.system({ "git", "-C", root, cmd, "--", rel }):wait()
+    if r.code ~= 0 then return vim.notify("merge: git " .. cmd .. " failed: " .. r.stderr, vim.log.levels.ERROR) end
+    vim.notify(("merge: %s %s"):format(cmd == "rm" and "deleted" or "kept", rel))
+    goto_next(view, root)
+  end
 end
 
 return {
@@ -78,10 +105,11 @@ return {
         { "n", "<leader>mb", actions.conflict_choose("all"), { desc = "Merge: take BOTH (left, then right)" } },
         { "n", "<leader>mB", actions.conflict_choose("base"), { desc = "Merge: take BASE" } },
         { "n", "<leader>mx", actions.conflict_choose("none"), { desc = "Merge: take NONE" } },
-        { "n", "<leader>mH", actions.conflict_choose_all("ours"), { desc = "Merge: whole file LEFT" } },
-        { "n", "<leader>mL", actions.conflict_choose_all("theirs"), { desc = "Merge: whole file RIGHT" } },
+        { "n", "<leader>mH", take_file("ours"), { desc = "Merge: whole file LEFT (incl. keep/accept delete)" } },
+        { "n", "<leader>mL", take_file("theirs"), { desc = "Merge: whole file RIGHT (incl. keep/accept delete)" } },
         { "n", "<leader>mX", actions.conflict_choose_all("none"), { desc = "Merge: whole file NONE" } },
         { "n", "<leader>md", merge_done, { desc = "Merge: file done (save, mark resolved, next)" } },
+        { "n", "<leader>mq", "<cmd>DiffviewClose<cr>", { desc = "Merge: close the merge window" } },
       }
       set_hl()
       vim.api.nvim_create_autocmd("ColorScheme", { callback = set_hl })
@@ -114,7 +142,10 @@ return {
         },
         keymaps = {
           view = vim.list_extend(vim.list_extend({}, off), merge),
-          file_panel = off,
+          -- file list: whole-file keys + close (block keys need the cursor in RESULT)
+          file_panel = vim.list_extend(vim.list_extend({}, off), vim.tbl_filter(function(m)
+            return m[2]:match("^<leader>m[HLXq]$") ~= nil
+          end, merge)),
         },
       }
     end,
