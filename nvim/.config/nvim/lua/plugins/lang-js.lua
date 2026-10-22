@@ -20,11 +20,11 @@ return {
         -- deno.json / package.json is nearer the file claims the buffer and the
         -- other returns without attaching.
         denols = {},
-        -- Use vtsls' bundled TypeScript, not the repo's. Old repo versions (5.5)
-        -- crash on inlay hints for computed keys ("Unexpected node.
-        -- ComputedPropertyName") and spam an error on every save. tsc/CI still
-        -- use the repo's version, so real type errors are still caught there.
-        vtsls = { settings = { vtsls = { autoUseWorkspaceTsdk = false } } },
+        -- tsserver's interactive inlay hints (vtsls hard-codes them on) crash on
+        -- some types ("Debug Failure. Unexpected node", TS 5.5 and 5.9 alike),
+        -- and nvim pops up every failed request. Use the raw handler: it only
+        -- logs, so a crashing file just shows no hints.
+        vtsls = { handlers = { ["textDocument/inlayHint"] = vim.lsp.inlay_hint.on_inlayhint } },
       },
     },
   },
