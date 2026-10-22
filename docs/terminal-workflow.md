@@ -92,13 +92,32 @@ If you quit Claude, the pane stays as a shell. Run `claude --ide` to bring it ba
 - **`C-Space a`** jumps to the next Claude that needs you, then the finished ones. Press again to cycle.
 - **`C-Space A`** (or click the `N waiting` pill) lists **every** Claude: needs-you first, then done, working, idle,
   each with how long it's been that way, its uncommitted `+/-` lines, and a live preview. Keys: **Enter** go ·
-  **`d`** its diff in hunk · **`o`** open its PR · **`i`** type one line to it
-  without leaving the list · `j`/`k` move.
+  **`d`** its diff in hunk (`q` back to the list) · **`o`** open its PR · **`i`** type one line to it
+  without leaving the list · `j`/`k` move · `Esc` close.
 - **Alerts.** A Claude that needs you pops a Mac notification ("Claude needs you · session · machine"); click it to
   jump to that pane. It clears itself once the agent moves on. Away from the desk (no mouse/keyboard for 2 min, or
   screen locked) and still waiting a minute later → a push to your phone (ntfy). Only the machine and session name
   are sent, never code. Peon-ping still plays its sounds. Settings: `~/.config/agent-notify.conf` (§8).
-- **`C-Space $`**: Claude usage today and in the current 5-hour block (ccusage).
+- **`C-Space $`**: Claude usage today and in the current 5-hour block (ccusage). Any key closes it.
+
+### Alerts: set up, test, fix (once per machine)
+1. **Mac:** run `terminal-notifier -title test -message hello`. Click **Allow**, then in System Settings →
+   Notifications → *terminal-notifier*: Allow on, style **Banners** or **Alerts** (not None). If it lands only in
+   Notification Center: check Focus / Do Not Disturb, screen sharing, and "Scheduled Summary".
+2. **Phone:** `cp tmux/.config/tmux/agent-notify.conf.example ~/.config/agent-notify.conf`, set `machine=` and a
+   topic (`echo "agents-$(openssl rand -hex 12)"`). In the ntfy app subscribe to that topic on **ntfy.sh**.
+   Allow ntfy notifications on the phone (iPhone: Settings → Notifications → ntfy; Android: also Battery →
+   Unrestricted). Messages only after a pull-to-refresh = the phone's notification setting is off.
+3. **Claude's own alert off:** in any Claude, `/config` → notifications off (ours replaces it).
+   peon-ping: `peon notifications off` (sounds stay).
+4. **Test** (in a shell pane):
+   ```
+   tmux set -p @agent waiting; ~/.config/tmux/scripts/agent-notify waiting "$TMUX_PANE"
+   ```
+   Mac notification appears → click it from another session: you land back in this pane. Leave the Mac alone
+   ~2.5 min → phone push "<machine>: <session>". Reset:
+   `tmux set -pu @agent; ~/.config/tmux/scripts/agent-notify working "$TMUX_PANE"`.
+   Raw phone test: `curl -d hi "https://ntfy.sh/$(sed -n 's/^ntfy_topic=//p' ~/.config/agent-notify.conf)"`.
 
 ### Review before you commit (hunk + adversarial Claude)
 Your coding Claude is done (green **`✓`**, or **`C-Space a`** takes you there). Check its work before committing.
@@ -146,6 +165,10 @@ Watch out:
 - Want to *run* the PR? **`T`** instead: its branch in a full session (worktree, nvim, Claude). Done → **`C-Space X`**.
 
 ### Resolve merge conflicts (rebase, merge, or stash)
+**In short:** `<leader>gm` → on each conflict `]x` then `<leader>mh` / `ml` / `mb` (or edit) → `<leader>md`
+→ next file comes up by itself → after the last one the window closes → `conflict-done` in a shell → run the
+command it prints.
+
 **Get into it**
 - **Rebase onto main:** `<leader>gg` → lazygit → `3` (branches) → `origin/main` → **`r`**. Stacks: `gss` instead.
 - **Stash / autostash** (e.g. `pull --rebase --autostash`): no command; git just leaves files conflicted.
@@ -316,8 +339,8 @@ into; `C-Space d` hides it and it keeps running; quitting the app inside ends it
 `C-Space R` (review) and `C-Space f` (letter hints) aren't popups: review is a normal window, hints draw over the pane.
 
 Later, maybe: a scratch shell that stays alive (per session) and can be resized or turned into a window.
-Options looked at 2026-10-20: tmux-floax plugin, tmux 3.8's own floating panes (needs a tmux restart; server
-still 3.7c), or the `notes-pop` pattern. Parked.
+Options looked at 2026-10-20: tmux-floax plugin, tmux 3.8's own floating panes (now running), or the
+`notes-pop` pattern. Parked.
 
 ### Shell (fish)
 | Type | Does |
