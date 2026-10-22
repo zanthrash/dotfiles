@@ -310,7 +310,10 @@ still 3.7c), or the `notes-pop` pattern. Parked.
 | Keys | Does |
 |---|---|
 | `<leader>gg` | lazygit |
-| `<leader>gm` | diffview: merge conflicts |
+| `<leader>gm` | diffview: merge conflicts (then `<leader>m…` keys, see *Resolve merge conflicts*) |
+| `<leader>mh` / `ml` / `mb` | in the merge window: take LEFT / RIGHT / BOTH for this conflict |
+| `<leader>mH` / `mL` | whole file LEFT / RIGHT (also settles deleted-vs-edited files) |
+| `<leader>md` / `<leader>mq` | file done (save, resolve, next) / close the merge window |
 | `<leader>gv` | diffview toggle |
 | `<leader>gF` | file history |
 | `<leader>aS` | send selection to Claude (visual) / add file (file tree) |
@@ -368,7 +371,11 @@ Deliberate trade-offs, all accepted:
 | `Ctrl+Space` | tmux prefix | nvim: manual completion popup | `C-Space C-Space` (it pops up on its own anyway) |
 | `s`, `L`, `-`, `Space`, `O` (after prefix) | sesh / split / which-key / work open | tmux defaults (session list, last client, delete buffer, next layout; `O` was free) | `S` = old session tree; layouts via menu `Panes…` |
 | `T` (after prefix) | tpack plugin UI | (was free) | gh-dash's own `T` is unaffected (different program) |
-| `<leader>c*` in diffview merge buffers only | diffview conflict picks | LazyVim code actions *in those buffers* | normal elsewhere |
+| `<leader>c*` (diffview's conflict defaults) | **turned off**: LazyVim code actions win | diffview's `co/ct/cb/ca` picks | `<leader>m…` (merge, by side) |
+| `<leader>bd` in the merge window | (not remapped) | breaks diffview's layout | `<leader>mq` closes it properly |
+| `$` (after prefix) | Claude usage popup | tmux rename-session | menu `Sessions…` → Rename |
+| `f`, `M-f` (after prefix) | tmux-fingers hints / jump | tmux find-window | `C-Space s` (sesh) or `S` (tree) |
+| `J` (tmux-fingers default jump key) | kept as notes todo | (fingers' jump moved to `M-f`) | |
 | `<leader>aa/ad/af/as` | sidekick | claudecode's defaults | claudecode moved to `ay/an/aF/aS` (nvim-2026 ticket 06) |
 
 To check when you first press every key (they can't be confirmed without a person at the keyboard):
@@ -394,7 +401,13 @@ Ghostty sets `macos-option-as-alt = true` so `Ctrl+Alt+…` and LazyVim's `Alt+j
 | lazygit | `lazygit/.config/lazygit/config.yml` |
 | k9s | `k9s/.config/k9s/` (prod read-only lock lives in `~/Library/Application Support/k9s/clusters/…`) |
 | nvim | `nvim/.config/nvim` (stowed to `~/.config/nvim`) — LSP + neotest for TS, Java, Python, Go, Rust |
-| Claude agent-state hooks | `~/.claude/settings.json` (not in dotfiles yet) |
+| Claude agent-state hooks | `~/.claude/settings.json` (not in dotfiles yet). tmux-assistant-resurrect adds its own SessionStart/End hooks there |
+| Agent alerts (Mac notification + ntfy push) | `tmux/.config/tmux/scripts/agent-notify` (run by `agent-state`); settings in `~/.config/agent-notify.conf` (not in dotfiles; example `tmux/.config/tmux/agent-notify.conf.example`) |
+| peon-ping (sounds only, quiet in macOS Focus) | `~/.claude/hooks/peon-ping/config.json` (not in dotfiles): `desktop_notifications: false`, `focus_detect: true` |
+| Review window (`C-Space R`) | `tmux/.config/tmux/scripts/review` (the reviewer prompt lives here); hunk-review skill in `~/.agents/skills/hunk-review` |
+| Claude usage popup (`C-Space $`) | `tmux/.config/tmux/scripts/usage-pop` |
+| Merge window (layout, `<leader>m…` keys, pink markers, delete-vs-edit) | `nvim/.config/nvim/lua/plugins/git.lua` |
+| `conflict-done` | `fish/.config/fish/functions/conflict-done.fish` (fish functions must be allow-listed in `fish/.config/fish/.gitignore`) |
 
 Adding an app to the picker: add a `[[session]]` (name = folder name, optional `alias`) to `sesh.toml`. Picker hides dotdirs, system dirs and repo subfolders (`blacklist`); `z` still knows them.
 Adding a tmux action: define it once as a `command-alias` in `tmux.conf`, bind it with `-N "tag: what it does"` (so it shows in `C-Space K`), and add it to the right sub-menu in `menus.conf`.
@@ -405,6 +418,10 @@ Adding a tmux action: define it once as a `command-alias` in `tmux.conf`, bind i
 
 - **Per-repo tool versions**: `mise` reports missing Java 17 / Node 22.23.1 in some repos.
 - **Learn tmux** (step 15) and **second machine in one command** (step 16).
+- **tmux 3.8 restart**: 3.8 is installed but the running server is 3.7c. At a quiet moment `tmux kill-server`,
+  then `tmux`; check every Claude pane reopens its own chat (tmux-assistant-resurrect).
+- **Parked**: a scratch shell that stays alive and can be resized (tmux-floax, tmux 3.8 floating panes, or the
+  `notes-pop` pattern). Looked at 2026-10-20.
 
 ---
 

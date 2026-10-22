@@ -252,6 +252,11 @@ this repo yet). Copy it from the old machine.
 - [ ] Ask Claude something in a pane: the window gets a green `✓` when it finishes, an orange `●` (and `󰚩 1 waiting`) when it asks permission.
 - [ ] `C-Space g` shows your PRs, `C-Space k` opens k9s, `C-Space j` opens today's note, `C-Space b` opens Slack.
 - [ ] In nvim, a markdown file with a mermaid block shows the diagram.
+- [ ] Alerts: `tmux set -p @agent waiting; ~/.config/tmux/scripts/agent-notify waiting "$TMUX_PANE"` shows a Mac
+      notification (click → back to the pane); leave the Mac idle ~2.5 min → phone push. Then
+      `tmux set -pu @agent; ~/.config/tmux/scripts/agent-notify working "$TMUX_PANE"`.
+- [ ] `C-Space R` in a repo with changes opens hunk + a reviewer Claude; `C-Space $` shows usage; `C-Space f` shows letter hints.
+- [ ] Merge window: in a repo with a conflict, `<leader>gm` shows LEFT │ RESULT │ RIGHT with pink markers; `conflict-done` runs.
 
 ---
 
