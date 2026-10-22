@@ -20,6 +20,11 @@ return {
         -- deno.json / package.json is nearer the file claims the buffer and the
         -- other returns without attaching.
         denols = {},
+        -- Use vtsls' bundled TypeScript, not the repo's. Old repo versions (5.5)
+        -- crash on inlay hints for computed keys ("Unexpected node.
+        -- ComputedPropertyName") and spam an error on every save. tsc/CI still
+        -- use the repo's version, so real type errors are still caught there.
+        vtsls = { settings = { vtsls = { autoUseWorkspaceTsdk = false } } },
       },
     },
   },
