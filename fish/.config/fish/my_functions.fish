@@ -1,5 +1,7 @@
-function cat --wraps='bat --theme gruvbox-dark' --description 'alias cat bat --theme gruvbox-dark'
-    bat --theme gruvbox-dark $argv
+# --paging=never: cat never pages. tmux-resurrect restores pane text with `cat`; a pager there swallowed the
+# keys it types to restart nvim / gh dash / claude --resume.
+function cat --wraps='bat --theme gruvbox-dark' --description 'alias cat bat --theme gruvbox-dark --paging=never'
+    bat --theme gruvbox-dark --paging=never $argv
 end
 
 function lg --wraps=lazygit --description 'alias lg lazygit'
