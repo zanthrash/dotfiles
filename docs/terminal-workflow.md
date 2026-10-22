@@ -216,6 +216,31 @@ Pause any Claude agents in that worktree while you resolve. They'd edit the same
 - In k9s: `l` logs · `d` describe · `/` filter · `:` jump to a resource (`:deploy`, `:svc`) · `?` help · `q`/`Esc` back.
 - From any shell: `k9s-here [dev|qa|prod]`.
 
+### Restart tmux (upgrade, reboot) and get everything back
+tmux saves every 15 min (resurrect + continuum) and restores when it starts. On restore:
+- **sessions, windows, panes and their old screen text** come back;
+- **nvim** and **`gh dash`** are restarted in their panes;
+- **each Claude** comes back with **its own chat** (`claude --resume <id>`, by tmux-assistant-resurrect). A Claude
+  started *before* that plugin was installed has no recorded chat: run `claude --continue --ide` in that pane.
+
+Do it:
+1. `C-Space C-s` (save now), then `tmux kill-server`, then `tmux`.
+2. Wait for "Tmux restore complete!". Check a `code` window: nvim left, Claude right with its old chat.
+   A Claude that doesn't see nvim: type `/ide` in it.
+
+**If it didn't come back** (panes are only `fish`, nvim and Claude missing):
+- **Most likely cause (fixed 2026-10-22):** resurrect puts the old screen text back with `cat`, and our `cat` is
+  `bat`. If bat opens its pager, the pane sits in it (`:` at the bottom), and the keys resurrect types to start
+  nvim / Claude land in the pager and are lost. Our `cat` now uses `--paging=never`
+  (`fish/.config/fish/my_functions.fish`). **Keep that flag**, or turn off `@resurrect-capture-pane-contents`.
+- **Act before the next auto-save** (≤ 15 min), or it overwrites the good save with "just shells". Back up first:
+  `cp -p ~/.local/share/tmux/resurrect/{assistant-sessions.json,$(readlink ~/.local/share/tmux/resurrect/last)} /tmp/`
+- A pane stuck in a pager: press `q`.
+- **`C-Space C-r` (restore again) only restarts Claude.** resurrect won't start nvim / `gh dash` in panes
+  that already exist. Start those by hand (or type them into the idle panes).
+- Logs: `~/.local/share/tmux/resurrect/assistant-save.log` (what was recorded) and `assistant-restore.log`
+  (what was resumed).
+
 ### Finish a unit of work
 - **`C-Space X`** in the worktree's session. It checks for: uncommitted/untracked files, commits not on
   GitHub, and open PRs (every layer of a stack). If anything is found it asks. Answer `y` to throw it away.
@@ -418,8 +443,8 @@ Adding a tmux action: define it once as a `command-alias` in `tmux.conf`, bind i
 
 - **Per-repo tool versions**: `mise` reports missing Java 17 / Node 22.23.1 in some repos.
 - **Learn tmux** (step 15) and **second machine in one command** (step 16).
-- **tmux 3.8 restart**: 3.8 is installed but the running server is 3.7c. At a quiet moment `tmux kill-server`,
-  then `tmux`; check every Claude pane reopens its own chat (tmux-assistant-resurrect).
+- **Clean restart test**: tmux 3.8 is running (restarted 2026-10-22, recovered by hand; see *Restart tmux*). The
+  next plain `kill-server` → `tmux` should bring back nvim, `gh dash` and every Claude by itself. Not yet proven.
 - **Parked**: a scratch shell that stays alive and can be resized (tmux-floax, tmux 3.8 floating panes, or the
   `notes-pop` pattern). Looked at 2026-10-20.
 

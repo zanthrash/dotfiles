@@ -257,6 +257,7 @@ this repo yet). Copy it from the old machine.
       `tmux set -pu @agent; ~/.config/tmux/scripts/agent-notify working "$TMUX_PANE"`.
 - [ ] `C-Space R` in a repo with changes opens hunk + a reviewer Claude; `C-Space $` shows usage; `C-Space f` shows letter hints.
 - [ ] Merge window: in a repo with a conflict, `<leader>gm` shows LEFT │ RESULT │ RIGHT with pink markers; `conflict-done` runs.
+- [ ] Restart: `C-Space C-s`, `tmux kill-server`, `tmux` → nvim and each Claude (own chat) come back. If not, see the guide's *Restart tmux* section.
 
 ---
 
