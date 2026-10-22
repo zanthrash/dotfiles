@@ -24,13 +24,16 @@ local function paint(buf)
     elseif m == ">>>>>>>" then hl, section = "MergeMarker", nil
     else hl = section end
     if hl then
-      vim.api.nvim_buf_set_extmark(buf, ns, i - 1, 0, { end_row = i, hl_group = hl, hl_eol = true, priority = 10000 })
+      local mark = { end_row = i, hl_group = hl, hl_eol = true, priority = 10000 }
+      -- Marker text: overlay it, or the diff/syntax colors under it win over hl_group.
+      if hl == "MergeMarker" then mark.virt_text, mark.virt_text_pos = { { line, hl } }, "overlay" end
+      vim.api.nvim_buf_set_extmark(buf, ns, i - 1, 0, mark)
     end
   end
 end
 
 local function set_hl()
-  vim.api.nvim_set_hl(0, "MergeMarker", { fg = "#1a1b26", bg = "#ff9e64", bold = true })
+  vim.api.nvim_set_hl(0, "MergeMarker", { fg = "#ffffff", bg = "#ff007c", bold = true }) -- deep pink: no code uses it
   vim.api.nvim_set_hl(0, "MergeOurs", { bg = "#1f3a2e" }) -- left: green tint
   vim.api.nvim_set_hl(0, "MergeTheirs", { bg = "#1d2b4a" }) -- right: blue tint
   vim.api.nvim_set_hl(0, "MergeBase", { fg = "#565f89", italic = true })

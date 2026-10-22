@@ -155,7 +155,7 @@ Watch out:
 ```
  LEFT (ours) │ RESULT (the real file, you edit) │ RIGHT (theirs)
 ```
-In RESULT: **orange** lines are the markers, the **green** block came from LEFT, the **blue** block from RIGHT,
+In RESULT: **pink** lines are the markers, the **green** block came from LEFT, the **blue** block from RIGHT,
 the dim gray block is BASE (what both started from). Window titles say which side is which.
 
 ⚠️ Which side is *you*:
