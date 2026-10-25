@@ -17,6 +17,7 @@ status bar: windows · 󰚩 N waiting (agents) · N todo · branch · PR checks 
 ```
 
 **How to use it day to day:** [docs/terminal-workflow.md](docs/terminal-workflow.md) (the guide and cheat sheets).
+**Windows (AeroSpace, Hyper key):** [docs/window-manager.md](docs/window-manager.md).
 **Learning tmux from zero:** [docs/learn/tmux/lessons](docs/learn/tmux/lessons) (9 short lessons) and the
 [one-page reference](docs/learn/tmux/reference/layers-and-moves.html).
 
@@ -39,7 +40,9 @@ Each top-level folder is a [GNU Stow](https://www.gnu.org/software/stow/) packag
 | `starship` | `~/.config/starship.toml` | prompt |
 | `tmux` | `~/.config/tmux` | `tmux.conf` (keys), `theme.conf` (look), `menus.conf` (which-key menu), `scripts/` (status items, popups, agent tracking) |
 | `worktrunk` | `~/.config/worktrunk` | `wt`: one worktree per branch, ignored files copied as APFS clones |
-| `aerospace`, `zellij` | (not stowed) | old configs, kept for reference; not used by this setup |
+| `aerospace` | `~/.config/aerospace` | tiling window manager: Hyper keys, workspaces, app rules ([guide](docs/window-manager.md)) |
+| `karabiner` | `~/.config/karabiner` | right ⌘ = Hyper; Caps Lock = Control, Esc when tapped (built-in keyboard only) |
+| `zellij` | (not stowed) | old config, kept for reference; not used by this setup |
 
 Also: `Brewfile` (everything Homebrew installs) and `docs/` (guide, tmux lessons).
 
@@ -75,6 +78,8 @@ Everything marked **brew** is in the [Brewfile](Brewfile).
 | [mise](https://mise.jdx.dev), [fnm](https://github.com/Schniz/fnm), pnpm, jq | tool versions, Node, scripts | brew |
 | [Claude Code](https://docs.claude.com/en/docs/claude-code/overview) (`claude`) | the agent beside nvim | install script (below) |
 | [slk](https://github.com/gammons/slk) | Slack TUI (`C-Space b`) | release binary (below) |
+| [AeroSpace](https://github.com/nikitabobko/AeroSpace) + [JankyBorders](https://github.com/FelixKratz/JankyBorders) | tiling windows, workspaces, focus border | brew (cask / tap) |
+| [Karabiner-Elements](https://karabiner-elements.pqrs.org) | right ⌘ = Hyper, Caps Lock = Control/Esc on the MBP keyboard | brew (cask) |
 
 ---
 
@@ -119,17 +124,20 @@ Stow refuses to overwrite real files. Move any existing configs out of the way f
 `~/.config/nvim`, `~/.gitconfig`). A dry run shows conflicts without changing anything:
 
 ```bash
-cd ~/dotfiles && stow -nv fish ghostty git gh-dash k9s lazygit nvim sesh starship tmux worktrunk
+cd ~/dotfiles && stow -nv fish ghostty git gh-dash k9s lazygit nvim sesh starship tmux worktrunk aerospace karabiner
 ```
 
 Then for real:
 
 ```bash
-cd ~/dotfiles && stow fish ghostty git gh-dash k9s lazygit nvim sesh starship tmux worktrunk
+cd ~/dotfiles && stow fish ghostty git gh-dash k9s lazygit nvim sesh starship tmux worktrunk aerospace karabiner
 ```
 
 Later, after adding a new file to a package, run `stow -R <package>` to re-link it. To remove a package's links:
 `stow -D <package>`.
+
+Then do the one-time macOS steps for the window manager (permissions, Mission Control settings, display
+arrangement): [docs/window-manager.md](docs/window-manager.md#4-one-time-macos-setup-each-mac).
 
 ### 4. Make fish the login shell
 

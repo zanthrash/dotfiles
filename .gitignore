@@ -10,4 +10,5 @@ docs/wayfinder/
 docs/notes-plan/
 docs/work/
 # archives/backups left by tooling
+karabiner/.config/karabiner/automatic_backups/
 *.pre-[0-9]*.bak

@@ -31,6 +31,14 @@ brew "imagemagick"             # magick: non-png images in nvim
 brew "pngpaste"                # paste images into Obsidian notes from nvim
 cask "obsidian"                # the ~/Notes vault (nvim edits it too)
 
+# ── window manager ────────────────────────────────────────────────────────────
+# Hyper = right Command (Karabiner) / Moonlander key. Guide: docs/window-manager.md
+tap "nikitabobko/tap"          # newer brew: run `brew trust nikitabobko/tap` first
+cask "nikitabobko/tap/aerospace" # tiling + workspaces
+tap "FelixKratz/formulae"
+brew "borders"                 # JankyBorders: focus border, colour = AeroSpace mode
+cask "karabiner-elements"      # right Cmd = Hyper, Caps = Ctrl/Esc on the MBP
+
 # ── GitHub, k8s, runtimes ─────────────────────────────────────────────────────
 brew "gh"                      # + extensions: gh-dash, gh-stack (README)
 brew "kubernetes-cli"          # kubectl
