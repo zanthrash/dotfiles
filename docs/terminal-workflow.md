@@ -304,8 +304,8 @@ Do it:
 | `1`…`9` | go to window N |
 | `[` | scroll / copy mode (`v` select, `y` copy, `q` quit) |
 | `C-l` | clear the shell (since `Ctrl+l` alone moves panes) |
-| `Tab` | grab text on screen (extrakto): fuzzy-pick a path / URL / hash → copy or insert |
-| `f` | letter hints on screen (tmux-fingers): type the letters on a SHA / path / URL → copied; SHIFT+letters → copied and pasted. `M-f` = jump the cursor there |
+| `Tab` | grab text on screen (extrakto): fuzzy-pick a path / URL / hash → copy or insert · menu: `Space` → `P` → `/` |
+| `f` | letter hints on screen (tmux-fingers): type the letters on a SHA / path / URL → copied; SHIFT+letters → copied and pasted. `M-f` = jump the cursor there · menu: `Space` → `P` → `y` |
 | `C-s` / `C-r` | save / restore all sessions (resurrect; also auto-saved every 15 min and restored when tmux starts). Each Claude pane resumes its own chat (tmux-assistant-resurrect) |
 | `I` / `U` / `T` | plugins: install / update / manager UI (tpack) |
 | `r` | reload tmux config |
