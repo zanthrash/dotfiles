@@ -39,6 +39,7 @@ Each top-level folder is a [GNU Stow](https://www.gnu.org/software/stow/) packag
 | `sesh` | `~/.config/sesh` | session picker: pinned repos and layouts |
 | `starship` | `~/.config/starship.toml` | prompt |
 | `tmux` | `~/.config/tmux` | `tmux.conf` (keys), `theme.conf` (look), `menus.conf` (which-key menu), `scripts/` (status items, popups, agent tracking) |
+| `tuios` | `~/Library/Application Support/tuios`, `~/.config/tuios` | trial tmux replacement: `config.toml`, `scripts/sesh-pick`. See [docs/tuios-workflow.md](docs/tuios-workflow.md) |
 | `worktrunk` | `~/.config/worktrunk` | `wt`: one worktree per branch, ignored files copied as APFS clones |
 | `herdr` | `~/.config/herdr-app` | Herdr app: keys, settings, mods (nvim panel, pane nav, Board, PR panel, Inspector, worktree creator), `AGENTS.local.md`. **Not stowed**: run `herdr-setup/setup` (below) |
 | `herdr-core` | `~/.config/herdr-core` | `hc` role templates for the coordinator pattern: `implementer`, `implementer-auto`, `reviewer`, `reviewer-codex` ([analysis](docs/herdr-coordinator.md)) |

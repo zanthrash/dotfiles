@@ -1,0 +1,103 @@
+# TUIOS trial: tmux look-alike (docs/tuios-workflow.md). Same leader + letters as tmux where tuios allows.
+# Delete this package to drop the trial; tmux is untouched. Check keys with `tuios keybinds doctor`.
+
+[startup]
+tiled = true
+daemon = true
+
+[appearance]
+theme = "tokyonight"
+nvim_navigation = true # Ctrl-hjkl moves through nvim splits first (tuios-nvim-navigator)
+
+[daemon]
+resume_agents = "auto" # restore after reboot re-runs `claude --resume <id>`
+
+[keybindings]
+leader_key = "ctrl+space"
+
+[keybindings.global]
+command_palette = ["ctrl+shift+p"] # ctrl+p stays fish history / nvim completion; also leader P
+
+# Built-in actions moved to the tmux letters (a command key can't take a key an action holds).
+[keybindings.prefix_mode]
+prefix_next_attention = ["a", "o"]  # tmux a: next agent needing you
+prefix_inbox = ["A", "i"]           # tmux A: all agents
+prefix_agents_settings = []
+launcher = []
+prefix_review = ["R", "v"]          # tmux R: review changes
+prefix_rotate_split = []
+new_worktree = ["N", "U"]           # tmux N: new work (worktree + session); X closes the session + worktree
+prefix_last_message = []
+hints = ["f", "F"]                  # tmux f: letter-hint copy
+prefix_file_search = ["ctrl+f"]
+goto_picker = ["space"]             # tmux Space was the menu; this jumps to any agent/session/pane
+prefix_toggle_tiling = []           # still on leader t t
+toggle_scratch = ["*"]              # tmux *: scratch shell
+prefix_keybinds = ["K"]             # tmux K: my keys
+prefix_jump_notif = []
+prefix_scrollback = []              # copy mode is leader [
+
+# Ctrl-hjkl between panes, like smart-splits in tmux (alt+arrows go back to the shell for word moves).
+[keybindings.terminal_mode]
+terminal_focus_left = ["ctrl+h"]
+terminal_focus_down = ["ctrl+j"]
+terminal_focus_up = ["ctrl+k"]
+terminal_focus_right = ["ctrl+l"]
+
+# ── popups / scratch, same letters as tmux ──
+[[keybindings.command]]
+key = "prefix+s"
+command = "~/.config/tuios/scripts/sesh-pick"
+description = "Sessions: pick / create (sesh list)"
+width = "80%"
+height = "80%"
+
+[[keybindings.command]]
+key = "prefix+g"
+command = "gh dash"
+description = "gh-dash (PRs + reviews)"
+width = "95%"
+height = "90%"
+
+[[keybindings.command]]
+key = "prefix+k"
+command = "env=$(printf 'dev\\nqa\\nprod (read-only)' | fzf --prompt='k9s> ' --reverse | cut -d' ' -f1) && fish -c \"k9s-here $env; or read -P 'press enter '\""
+description = "k9s: dev / qa / prod"
+width = "95%"
+height = "90%"
+
+[[keybindings.command]]
+key = "prefix+j"
+type = "scratch"
+name = "notes"
+command = "cd ~/Notes && nvim -c 'Obsidian today'"
+description = "Notes (toggle)"
+width = "85%"
+height = "85%"
+
+[[keybindings.command]]
+key = "prefix+J"
+command = "~/.config/tmux/scripts/notes-todo"
+description = "Quick todo → today"
+width = "60%"
+height = "3"
+
+[[keybindings.command]]
+key = "prefix+G"
+command = "lazygit"
+description = "Lazygit"
+width = "90%"
+height = "90%"
+
+[[keybindings.command]]
+key = "prefix+$"
+command = "~/.config/tmux/scripts/usage-pop"
+description = "Claude usage"
+width = "90%"
+height = "85%"
+
+[[keybindings.command]]
+key = "prefix+ctrl+l"
+type = "shell"
+command = "tuios send-keys -w \"$TUIOS_ACTIVE_PANE_ID\" ctrl+l"
+description = "Clear shell (ctrl+l is pane nav)"
