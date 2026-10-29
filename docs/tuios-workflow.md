@@ -56,6 +56,6 @@ Restart: layout, folders, scrollback come back and Claude resumes its chat. Shel
 3. Optional: `brew uninstall tuios`.
 
 ## Files
-`tuios/Library/Application Support/tuios/config.toml` (keys, theme, settings) ·
+`tuios/.config/tuios/config.toml` (keys, theme, settings; fish sets `XDG_CONFIG_HOME`, so tuios reads `~/.config/tuios`, not Application Support) ·
 `tuios/.config/tuios/scripts/sesh-pick` (leader `s`) · `nvim/.config/nvim/lua/plugins/tuios.lua` (navigator).
 Popups `J` and `$` reuse `~/.config/tmux/scripts/notes-todo` and `usage-pop`.
