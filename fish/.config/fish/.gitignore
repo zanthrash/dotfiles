@@ -4,6 +4,7 @@
 !/functions/hwork.fish
 !/functions/k9s-here.fish
 !/functions/conflict-done.fish
+!/functions/tuios.fish
 /conf.d
 /completions
 fish_variables

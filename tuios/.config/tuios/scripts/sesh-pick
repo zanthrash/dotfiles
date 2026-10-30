@@ -1,5 +1,5 @@
 #!/bin/sh
-# leader s: pick a running tuios session, a Worktrunk worktree, a sesh config session or a zoxide dir
+# leader s (and fish `tuios` with no args): pick a running tuios session, a Worktrunk worktree, a sesh config session or a zoxide dir
 # → switch to it (created if missing). Only the folder is used; sesh's tmux startup commands are ignored.
 # If the sidebar had the keyboard when you pressed leader s, press Esc once (a pane may not move focus).
 pick=$( {
@@ -12,4 +12,7 @@ name=$(printf '%s' "$pick" | cut -f1 | tr ':' '_') dir=$(printf '%s' "$pick" | c
 if [ -n "$dir" ] && git -C "$dir" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
   exec ~/.config/tuios/scripts/work-layout "$name" "$dir"
 fi
-exec tuios switch-session --create ${dir:+--cwd "$dir"} "$name"
+[ -n "$TUIOS_SESSION" ] && exec tuios switch-session --create ${dir:+--cwd "$dir"} "$name"
+# Outside TUIOS (fish `tuios` with no args): attach, or make the session here.
+tuios ls --json 2>/dev/null | jq -e --arg n "$name" 'any(.[]?; .name == $n)' >/dev/null && exec tuios attach "$name"
+exec tuios new "$name" ${dir:+--cwd "$dir"}

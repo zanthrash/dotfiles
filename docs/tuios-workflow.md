@@ -24,11 +24,11 @@ master-stack layout (`startup.layout`, `master_ratio = 60`): the first pane is l
 then runs its program, so quitting nvim or Claude leaves a prompt.
 
 ## Start the day
-1. Ghostty → `tuios`. Everything from yesterday is there (or comes back after a reboot, see below).
+1. Ghostty → `tuios` → the session picker opens right in the terminal (type to filter, arrows, Enter).
+   It attaches to that session, or makes it. `Esc` = nothing. `command tuios` skips the picker.
 2. **`a`** jumps to the oldest agent needing you. **`A`** shows them all.
 3. **`s`** to switch: running sessions first, then Worktrunk worktrees, sesh's `pd` / `nn` / `df`, zoxide dirs.
    Type to filter, Enter. A repo that has no session yet gets the standard layout.
-   Picker open but keys go to the sidebar? `Esc` once, then type (a pane may not move the keyboard).
 
 ## Bring in work from tmux (in-flight worktrees)
 A worktree lives in TUIOS **or** tmux, never both (two Claudes would edit the same files).
@@ -148,6 +148,7 @@ Which-key: pause after `C-Space`.
   `~/.config/tuios`, not Application Support.
 - `tuios/.config/tuios/scripts/`: `work-layout` (standard session), `sesh-pick` (`s`), `cmd-done` (long-command banner).
 - `fish/.config/fish/functions/work.fish`: `work new|open|done`, TUIOS sessions when run inside TUIOS.
+- `fish/.config/fish/functions/tuios.fish`: `tuios` with no args opens the picker first.
 - `fish/.config/fish/config.fish`: reopen nvim in `edit` panes after a reboot.
 - `nvim/.config/nvim/lua/plugins/tuios.lua`: Ctrl-hjkl through nvim splits into TUIOS panes.
 - Popups `J` and `$` reuse `~/.config/tmux/scripts/notes-todo` and `usage-pop`.

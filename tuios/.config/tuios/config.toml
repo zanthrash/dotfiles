@@ -2,6 +2,7 @@
 # Delete this package to drop the trial; tmux is untouched. Check keys with `tuios keybinds doctor`.
 
 [startup]
+open_default_window = true     # never an empty session: there the sidebar holds the keyboard and popups get no keys
 tiled = true
 daemon = true
 layout = "master-stack"        # first pane (nvim) left, the rest stacked right
