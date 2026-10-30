@@ -1,49 +1,134 @@
-# TUIOS trial
+# TUIOS daily workflow (trial)
 
-One-week trial of [TUIOS](https://github.com/Gaurav-Gosain/tuios) as a tmux replacement. tmux is untouched:
-open a Ghostty window and type `tuios` to use it, or `tmux` to go back.
+[TUIOS](https://github.com/Gaurav-Gosain/tuios) as a tmux replacement, kept close to the tmux workflow
+(`terminal-workflow.md`). tmux is untouched: open a Ghostty window and type `tuios`, or `tmux` to go back.
+Keys below are **leader `C-Space`** then the key, unless they say "no leader".
+
+**Words.** TUIOS *session* = tmux session (one per unit of work). TUIOS *window* = a **pane**.
+TUIOS *workspace* = a tmux **window** (tab), `opt+1..9`, 9 per session.
 
 ## Setup (once)
 1. `brew install tuios` (0.11.1+), then `cd ~/dotfiles && stow tuios`.
-2. Claude hooks (agent tracking): `tuios integration install claude-code --no-skill`.
-   Adds hooks next to yours in `~/.claude/settings.json` (backup `.tuios.bak`); they do nothing outside TUIOS.
-3. Start: `tuios`. First nvim inside TUIOS installs `tuios-nvim-navigator` (lazy.nvim).
+2. Agent tracking for Claude: `tuios integration install claude-code --no-skill`
+   (adds hooks next to yours in `~/.claude/settings.json`, backup `.tuios.bak`; they do nothing outside TUIOS).
+3. `tuios`. First nvim inside TUIOS installs `tuios-nvim-navigator`.
+4. After changing `[hooks]` in `config.toml`: `tuios restart-server` (sessions come back by themselves).
 
-## Keys (leader `C-Space`, same letters as tmux)
+## The standard session (every repo / worktree)
+```
+workspace 1 "code"   edit: nvim (60%)  │  claude: Claude (40%)
+workspace 2 "run"    run: a shell → split it for tests / lint / server
+```
+Built by `scripts/work-layout` whenever a repo session is made (`N`, `O`, `s`). Every pane is a shell that
+then runs its program, so quitting nvim or Claude leaves a prompt.
+
+## Start the day
+1. Ghostty → `tuios`. Everything from yesterday is there (or comes back after a reboot, see below).
+2. **`a`** jumps to the oldest agent needing you. **`A`** shows them all.
+3. **`s`** to switch: running sessions first, then Worktrunk worktrees, sesh's `pd` / `nn` / `df`, zoxide dirs.
+   Type to filter, Enter. A repo that has no session yet gets the standard layout.
+
+## Bring in work from tmux (in-flight worktrees)
+A worktree lives in TUIOS **or** tmux, never both (two Claudes would edit the same files).
+1. In tmux: commit or note where you are. Quit that worktree's Claude (`/exit`). Optional: `tmux kill-session -t <name>`.
+2. In TUIOS: **`s`** → pick the worktree (`experience-marketplace.seo-hreflang-sitemaps` …) → Enter.
+   You get the standard layout in that folder.
+3. Continue the old chat: in the claude pane `Ctrl-c`, then `claude --continue --ide`.
+4. Dead worktrees (merged PRs): **`X`** from inside them, or `work done` in tmux.
+
+## New unit of work (worktree)
+1. **`N`** → type the branch name → Enter.
+   Worktrunk makes `~/work/.worktrees/<repo>.<branch>` from the default branch and copies env files +
+   `node_modules` (instant, ~0 disk). A session with that name and the standard layout opens.
+2. Someone's branch or PR to try: **`O`** → branch name (reuses its worktree, or makes one from `origin`).
+3. Done: commit/push, then **`X`** → it lists loose work (uncommitted, unpushed, open PRs) and asks;
+   removes the worktree, moves you to the repo's main session, closes the old session.
+- `U` is TUIOS's own worktree tool (its own folder, no env copy). Not used; `N` is the one.
+
+## Panes and workspaces
 | Do | Keys |
 |---|---|
-| Next agent needing you | `a` (or `o`) |
-| All agents (inbox, Enter jumps) | `A` (or `i`) |
-| Go to anything (agent / session / pane) | `Space` |
-| Sessions: pick / create (sesh list: `pd` `nn` `df`, zoxide) | `s` · built-in switcher `S` |
-| New work: worktree + session | `N` · done (closes session + worktree) `X` |
-| Review changes (built-in diff view) | `R` |
-| gh-dash · k9s (pick dev/qa/prod) · lazygit | `g` · `k` · `G` |
-| Notes (toggle, stays open) · quick todo | `j` · `J` |
-| Claude usage · scratch shell | `$` · `*` |
-| Copy: letter hints (SHIFT = copy + type) · vim copy mode | `f` · `[` |
-| Split side by side · top/bottom · zoom | `\|` · `-` · `z` |
-| New pane · detach · keys list · settings | `c` · `d` · `K` · `,` |
-| Pane / nvim split nav (no leader) | `Ctrl-h/j/k/l` |
-| Clear shell (Ctrl-l is nav) | `C-Space Ctrl-l` |
-| Command palette (every action + the keys above) | `Ctrl+Shift+P` or `C-Space P` |
-| Which-key | pause after `C-Space` |
+| Move between panes (and nvim splits) | `Ctrl-h/j/k/l` (no leader) |
+| Workspace 1 / 2 / … | `opt+1` / `opt+2` (no leader) |
+| New pane (beside the focused one) | `c` |
+| Split side by side · top/bottom | `\|` · `-` |
+| Zoom one pane full screen | `z` (again to undo) |
+| Name a pane (shows in lists and alerts) | `r` |
+| Move pane to workspace N (and follow) | `opt+shift+N` (no leader) |
+| Close pane | `x` |
+| Resize: 50–90 % width | `L` then `5`–`9` · tidy all splits `=` |
+| Clear the shell (Ctrl-l is nav) | `Ctrl-l` |
 
-Alerts: Ghostty shows a Mac banner when an agent needs you or finishes (TUIOS built-in).
-Restart: layout, folders, scrollback come back and Claude resumes its chat. Shells are fresh; reopen nvim.
+**Watching tests / lint / servers:** `opt+2` → in `run`, `|` or `-` for each job, `r` to name it
+(`tests`, `lint`, `server`), start it. A command that runs **> 30 s** in a pane you're not looking at gives a Mac
+banner when it ends: "✓ done: tests" or "✗ failed (1): lint". Servers never end, so they stay quiet.
+Want it on screen while you work in `code`? `opt+shift+1` moves the pane there.
+
+## Agents (the agent manager)
+| Do | Keys |
+|---|---|
+| Next agent needing you (oldest first) | `a` (again for the next) |
+| All agents: Needs you / Ready for review / Working / Idle | `A` |
+| Jump to the newest finished turn | `Ctrl-o` |
+| Go to any agent / session / pane by name | `Space` |
+| Review an agent's changes (diff, notes back to it) | `R` |
+
+In the agents view (`A`): Enter jumps to the pane · `space` read and answer a question ·
+`a` approve a permission · `i` reply · `f` this session / all · `s` sort · `/` search ·
+`d` dismiss · `z` snooze · `u` undo · `?` all its keys.
+In review (`R`): file list + diff · `c` comment on a line · `S` send the comments to the agent · `u` only uncommitted.
+Alerts: Mac banner when an agent needs you or finishes (not for the pane you're on). Sounds come from peon-ping.
+More agents on one task: each needs its own worktree, so `N` per attempt.
+
+## Popups (same letters as tmux)
+| Key | Opens | Close |
+|---|---|---|
+| `s` | session picker | Enter / `Esc` |
+| `g` | gh-dash (PRs + reviews) | `q` |
+| `k` | k9s: pick dev / qa / prod | `:q` |
+| `j` · `J` | notes (toggle, stays open) · quick todo → today | `j` · Enter |
+| `G` | lazygit | `q` |
+| `$` | Claude usage | any key |
+| `*` | scratch shell (toggle) | `*` |
+| `N` · `O` · `X` | work new / open / done | finishes by itself |
+| `P` | command palette: every action + all of the above | `Esc` |
+| `K` · `?` | keybind manager · help | `Esc` |
+Which-key: pause after `C-Space`.
+
+## Copy out of a pane
+- **`f`** letter hints on SHAs / paths / URLs → type the letters to copy (SHIFT = copy and type it).
+- **`[`** copy mode: vim keys, `/` search, `v` select, `y` copy. `Esc` leaves.
+- Mouse drag also selects.
+
+## Closing the terminal, rebooting, getting it back
+- **Close Ghostty / `d` (detach):** nothing stops. Later: Ghostty → `tuios` (or `tuios attach <session>`).
+- **Reboot:** Ghostty → `tuios`. The server starts and restores every session: workspaces, panes and names,
+  folders, last 1000 lines of each pane. Then:
+  - Claude resumes its chat by itself (`resume_agents = auto`). The turn that was running is lost.
+  - nvim reopens by itself in each `edit` pane (fish, `TUIOS_RESTORED`).
+  - Tests / lint / servers stay off: `opt+2` and start them again (↑ Enter).
+- **See saved sessions without starting:** `tuios ls`. Restore one by hand: `tuios resurrect <name>`.
+- **Restart the server** (after hook changes, or if it's stuck): `tuios restart-server`.
+
+## Organizing sessions
+- One session per unit of work, named `<repo>.<branch>` (the worktree folder), like tmux.
+- Main checkouts (`experience-marketplace`, `dotfiles`, `mega-dev`) are sessions too, same layout. Plain folders: one shell.
+- Rename: `tuios rename-session NEW OLD` or `Ctrl-r` in the switcher (`S`). The sidebar (`b`) groups worktree
+  sessions under their repo and shows agents.
+- Close a session but keep its worktree: palette (`P`) → "Close session". `X` removes the worktree too.
 
 ## Differences from tmux
-- In TUIOS a "window" is a pane; a tmux window is a "workspace" (`opt+1..9`).
-- No grouped popup submenus: popups are direct keys and in the palette.
-- Session picker opens only the folder; sesh's tmux startup commands (nvim + Claude split) don't run.
-- Not ported: hunk + adversarial reviewer (`R` is TUIOS's diff view), phone alerts, Slack popup, PR status in the bar.
+- No grouped popup submenus: popups are direct keys, all in the palette.
+- `R` is TUIOS's diff review, not hunk + adversarial Claude. No phone alerts, Slack popup or PR status in the bar.
+- sesh's per-repo startup commands don't run; every repo gets the standard layout instead.
+- Command palette is `C-Space P`, not `Ctrl+P` (that stays fish history / nvim completion).
 
 ## Scorecard (fill in after a week)
 | Must-have | ✓ / ✗ | Notes |
 |---|---|---|
 | Agent tracking + desktop alerts | | |
 | Restart / restore (Claude resumes) | | |
-| Session picker | | |
+| Session picker + worktree flow (`s`, `N`, `O`, `X`) | | |
 | Vim navigation (nvim ↔ panes) | | |
 | Notes / k9s / gh-dash | | |
 | Copy out of a pane | | |
@@ -52,10 +137,15 @@ Restart: layout, folders, scrollback come back and Claude resumes its chat. Shel
 
 ## Undo
 1. `tuios integration uninstall claude-code` (removes only TUIOS's hooks).
-2. `cd ~/dotfiles && stow -D tuios && git rm -r tuios nvim/.config/nvim/lua/plugins/tuios.lua docs/tuios-workflow.md`.
+2. `cd ~/dotfiles && stow -D tuios && git rm -r tuios nvim/.config/nvim/lua/plugins/tuios.lua docs/tuios-workflow.md`,
+   then delete the TUIOS block at the end of `fish/.config/fish/config.fish`. `work` keeps working in tmux as is.
 3. Optional: `brew uninstall tuios`.
 
 ## Files
-`tuios/.config/tuios/config.toml` (keys, theme, settings; fish sets `XDG_CONFIG_HOME`, so tuios reads `~/.config/tuios`, not Application Support) ·
-`tuios/.config/tuios/scripts/sesh-pick` (leader `s`) · `nvim/.config/nvim/lua/plugins/tuios.lua` (navigator).
-Popups `J` and `$` reuse `~/.config/tmux/scripts/notes-todo` and `usage-pop`.
+- `tuios/.config/tuios/config.toml`: keys, theme, hooks. fish sets `XDG_CONFIG_HOME`, so tuios reads
+  `~/.config/tuios`, not Application Support.
+- `tuios/.config/tuios/scripts/`: `work-layout` (standard session), `sesh-pick` (`s`), `cmd-done` (long-command banner).
+- `fish/.config/fish/functions/work.fish`: `work new|open|done`, TUIOS sessions when run inside TUIOS.
+- `fish/.config/fish/config.fish`: reopen nvim in `edit` panes after a reboot.
+- `nvim/.config/nvim/lua/plugins/tuios.lua`: Ctrl-hjkl through nvim splits into TUIOS panes.
+- Popups `J` and `$` reuse `~/.config/tmux/scripts/notes-todo` and `usage-pop`.

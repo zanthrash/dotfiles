@@ -1,4 +1,5 @@
-# Unit-of-work lifecycle: worktree (wt) + tmux session (sesh). Terminal workflow 2026, ticket 07.
+# Unit-of-work lifecycle: worktree (wt) + tmux session (sesh), or a TUIOS session when run inside TUIOS
+# (docs/tuios-workflow.md). Terminal workflow 2026, ticket 07.
 # This only orders the tools; wt never touches tmux, sesh never touches git.
 #   work new [branch]      new worktree from the default branch, then open its session
 #   work open [branch]     existing branch/PR: reuse or create its worktree, then open its session
@@ -11,7 +12,7 @@ function work -d "worktree + tmux session lifecycle: new | done"
             test -n "$branch"; or return 1
             command wt switch --create $branch --no-cd; or return
             set -l path (__work_path $branch); or return
-            sesh connect $path
+            __work_go $path
 
         case open
             # Existing branch (mine or a PR to review): reuse its worktree, else make one from the remote.
@@ -24,7 +25,7 @@ function work -d "worktree + tmux session lifecycle: new | done"
                 command wt switch $branch --no-cd; or return
                 set path (__work_path $branch); or return
             end
-            sesh connect $path
+            __work_go $path
 
         case done
             set -l top (git rev-parse --show-toplevel); or return
@@ -66,6 +67,11 @@ function work -d "worktree + tmux session lifecycle: new | done"
             # Remove first, kill sessions last: this may be running inside the doomed session.
             cd $main
             command wt remove $rm_flags $branch; or return
+            if set -q TUIOS_SESSION
+                ~/.config/tuios/scripts/work-layout (basename $main) $main
+                tuios kill-session (basename $top) 2>/dev/null
+                return
+            end
             set -q TMUX; and sesh connect $main
             for line in (tmux list-sessions -F '#{session_path}	#{session_name}' 2>/dev/null)
                 set -l f (string split \t -- $line)
@@ -75,6 +81,15 @@ function work -d "worktree + tmux session lifecycle: new | done"
         case '*'
             echo "usage: work new [branch] | work open [branch] | work done [--force]" >&2
             return 1
+    end
+end
+
+# Open the session for a worktree: TUIOS (standard layout) when inside TUIOS, else sesh/tmux.
+function __work_go -a path
+    if set -q TUIOS_SESSION
+        ~/.config/tuios/scripts/work-layout (basename $path) $path
+    else
+        sesh connect $path
     end
 end
 

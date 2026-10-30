@@ -12,6 +12,9 @@ nvim_navigation = true # Ctrl-hjkl moves through nvim splits first (tuios-nvim-n
 [daemon]
 resume_agents = "auto" # restore after reboot re-runs `claude --resume <id>`
 
+[hooks]
+after-command-finished = "~/.config/tuios/scripts/cmd-done" # banner when a >30 s command ends in a pane you're not on
+
 [keybindings]
 leader_key = "ctrl+space"
 
@@ -26,7 +29,9 @@ prefix_agents_settings = []
 launcher = []
 prefix_review = ["R", "v"]          # tmux R: review changes
 prefix_rotate_split = []
-new_worktree = ["N", "U"]           # tmux N: new work (worktree + session); X closes the session + worktree
+new_worktree = ["U"]                # TUIOS-made worktree (own folder, no env copy); N/O/X below use Worktrunk
+prefix_close_session = []           # X is `work done`; closing a session without removing its worktree: palette
+prefix_next_finished = ["ctrl+o"]   # O is `work open`
 prefix_last_message = []
 hints = ["f", "F"]                  # tmux f: letter-hint copy
 prefix_file_search = ["ctrl+f"]
@@ -101,3 +106,25 @@ key = "prefix+ctrl+l"
 type = "shell"
 command = "tuios send-keys -w \"$TUIOS_ACTIVE_PANE_ID\" ctrl+l"
 description = "Clear shell (ctrl+l is pane nav)"
+
+# ── unit of work (fish `work`: Worktrunk worktree + TUIOS session with the standard layout) ──
+[[keybindings.command]]
+key = "prefix+N"
+command = "fish -c 'work new; or read -P \"press enter \"'"
+description = "Work: new branch → worktree → session"
+width = "60%"
+height = "40%"
+
+[[keybindings.command]]
+key = "prefix+O"
+command = "fish -c 'work open; or read -P \"press enter \"'"
+description = "Work: open branch / PR as session"
+width = "60%"
+height = "40%"
+
+[[keybindings.command]]
+key = "prefix+X"
+command = "fish -c 'work done; or read -P \"press enter \"'"
+description = "Work: done (check, remove worktree, close session)"
+width = "70%"
+height = "50%"

@@ -1,0 +1,23 @@
+#!/bin/sh
+# work-layout NAME [DIR]: go to TUIOS session NAME; build the standard layout first if it's new.
+#   workspace 1 "code": edit (nvim, 60%) | claude (40%) · workspace 2 "run": a shell (split it for tests/lint/server)
+# Each pane is a shell that then runs its program, so quitting nvim/claude leaves a prompt (like tmux).
+n=$1 d=${2:-$PWD}
+[ -n "$n" ] || { echo "usage: work-layout NAME [DIR]" >&2; exit 1; }
+if ! tuios ls --json 2>/dev/null | jq -e --arg n "$n" 'any(.[]?; .name == $n)' >/dev/null; then
+  tuios new "$n" --cwd "$d" --detach >/dev/null || exit 1
+  edit=$(tuios list-windows -s "$n" --json | jq -r '.[0].id')
+  tuios set-window -s "$n" -w "$edit" --name edit >/dev/null
+  tuios new-window claude --workspace 1 --cwd "$d" --no-focus -s "$n" >/dev/null # tiling puts it right of edit
+  tuios send-text -s "$n" -w edit 'nvim .
+'
+  tuios send-text -s "$n" -w claude 'sleep 2; claude --ide
+'
+  tuios set-workspace-name -s "$n" 1 code
+  tuios set-workspace-name -s "$n" 2 run
+  tuios new-window run --workspace 2 --cwd "$d" --no-focus -s "$n" >/dev/null
+  new=1
+fi
+# 60/40 needs a client on screen, so size it just after we land there.
+[ -n "$new" ] && (sleep 1; tuios focus-window -s "$n" edit && tuios run-command -s "$n" Action resize_width_60) >/dev/null 2>&1 &
+if [ -n "$TUIOS_SESSION" ]; then exec tuios switch-session "$n"; else exec tuios attach "$n"; fi
