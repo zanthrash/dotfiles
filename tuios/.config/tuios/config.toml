@@ -4,9 +4,12 @@
 [startup]
 tiled = true
 daemon = true
+layout = "master-stack"        # first pane (nvim) left, the rest stacked right
+start_in_terminal_mode = true  # keys go to the pane; window mode (where plain `s` = sidebar) only via opt+esc
 
 [appearance]
 theme = "tokyonight"
+master_ratio = 60     # nvim 60 % | Claude 40 %
 nvim_navigation = true # Ctrl-hjkl moves through nvim splits first (tuios-nvim-navigator)
 
 [daemon]

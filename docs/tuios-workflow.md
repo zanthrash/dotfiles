@@ -19,7 +19,8 @@ TUIOS *workspace* = a tmux **window** (tab), `opt+1..9`, 9 per session.
 workspace 1 "code"   edit: nvim (60%)  │  claude: Claude (40%)
 workspace 2 "run"    run: a shell → split it for tests / lint / server
 ```
-Built by `scripts/work-layout` whenever a repo session is made (`N`, `O`, `s`). Every pane is a shell that
+Built by `scripts/work-layout` whenever a repo session is made (`N`, `O`, `s`). The 60/40 comes from the
+master-stack layout (`startup.layout`, `master_ratio = 60`): the first pane is left, every new pane stacks right. Every pane is a shell that
 then runs its program, so quitting nvim or Claude leaves a prompt.
 
 ## Start the day
@@ -27,6 +28,7 @@ then runs its program, so quitting nvim or Claude leaves a prompt.
 2. **`a`** jumps to the oldest agent needing you. **`A`** shows them all.
 3. **`s`** to switch: running sessions first, then Worktrunk worktrees, sesh's `pd` / `nn` / `df`, zoxide dirs.
    Type to filter, Enter. A repo that has no session yet gets the standard layout.
+   Picker open but keys go to the sidebar? `Esc` once, then type (a pane may not move the keyboard).
 
 ## Bring in work from tmux (in-flight worktrees)
 A worktree lives in TUIOS **or** tmux, never both (two Claudes would edit the same files).

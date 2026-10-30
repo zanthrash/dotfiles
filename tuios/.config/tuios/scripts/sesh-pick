@@ -1,8 +1,7 @@
 #!/bin/sh
 # leader s: pick a running tuios session, a Worktrunk worktree, a sesh config session or a zoxide dir
 # → switch to it (created if missing). Only the folder is used; sesh's tmux startup commands are ignored.
-# Grab focus first: if the leader was pressed from the sidebar, keys would otherwise go there.
-tuios focus-window "$TUIOS_PANE_ID" >/dev/null 2>&1
+# If the sidebar had the keyboard when you pressed leader s, press Esc once (a pane may not move focus).
 pick=$( {
   tuios ls --json 2>/dev/null | jq -r '.[]? | "\(.name)\t"'
   for d in "$HOME"/work/.worktrees/*/; do [ -d "$d" ] && printf '%s\t%s\n' "$(basename "$d")" "${d%/}"; done
