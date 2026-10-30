@@ -1,9 +1,12 @@
 #!/bin/sh
-# leader s: pick a running tuios session, a sesh config session or a zoxide dir → switch to it (created if missing).
-# Reuses sesh's list (pd/nn/df aliases + zoxide); sesh's tmux startup commands are ignored, only the folder is used.
+# leader s: pick a running tuios session, a Worktrunk worktree, a sesh config session or a zoxide dir
+# → switch to it (created if missing). Only the folder is used; sesh's tmux startup commands are ignored.
+# Grab focus first: if the leader was pressed from the sidebar, keys would otherwise go there.
+tuios focus-window "$TUIOS_PANE_ID" >/dev/null 2>&1
 pick=$( {
   tuios ls --json 2>/dev/null | jq -r '.[]? | "\(.name)\t"'
+  for d in "$HOME"/work/.worktrees/*/; do [ -d "$d" ] && printf '%s\t%s\n' "$(basename "$d")" "${d%/}"; done
   sesh list -c -z --json | jq -r '.[] | "\(if .Src == "zoxide" then (.Path | split("/") | last) else .Name end)\t\(.Path)"'
 } | awk -F'\t' '!seen[$1]++' | fzf --delimiter='\t' --with-nth=1 --prompt='session> ' --reverse) || exit 0
-name=$(printf '%s' "$pick" | cut -f1 | tr '.:' '__') dir=$(printf '%s' "$pick" | cut -f2)
+name=$(printf '%s' "$pick" | cut -f1 | tr ':' '_') dir=$(printf '%s' "$pick" | cut -f2)
 exec tuios switch-session --create ${dir:+--cwd "$dir"} "$name"
