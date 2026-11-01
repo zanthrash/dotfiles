@@ -1,5 +1,6 @@
 #!/bin/sh
 # gh-dash `E` (examine): review a PR in a throwaway checkout, in its own window in the dash session.
+# Inside TUIOS: its own workspace (2-9) in the TUIOS `dash` session instead; leader a jumps to the draft.
 #   pr-review <repo-path> <pr-number>
 # Claude drafts the review (`/pr-review <n>`); its window gets the ● when the draft waits for you
 # (C-Space a jumps there). Quit Claude → window closes and the checkout is deleted. No branch, no session.
@@ -8,6 +9,22 @@ repo=${1%/}; n=$2
 [ -d "$repo/.git" ] && [ -n "$n" ] || { echo "usage: pr-review <repo-path> <pr-number>" >&2; exit 1; }
 name="pr-$n"
 dir="$repo/../.worktrees/$(basename "$repo").$name"
+
+# TUIOS: called by gh-dash → open pr-<n> on the first free workspace of `dash` (9 when all are taken).
+if [ -n "$TUIOS_SESSION" ] && [ -z "$PR_REVIEW_IN_WINDOW" ]; then
+  ~/.config/tuios/scripts/dash --ensure || exit 1
+  wins=$(tuios list-windows -s dash --json)
+  ws=$(printf '%s' "$wins" | jq -r --arg n "$name" '.windows[] | select(.display_name == $n) | .workspace' | head -1)
+  if [ -z "$ws" ]; then
+    used=$(printf '%s' "$wins" | jq -r '.windows[].workspace')
+    ws=9; for i in 2 3 4 5 6 7 8 9; do printf '%s\n' "$used" | grep -qx "$i" || { ws=$i; break; }; done
+    tuios new-window "$name" --workspace "$ws" -s dash --cwd "$repo" --no-focus -- \
+      env PR_REVIEW_IN_WINDOW=1 PR_REVIEW_WS="$ws" "$0" "$repo" "$n" >/dev/null
+    tuios set-workspace-name -s dash "$ws" "#$n" >/dev/null
+  fi
+  tuios run-command -s dash SwitchWorkspace "$ws" >/dev/null 2>&1 # only shows if you're in dash
+  exit 0
+fi
 
 # Called by gh-dash (not yet inside the window): open or focus the window, then return to gh-dash.
 if [ -z "$PR_REVIEW_IN_WINDOW" ]; then
@@ -26,6 +43,7 @@ if ! { git -C "$repo" fetch -q origin "pull/$n/head" && git -C "$repo" worktree 
 fi
 # Cleanup watcher: outlives this script (nohup), deletes the checkout once it's gone, however it ends.
 # (A shell EXIT/HUP trap doesn't fire when tmux kills the window.)
-nohup sh -c 'while kill -0 "$1" 2>/dev/null; do sleep 2; done; git -C "$2" worktree remove --force "$3"; git -C "$2" worktree prune' \
-  _ $$ "$repo" "$dir" >/dev/null 2>&1 &
+nohup sh -c 'while kill -0 "$1" 2>/dev/null; do sleep 2; done; git -C "$2" worktree remove --force "$3"; git -C "$2" worktree prune
+  [ -n "$4" ] && tuios set-workspace-name -s dash "$4"' \
+  _ $$ "$repo" "$dir" "$PR_REVIEW_WS" >/dev/null 2>&1 &
 cd "$dir" && claude --model opus -n "review #$n" "/pr-review $n"

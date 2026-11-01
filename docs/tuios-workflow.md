@@ -82,11 +82,22 @@ In review (`R`): file list + diff · `c` comment on a line · `S` send the comme
 Alerts: Mac banner when an agent needs you or finishes (not for the pane you're on). Sounds come from peon-ping.
 More agents on one task: each needs its own worktree, so `N` per attempt.
 
+## Review a teammate's PR
+1. **`g`** → the `dash` session (gh-dash on workspace 1). → *Needs My Review* → **`E`** on a PR.
+2. A throwaway checkout of the PR opens on the next free workspace of `dash` (`opt+2`, `opt+3`…, named `#<PR>`),
+   and Claude (Opus) drafts the review with `/pr-review`. You stay in gh-dash; `E` on several PRs drafts them side by side.
+3. Draft ready → the agent shows "needs you": Mac banner, **`a`** jumps there (or `opt+N`).
+4. Reply: `post` · `post 1 3` · `post all` · `revise 2: shorter` · `none`. Posted = a **pending** review on GitHub:
+   open the link, pick Approve / Request changes, Submit.
+5. `/exit` in Claude → the pane closes, the checkout is deleted, the workspace name clears.
+- Want to *run* the PR? **`T`** instead: its branch as a full worktree session (`work open`). Done → **`X`**.
+- `pr-review` is shared with tmux: outside TUIOS it still opens a window in the tmux `dash` session.
+
 ## Popups (same letters as tmux)
 | Key | Opens | Close |
 |---|---|---|
 | `s` | session picker | Enter / `Esc` |
-| `g` | gh-dash (PRs + reviews) | `q` |
+| `g` | the `dash` session: gh-dash (made on first use) | switch away (`s`) |
 | `k` | k9s: pick dev / qa / prod | `:q` |
 | `j` · `J` | notes (toggle, stays open) · quick todo → today | `j` · Enter |
 | `G` | lazygit | `q` |
@@ -146,7 +157,8 @@ Which-key: pause after `C-Space`.
 ## Files
 - `tuios/.config/tuios/config.toml`: keys, theme, hooks. fish sets `XDG_CONFIG_HOME`, so tuios reads
   `~/.config/tuios`, not Application Support.
-- `tuios/.config/tuios/scripts/`: `work-layout` (standard session), `sesh-pick` (`s`), `cmd-done` (long-command banner).
+- `tuios/.config/tuios/scripts/`: `work-layout` (standard session), `sesh-pick` (`s`), `dash` (`g`), `cmd-done` (long-command banner).
+- `tmux/.config/tmux/scripts/pr-review`: gh-dash `E`, TUIOS or tmux.
 - `fish/.config/fish/functions/work.fish`: `work new|open|done`, TUIOS sessions when run inside TUIOS.
 - `fish/.config/fish/functions/tuios.fish`: `tuios` with no args opens the picker first.
 - `fish/.config/fish/config.fish`: reopen nvim in `edit` panes after a reboot.

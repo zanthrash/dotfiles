@@ -63,10 +63,9 @@ height = "80%"
 
 [[keybindings.command]]
 key = "prefix+g"
-command = "gh dash"
-description = "gh-dash (PRs + reviews)"
-width = "95%"
-height = "90%"
+type = "shell"
+command = "~/.config/tuios/scripts/dash"
+description = "gh-dash session (PRs; E = Claude review in its own workspace)"
 
 [[keybindings.command]]
 key = "prefix+k"
@@ -132,3 +131,9 @@ command = "fish -c 'work done; or read -P \"press enter \"'"
 description = "Work: done (check, remove worktree, close session)"
 width = "70%"
 height = "50%"
+
+[appearance.sidebar]
+enabled = false
+
+[spotlight]
+enabled = false

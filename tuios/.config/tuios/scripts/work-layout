@@ -6,15 +6,17 @@ n=$1 d=${2:-$PWD}
 [ -n "$n" ] || { echo "usage: work-layout NAME [DIR]" >&2; exit 1; }
 if ! tuios ls --json 2>/dev/null | jq -e --arg n "$n" 'any(.[]?; .name == $n)' >/dev/null; then
   tuios new "$n" --cwd "$d" --detach >/dev/null || exit 1
-  edit=$(tuios list-windows -s "$n" --json | jq -r '.windows[0].id')
+  for _ in 1 2 3 4 5 6 7 8 9 10; do # the first pane appears a moment after `new`
+    edit=$(tuios list-windows -s "$n" --json 2>/dev/null | jq -r '.windows[0].id // empty'); [ -n "$edit" ] && break; sleep 0.2
+  done
   tuios set-window -s "$n" -w "$edit" --name edit >/dev/null
   tuios new-window claude --workspace 1 --cwd "$d" --no-focus -s "$n" >/dev/null # master-stack (config) puts it right of edit, 60/40
   tuios send-text -s "$n" -w edit 'nvim .
 '
   tuios send-text -s "$n" -w claude 'sleep 2; claude --ide
 '
-  tuios set-workspace-name -s "$n" 1 code
-  tuios set-workspace-name -s "$n" 2 run
+  tuios set-workspace-name -s "$n" 1 code >/dev/null
+  tuios set-workspace-name -s "$n" 2 run >/dev/null
   tuios new-window run --workspace 2 --cwd "$d" --no-focus -s "$n" >/dev/null
 fi
 if [ -n "$TUIOS_SESSION" ]; then exec tuios switch-session "$n"; else exec tuios attach "$n"; fi

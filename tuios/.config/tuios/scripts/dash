@@ -1,0 +1,15 @@
+#!/bin/sh
+# leader g: go to the always-on `dash` session (gh-dash on workspace 1; PR reviews from `E` get workspaces 2-9).
+#   dash            make it if missing, then switch there
+#   dash --ensure   only make it (pr-review uses this)
+if ! tuios ls --json 2>/dev/null | jq -e 'any(.[]?; .name == "dash")' >/dev/null; then
+  tuios new dash --cwd "$HOME" --detach >/dev/null || exit 1
+  for _ in 1 2 3 4 5 6 7 8 9 10; do # the first pane appears a moment after `new`
+    w=$(tuios list-windows -s dash --json 2>/dev/null | jq -r '.windows[0].id // empty'); [ -n "$w" ] && break; sleep 0.2
+  done
+  tuios set-window -s dash -w "$w" --name gh-dash >/dev/null
+  tuios set-workspace-name -s dash 1 dash >/dev/null
+  tuios send-text -s dash -w "$w" 'gh dash
+'
+fi
+[ "$1" = --ensure ] || exec tuios switch-session dash
