@@ -103,13 +103,27 @@ Want it on screen while you work in `code`? `opt+shift+1` moves the pane there.
 | All agents: Needs you / Ready for review / Working / Idle | `A` |
 | Jump to the newest finished turn | `Ctrl-o` |
 | Go to any agent / session / pane by name | `Space` |
-| Review an agent's changes (diff, notes back to it) | `R` |
+| Quick look at an agent's changes (TUIOS diff, notes back to it) | `v` |
+| Adversarial review before you commit (hunk + reviewer Claude) | `R`, see below |
 
 In the agents view (`A`): Enter jumps to the pane · `space` read and answer a question ·
 `a` approve a permission · `i` reply · `f` this session / all · `s` sort · `/` search ·
 `d` dismiss · `z` snooze · `u` undo · `?` all its keys.
-In review (`R`): file list + diff · `c` comment on a line · `S` send the comments to the agent · `u` only uncommitted.
+In TUIOS review (`v`): file list + diff · `c` comment on a line · `S` send the comments to the agent · `u` only uncommitted.
 Alerts: Mac banner when an agent needs you or finishes (not for the pane you're on). Sounds come from peon-ping.
+
+## Review before you commit (hunk + adversarial Claude)
+Same flow as tmux (`docs/terminal-workflow.md`, "Review before you commit"); only where it opens differs.
+1. **`R`** opens workspace **3 "review"** in this session (`opt+3`; `R` again jumps back):
+   hunk left (uncommitted changes, else the branch vs `main`), reviewer Claude right.
+2. The reviewer first runs what our PR bots would say, so they find nothing new later:
+   - **`[qlty]`** qlty smells (and qlty's linters where the repo has a `.qlty` config) on the changed lines.
+   - **`[unblocked]`** team rules, past decisions and rejected approaches, from Unblocked.
+   - **`[bug]`** its own bug hunt: edge cases, errors, security, races, missing tests.
+   Each finding is a hunk note on the line, labelled. Claude takes a few seconds to start (qlty runs first).
+3. Reply on each note in hunk (`R`: `accept` · `reject: why` · `why? …`), then type `go` in the reviewer pane.
+   "Accept all [qlty]" works as one reply.
+4. **`q` in hunk** closes both panes and clears the workspace name. Notes vanish then, so wait for the fixes.
 More agents on one task: each needs its own worktree, so `N` per attempt.
 
 ## Review a teammate's PR
@@ -164,7 +178,7 @@ Which-key: pause after `C-Space`.
 
 ## Differences from tmux
 - No grouped popup submenus: popups are direct keys, all in the palette.
-- `R` is TUIOS's diff review, not hunk + adversarial Claude. No phone alerts. Slack is a session (`b`), not a popup.
+- TUIOS's own diff review is on `v` (`R` is hunk + adversarial Claude, like tmux). No phone alerts. Slack is a session (`b`), not a popup.
 - PR merge / close: no keys on purpose; use the browser (`F` → `w`) or `gh`.
 - sesh's per-repo startup commands don't run; every repo gets the standard layout instead.
 - Command palette is `C-Space P`, not `Ctrl+P` (that stays fish history / nvim completion).
@@ -191,6 +205,7 @@ Which-key: pause after `C-Space`.
 - `tuios/.config/tuios/config.toml`: keys, theme, hooks. fish sets `XDG_CONFIG_HOME`, so tuios reads
   `~/.config/tuios`, not Application Support.
 - `tuios/.config/tuios/scripts/`: `work-layout` (standard session), `sesh-pick` (`s`), `dash` (`g`), `slack` (`b`), `pr-panel` (`F`),
+  `review` (`R`; prompt + qlty run shared with tmux in `tmux/scripts/review-brief`),
   `pr-badge` (top-bar PR pill; data from tmux `pr-status`), `session-dir`, `cmd-done` (long-command banner).
 - `tmux/.config/tmux/scripts/pr-review`: gh-dash `E`, TUIOS or tmux.
 - `fish/.config/fish/functions/work.fish`: `work new|open|done`, TUIOS sessions when run inside TUIOS.

@@ -1,0 +1,23 @@
+#!/bin/sh
+# leader R: review workspace in this session: hunk (left) + adversarial reviewer Claude (right; qlty + Unblocked first).
+# Same as tmux prefix R (shared tmux/scripts/review-brief). q in hunk closes both and clears the workspace name.
+s=$TUIOS_SESSION
+dir=$("${0%/*}/session-dir") || dir=$TUIOS_ACTIVE_PANE_CWD
+cd "$dir" 2>/dev/null && git rev-parse --git-dir >/dev/null 2>&1 || exit 0
+wins=$(tuios list-windows -s "$s" --json)
+ws=$(printf '%s' "$wins" | jq -r '.windows[] | select(.display_name == "review") | .workspace' | head -1)
+if [ -z "$ws" ]; then # first free workspace from 3 (1 code, 2 run)
+  used=$(printf '%s' "$wins" | jq -r '.windows[].workspace')
+  ws=9; for i in 3 4 5 6 7 8 9; do printf '%s\n' "$used" | grep -qx "$i" || { ws=$i; break; }; done
+  brief=~/.config/tmux/scripts/review-brief
+  target=$("$brief" target) # empty = uncommitted changes, else the branch vs the default branch
+  # hunk first = the master pane (60%); when it quits, close the reviewer, clear the name, close itself
+  # (a pane whose program exits otherwise stays in list-windows)
+  tuios new-window review --workspace "$ws" -s "$s" --cwd "$dir" --no-focus -- sh -c \
+    'hunk diff --watch --agent-notes $1; tuios close-window -s "$2" reviewer; tuios set-workspace-name -s "$2" "$3"; tuios close-window -s "$2" review' \
+    _ "$target" "$s" "$ws" >/dev/null
+  # its prompt runs qlty first, so Claude takes a few seconds to start
+  tuios new-window reviewer --workspace "$ws" -s "$s" --cwd "$dir" --no-focus -- sh -c 'exec claude "$("$1" prompt)"' _ "$brief" >/dev/null
+  tuios set-workspace-name -s "$s" "$ws" review >/dev/null
+fi
+exec tuios run-command -s "$s" SwitchWorkspace "$ws" >/dev/null 2>&1

@@ -57,7 +57,7 @@ prefix_next_attention = ["a", "o"]  # tmux a: next agent needing you
 prefix_inbox = ["A", "i"]           # tmux A: all agents
 prefix_agents_settings = []
 launcher = []
-prefix_review = ["R", "v"]          # tmux R: review changes
+prefix_review = ["v"]               # R = hunk + adversarial Claude (scripts/review), like tmux
 prefix_rotate_split = []
 new_worktree = ["U"]                # TUIOS-made worktree (own folder, no env copy); N/O/X below use Worktrunk
 prefix_close_session = []           # X is `work done`; closing a session without removing its worktree: palette
@@ -114,6 +114,12 @@ command = "~/.config/tuios/scripts/pr-panel"
 description = "PR: this session's PR + checks (o failure, w browser)"
 width = "70%"
 height = "80%"
+
+[[keybindings.command]]
+key = "prefix+R"
+type = "shell"
+command = "~/.config/tuios/scripts/review"
+description = "Review: hunk + adversarial Claude (qlty + Unblocked first) on workspace 3"
 
 [[keybindings.command]]
 key = "prefix+k"

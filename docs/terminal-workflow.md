@@ -125,7 +125,9 @@ Your coding Claude is done (green **`✓`**, or **`C-Space a`** takes you there)
 
 1. **`C-Space R`** opens a **review** window in this session.
    - **Left: hunk.** The file list and every changed line: uncommitted changes, or (if none) the whole branch vs `main`.
-   - **Right: a reviewer Claude**, already told to be suspicious: bugs, edge cases, security, missing tests.
+   - **Right: a reviewer Claude**, already told to be suspicious. It first checks what our PR bots would flag:
+     `[qlty]` qlty smells/linters on the changed lines, `[unblocked]` team rules and past decisions (Unblocked),
+     then `[bug]` its own hunt: edge cases, security, missing tests. Starts a few seconds late (qlty runs first).
    - `C-Space R` again just jumps to that window.
 2. **Look around** while it works: `j`/`k` line · `]`/`[` next/prev change · `.`/`,` next/prev file ·
    `s` file list · `/` search · `?` all keys.

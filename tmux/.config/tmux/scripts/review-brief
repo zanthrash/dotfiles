@@ -1,0 +1,47 @@
+#!/bin/sh
+# Shared by tmux `prefix R` (scripts/review) and TUIOS `leader R` (tuios/scripts/review), run in the repo:
+#   review-brief target   the hunk diff target: empty = uncommitted changes, else "<base>...HEAD"
+#   review-brief prompt   run qlty on the changes, then print the adversarial reviewer's prompt
+qlty=$(command -v qlty || echo "$HOME/.qlty/bin/qlty")
+base=$(git rev-parse --abbrev-ref origin/HEAD 2>/dev/null || echo origin/main)
+
+if [ -n "$(git status --porcelain)" ]; then
+  target="" what="the uncommitted changes" upstream=HEAD
+else
+  target="$base...HEAD" what="this branch vs $base" upstream=$(git merge-base "$base" HEAD)
+fi
+[ "$1" = target ] && { echo "$target"; exit 0; }
+
+# qlty: the same smells (and, where the repo has a config, the same linters) its PR check reports.
+# A repo with no .qlty config (qlty runs from its cloud defaults) gets a throwaway one for the run.
+out="$(git rev-parse --absolute-git-dir)/review-qlty.txt"
+if [ -x "$qlty" ]; then
+  made=
+  [ -f .qlty/qlty.toml ] || {
+    made=1; mkdir -p .qlty
+    printf 'config_version = "0"\n\n[[source]]\nname = "default"\ndefault = true\n' >.qlty/qlty.toml
+  }
+  {
+    echo "## qlty smells"; "$qlty" smells --upstream "$upstream" --quiet --no-snippets --no-upgrade-check 2>&1
+    [ -z "$made" ] && { echo "## qlty check"; "$qlty" check --upstream "$upstream" --no-progress --no-fix --no-formatters --no-upgrade-check 2>&1; }
+  } >"$out"
+  [ -n "$made" ] && rm -rf .qlty
+else
+  echo "qlty is not installed (curl https://qlty.sh | sh): skip the [qlty] step." >"$out"
+fi
+
+cat <<EOF
+Use the hunk-review skill. A Hunk session for this repo shows $what.
+Do an adversarial code review, assuming there are bugs, so our PR bots (qlty, Unblocked) find nothing new later:
+1. [qlty] Read $out (qlty on these files, run just now). Keep only findings on lines this diff adds or changes;
+   older smells in the same files are not ours.
+2. [unblocked] Before judging the code, call the Unblocked tools: context_get_rules for the team's rules, and
+   context_research on the changed files/feature for past decisions, rejected approaches and incidents. Flag
+   anything that breaks a rule or repeats something the team rejected.
+3. [bug] Hunt for real bugs: correctness, edge cases, error handling, security, races, missing tests. Skip style nits.
+Post each real finding as a Hunk note on the exact line. Summary starts with its label ([qlty], [unblocked] or [bug])
+then the problem; rationale = how it fails (or which rule/decision, with its link) + the suggested fix. Use --focus on
+the first one. Then stop and wait.
+When I say go: read my replies (hunk session comment list --repo . --type all --json), fix what I accepted,
+answer my questions, drop what I rejected, and reply 'Addressed: ...' on each note you fixed. Never commit.
+EOF

@@ -1,26 +1,15 @@
 #!/bin/sh
-# prefix R: "review" window in this session — hunk (left) + adversarial-reviewer Claude (right).
+# prefix R: "review" window in this session — hunk (left) + adversarial-reviewer Claude (right, qlty + Unblocked first).
 # Uncommitted changes if any, else the whole branch vs the default branch. Quit hunk (q) → window closes.
 cd "${1:-.}" || exit 1
 git rev-parse --git-dir >/dev/null 2>&1 || { tmux display "review: not a git repo"; exit 0; }
 s=$(tmux display -p '#{session_id}')
 tmux select-window -t "$s:review" 2>/dev/null && exit 0
 
-if [ -n "$(git status --porcelain)" ]; then
-  target="" what="the uncommitted changes"
-else
-  base=$(git rev-parse --abbrev-ref origin/HEAD 2>/dev/null || echo main)
-  target="$base...HEAD" what="this branch vs $base"
-fi
-
-prompt="Use the hunk-review skill. A Hunk session for this repo shows $what.
-Do an adversarial code review: assume there are bugs and hunt for them — correctness, edge cases, error handling,
-security, races, missing tests. Skip style nits. Post each real finding as a Hunk note on the exact line
-(summary = the problem; rationale = how it fails + suggested fix); use --focus on the first one. Then stop and wait.
-When I say go: read my replies (hunk session comment list --repo . --type all --json), fix what I accepted,
-answer my questions, drop what I rejected, and reply 'Addressed: ...' on each note you fixed. Never commit."
+target=$("${0%/*}/review-brief" target) # empty = uncommitted changes, else the branch vs the default branch
 
 # shellcheck disable=SC2086 # $target is empty or one ref
 w=$(tmux new-window -P -F '#{window_id}' -t "$s:" -n review -c "$PWD" \
   "hunk diff --watch --agent-notes $target; tmux kill-window")
-tmux split-window -dh -l 40% -t "$w" -c "$PWD" claude "$prompt"
+# the reviewer's prompt (review-brief) runs qlty first, so the pane takes a few seconds to start Claude
+tmux split-window -dh -l 40% -t "$w" -c "$PWD" "exec claude \"\$(${0%/*}/review-brief prompt)\""
