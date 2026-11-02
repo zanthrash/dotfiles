@@ -21,12 +21,15 @@ TUIOS has two modes. The left end of the bottom bar (dock) says which one you're
 
 ## Which session am I in?
 - **Top bar, left:** mode / leader state, then the **session name** (blue pill, like tmux), then the workspace tabs.
+- **Top bar, right:** the session's **PR pill**, like tmux: `3472 ✓ approved` green · `… 2` yellow (checks running)
+  · `✗ 1` red · grey once merged/closed. No PR = no pill. Updates when you switch or move focus, and every minute while checks run.
+  **`F`** opens the full PR panel.
 - **Pane borders** carry the session's own colour (same colour as in the sidebar and switcher), so a switch is visible.
 - Ghostty's window title can't show it yet (TUIOS has no `set-titles`).
 
 ## Sidebar (the rail on the right)
 Shows sessions (worktrees grouped under their repo), the focused session's terminals, agents with their state,
-and git status. **`b`** shows / hides it. **`e`** puts the keyboard in it (then `j`/`k` move, `Enter` opens the row,
+and git status. **`Ctrl-b`** shows / hides it (`b` is Slack, like tmux). **`e`** puts the keyboard in it (then `j`/`k` move, `Enter` opens the row,
 `Tab` next section, `/` find a pane, `?` its keys); **`Esc`** gives the keyboard back to the panes.
 It never takes the keyboard by itself (window-mode `s` is unbound).
 
@@ -125,6 +128,8 @@ More agents on one task: each needs its own worktree, so `N` per attempt.
 |---|---|---|
 | `s` | session picker (a scratch box, so it always gets the keyboard) | Enter / `Esc` |
 | `g` | the `dash` session: gh-dash (made on first use) | switch away (`s`) |
+| `b` | the `slack` session: slk, stays signed in (made on first use) | switch away (`s`) |
+| `F` | PR panel for this session: title, branch, author, `+/-`, review, every check (failures first). `o` first failure · `w` browser · `r` refresh (auto every 30 s) | `q` |
 | `k` | k9s: pick dev / qa / prod | `:q` |
 | `j` · `J` | notes (toggle, stays open) · quick todo → today | `j` · Enter |
 | `G` | lazygit | `q` |
@@ -153,13 +158,14 @@ Which-key: pause after `C-Space`.
 ## Organizing sessions
 - One session per unit of work, named `<repo>.<branch>` (the worktree folder), like tmux.
 - Main checkouts (`experience-marketplace`, `dotfiles`, `mega-dev`) are sessions too, same layout. Plain folders: one shell.
-- Rename: `tuios rename-session NEW OLD` or `Ctrl-r` in the switcher (`S`). The sidebar (`b`) groups worktree
+- Rename: `tuios rename-session NEW OLD` or `Ctrl-r` in the switcher (`S`). The sidebar (`Ctrl-b`) groups worktree
   sessions under their repo and shows agents.
 - Close a session but keep its worktree: palette (`P`) → "Close session". `X` removes the worktree too.
 
 ## Differences from tmux
 - No grouped popup submenus: popups are direct keys, all in the palette.
-- `R` is TUIOS's diff review, not hunk + adversarial Claude. No phone alerts, Slack popup or PR status in the bar.
+- `R` is TUIOS's diff review, not hunk + adversarial Claude. No phone alerts. Slack is a session (`b`), not a popup.
+- PR merge / close: no keys on purpose; use the browser (`F` → `w`) or `gh`.
 - sesh's per-repo startup commands don't run; every repo gets the standard layout instead.
 - Command palette is `C-Space P`, not `Ctrl+P` (that stays fish history / nvim completion).
 
@@ -184,7 +190,8 @@ Which-key: pause after `C-Space`.
 ## Files
 - `tuios/.config/tuios/config.toml`: keys, theme, hooks. fish sets `XDG_CONFIG_HOME`, so tuios reads
   `~/.config/tuios`, not Application Support.
-- `tuios/.config/tuios/scripts/`: `work-layout` (standard session), `sesh-pick` (`s`), `dash` (`g`), `cmd-done` (long-command banner).
+- `tuios/.config/tuios/scripts/`: `work-layout` (standard session), `sesh-pick` (`s`), `dash` (`g`), `slack` (`b`), `pr-panel` (`F`),
+  `pr-badge` (top-bar PR pill; data from tmux `pr-status`), `session-dir`, `cmd-done` (long-command banner).
 - `tmux/.config/tmux/scripts/pr-review`: gh-dash `E`, TUIOS or tmux.
 - `fish/.config/fish/functions/work.fish`: `work new|open|done`, TUIOS sessions when run inside TUIOS.
 - `fish/.config/fish/functions/tuios.fish`: `tuios` with no args opens the picker first.

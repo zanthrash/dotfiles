@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# Dock cell custom/pr: PR badge for the session's branch, drawn as a pill like the session name.
+# The data comes from the tmux pr-status (60s cache; it re-runs this cell when new data lands).
+dir=$("${0%/*}/session-dir") || exit 0
+IFS='|' read -r color text < <(PR_STATUS_RAW=1 ~/.config/tmux/scripts/pr-status "$dir")
+[ -n "$text" ] || exit 0
+rgb() { printf '%d;%d;%d' "0x${1:1:2}" "0x${1:3:2}" "0x${1:5:2}"; }
+bg=$(rgb '#292e42') fg=$(rgb "$color")
+printf '\e[38;2;%sm\e[48;2;%sm\e[38;2;%s;1m%s\e[0m\e[38;2;%sm\e[0m\n' "$bg" "$bg" "$fg" "$text" "$bg"

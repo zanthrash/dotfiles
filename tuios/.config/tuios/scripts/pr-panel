@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# leader F: the session's PR, Supacode-panel style. o = first failure, w = PR in browser, r = refresh, q = close.
+dir=$("${0%/*}/session-dir") || dir=$PWD
+cd "$dir" || exit 1
+c() { printf '\e[38;2;%d;%d;%dm' "0x${1:1:2}" "0x${1:3:2}" "0x${1:5:2}"; } # tokyonight, like the dock
+fg=$(c '#c0caf5') dim=$(c '#565f89') blue=$(c '#7aa2f7') green=$(c '#9ece6a') red=$(c '#f7768e') yellow=$(c '#e0af68')
+b=$'\e[1m' r=$'\e[0m'
+row() { printf "  ${fg}%-10s${r} %s\n" "$1" "$2"; }
+
+while :; do
+  printf '\e[2J\e[H'
+  pr=$(gh pr view --json number,title,url,state,headRefName,baseRefName,author,commits,additions,deletions,reviewDecision 2>&1) || {
+    printf "\n  ${dim}no PR for %s${r}\n\n  ${dim}q close${r}" "$(git branch --show-current 2>/dev/null)"; read -rsn1; exit 0; }
+  IFS=$'\t' read -r num title url state head base author ncommits add del review < <(jq -r '[.number, .title, .url, .state,
+    .headRefName, .baseRefName, .author.login, (.commits | length), .additions, .deletions, (.reviewDecision // "")] | @tsv' <<<"$pr")
+  case $state in OPEN) sc=$green ;; MERGED) sc=$(c '#bb9af7') ;; *) sc=$dim ;; esac
+  case $review in APPROVED) rv="${green}Approved" ;; CHANGES_REQUESTED) rv="${red}Changes requested" ;; *) rv="${yellow}Review required" ;; esac
+  printf "\n  ${sc}${b}#%s${r} ${dim}%s${r}\n  ${fg}${b}%s${r}\n  ${dim}%s ← %s${r}\n\n" "$num" "$(tr A-Z a-z <<<"$state")" "$title" "$base" "$head"
+  row Author "${dim}$author${r}"
+  row Commits "${dim}$ncommits${r}"
+  row Changes "${green}+$add ${red}-$del${r}"
+  row Review "$rv${r}"
+
+  # name, state, elapsed, link: failures first, then running, then the rest
+  checks=$(gh pr checks 2>/dev/null | awk -F'\t' '{p = ($2=="fail") ? 0 : ($2=="pending") ? 1 : 2; print p "\t" $0}' | sort -k1,1n -s | cut -f2-)
+  nf=$(grep -c $'\tfail\t' <<<"$checks") np=$(grep -c $'\tpending\t' <<<"$checks") n=$(grep -c . <<<"$checks")
+  if ((nf)); then sum="${red}✗ $nf failed"; elif ((np)); then sum="${yellow}… $np running"; else sum="${green}✓ $n successful"; fi
+  printf "\n  ${dim}Checks${r}  %s${r}\n" "$sum"
+  while IFS=$'\t' read -r name st _ _; do
+    [ -n "$name" ] || continue
+    case $st in fail) i="${red}✗" ;; pending) i="${yellow}…" ;; pass) i="${green}✓" ;; *) i="${dim}-" ;; esac
+    printf "  %s${r} ${fg}%-48.48s${r} ${dim}%s${r}\n" "$i" "$name" "$st"
+  done <<<"$checks"
+  fail_url=$(awk -F'\t' '$2=="fail" && $4 != "" {print $4; exit}' <<<"$checks")
+
+  printf "\n  ${dim}%sw browser · r refresh · q close${r}" "${fail_url:+o first failure · }"
+  read -rsn1 -t 30 key; rc=$?
+  ((rc > 128)) && continue # no key in 30s: refresh
+  ((rc)) && exit 0         # input closed
+  case $key in
+    o) [ -n "$fail_url" ] && open "$fail_url" ;;
+    w) open "$url" ;;
+    q | $'\e') exit 0 ;;
+  esac
+done

@@ -1,0 +1,7 @@
+#!/bin/sh
+# Print the folder of TUIOS session $1 (default: $TUIOS_SESSION): its worktree, else the main checkout of that name.
+s=${1:-$TUIOS_SESSION}
+for d in "$HOME/work/.worktrees/$s" "$HOME/work/$s"; do
+  [ -n "$s" ] && [ -d "$d" ] && { echo "$d"; exit 0; }
+done
+exit 1

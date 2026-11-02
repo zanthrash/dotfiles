@@ -1,0 +1,13 @@
+#!/bin/sh
+# leader b: go to the always-on `slack` session (slk stays signed in between visits), made on first use. Same pattern as dash.
+if ! tuios ls --json 2>/dev/null | jq -e 'any(.[]?; .name == "slack")' >/dev/null; then
+  tuios new slack --cwd "$HOME" --detach >/dev/null || exit 1
+  for _ in 1 2 3 4 5 6 7 8 9 10; do # the first pane appears a moment after `new`
+    w=$(tuios list-windows -s slack --json 2>/dev/null | jq -r '.windows[0].id // empty'); [ -n "$w" ] && break; sleep 0.2
+  done
+  tuios set-window -s slack -w "$w" --name slk >/dev/null
+  tuios set-workspace-name -s slack 1 slack >/dev/null
+  tuios send-text -s slack -w "$w" 'slk
+'
+fi
+exec tuios switch-session slack

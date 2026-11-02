@@ -18,7 +18,7 @@ nvim_navigation = true # Ctrl-hjkl moves through nvim splits first (tuios-nvim-n
 [dock]
 left = ["mode", "session", "workspaces", "trail", "tape"]
 center = ["windows"]
-right = ["transfers", "notifications", "copy-help", "cpu", "ram", "clock", "session-controls"]
+right = ["custom/pr", "transfers", "notifications", "copy-help", "cpu", "ram", "clock", "session-controls"]
 
 [dock.session]
 format = "{session}"
@@ -27,6 +27,11 @@ bg = "#292e42"
 bold = true
 cap_left = ""
 cap_right = ""
+
+# PR badge for the session's branch, a pill like the session name (scripts/pr-badge). leader F = the full panel.
+[dock.custom.pr]
+command = "~/.config/tuios/scripts/pr-badge"
+refresh = "event:after-attach,after-focus-change,after-workspace-switch"
 
 [daemon]
 resume_agents = "auto" # restore after reboot re-runs `claude --resume <id>`
@@ -52,7 +57,8 @@ new_worktree = ["U"]                # TUIOS-made worktree (own folder, no env co
 prefix_close_session = []           # X is `work done`; closing a session without removing its worktree: palette
 prefix_next_finished = ["ctrl+o"]   # O is `work open`
 prefix_last_message = []
-hints = ["f", "F"]                  # tmux f: letter-hint copy
+hints = ["f"]                       # tmux f: letter-hint copy (F = PR panel)
+prefix_toggle_sidebar = ["ctrl+b"]   # b = Slack, like tmux
 prefix_file_search = ["ctrl+f"]
 goto_picker = ["space"]             # tmux Space was the menu; this jumps to any agent/session/pane
 prefix_toggle_tiling = []           # still on leader t t
@@ -87,6 +93,21 @@ key = "prefix+g"
 type = "shell"
 command = "~/.config/tuios/scripts/dash"
 description = "gh-dash session (PRs; E = Claude review in its own workspace)"
+
+[[keybindings.command]]
+key = "prefix+b"
+type = "shell"
+command = "~/.config/tuios/scripts/slack"
+description = "Slack session (slk, stays signed in)"
+
+[[keybindings.command]]
+key = "prefix+F"
+type = "scratch"
+name = "pr"
+command = "~/.config/tuios/scripts/pr-panel"
+description = "PR: this session's PR + checks (o failure, w browser)"
+width = "70%"
+height = "80%"
 
 [[keybindings.command]]
 key = "prefix+k"
@@ -162,3 +183,4 @@ enabled = false
 
 [spotlight]
 enabled = false
+

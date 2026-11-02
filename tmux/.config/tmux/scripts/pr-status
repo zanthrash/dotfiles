@@ -1,5 +1,5 @@
 #!/bin/sh
-# tmux status-right module: PR badge for the branch at $1 (pane path). Terminal workflow 2026, ticket 09.
+# tmux status-right module (and data for the TUIOS dock cell, tuios/scripts/pr-badge): PR badge for the branch at $1 (pane path). Terminal workflow 2026, ticket 09.
 # Cached 60s per repo+branch; refresh runs in the background so the status bar never waits on gh.
 dir=$1
 branch=$(git -C "$dir" branch --show-current 2>/dev/null)
@@ -26,8 +26,14 @@ if [ -z "$(find "$cache" -mmin -1 2>/dev/null)" ]; then
              else "" end)
       end' >"$cache.tmp"
     mv "$cache.tmp" "$cache"
+    # TUIOS dock cell: show the new value now; while checks run, look again in a minute (tmux polls by itself).
+    if [ -n "$TUIOS_DOCK_COMPONENT" ]; then
+      tuios refresh-dock "custom/$TUIOS_DOCK_COMPONENT"
+      grep -q '^#e0af68|' "$cache" && sleep 61 && tuios refresh-dock "custom/$TUIOS_DOCK_COMPONENT"
+    fi
   ) >/dev/null 2>&1 &
 fi
 IFS="|" read -r color text <"$cache"
+[ -n "$PR_STATUS_RAW" ] && { printf '%s|%s\n' "$color" "$text"; exit 0; } # TUIOS pr-badge draws its own pill
 [ -n "$text" ] && "${0%/*}/pill" "$color" "" "$text"
 exit 0
