@@ -19,6 +19,11 @@ TUIOS has two modes. The left end of the bottom bar (dock) says which one you're
   - Typing turned into odd actions (panes closing, tiling flipping)? You're in window mode: press `i`.
 - Every window-mode action also has a leader key, so you never *need* window mode.
 
+## Which session am I in?
+- **Top bar, left:** mode / leader state, then the **session name** (blue pill, like tmux), then the workspace tabs.
+- **Pane borders** carry the session's own colour (same colour as in the sidebar and switcher), so a switch is visible.
+- Ghostty's window title can't show it yet (TUIOS has no `set-titles`).
+
 ## Sidebar (the rail on the right)
 Shows sessions (worktrees grouped under their repo), the focused session's terminals, agents with their state,
 and git status. **`b`** shows / hides it. **`e`** puts the keyboard in it (then `j`/`k` move, `Enter` opens the row,

@@ -11,7 +11,20 @@ start_in_terminal_mode = true  # keys go to the pane; window mode (where plain `
 [appearance]
 theme = "tokyonight"
 master_ratio = 60     # nvim 60 % | Claude 40 %
+session_border = true # each session's pane borders in its own colour (same as sidebar/switcher)
 nvim_navigation = true # Ctrl-hjkl moves through nvim splits first (tuios-nvim-navigator)
+
+# Session name at the left of the dock (top bar), like tmux's status-left. Center/right are the defaults.
+[dock]
+left = ["mode", "session", "workspaces", "trail", "tape"]
+center = ["windows"]
+right = ["transfers", "notifications", "copy-help", "cpu", "ram", "clock", "session-controls"]
+
+[dock.session]
+format = "{session}"
+fg = "#16161e"
+bg = "#7aa2f7"
+bold = true
 
 [daemon]
 resume_agents = "auto" # restore after reboot re-runs `claude --resume <id>`
