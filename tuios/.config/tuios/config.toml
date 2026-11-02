@@ -46,6 +46,10 @@ prefix_keybinds = ["K"]             # tmux K: my keys
 prefix_jump_notif = []
 prefix_scrollback = []              # copy mode is leader [
 
+# Sidebar only takes the keyboard via leader e (window-mode `s` would grab it by surprise).
+[keybindings.window_management]
+focus_sidebar = []
+
 # Ctrl-hjkl between panes, like smart-splits in tmux (alt+arrows go back to the shell for word moves).
 [keybindings.terminal_mode]
 terminal_focus_left = ["ctrl+h"]
@@ -56,6 +60,8 @@ terminal_focus_right = ["ctrl+l"]
 # ── popups / scratch, same letters as tmux ──
 [[keybindings.command]]
 key = "prefix+s"
+type = "scratch"   # not a popup: TUIOS doesn't always give popups the keyboard (it stays on the sidebar)
+name = "picker"
 command = "~/.config/tuios/scripts/sesh-pick"
 description = "Sessions: pick / create (sesh list)"
 width = "80%"

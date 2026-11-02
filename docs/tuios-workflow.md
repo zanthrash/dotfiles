@@ -7,6 +7,24 @@ Keys below are **leader `C-Space`** then the key, unless they say "no leader".
 **Words.** TUIOS *session* = tmux session (one per unit of work). TUIOS *window* = a **pane**.
 TUIOS *workspace* = a tmux **window** (tab), `opt+1..9`, 9 per session.
 
+## Modes: terminal vs window
+TUIOS has two modes. The left end of the bottom bar (dock) says which one you're in.
+- **Terminal mode** (normal, TUIOS starts here): keys go to the program in the pane: fish, nvim, Claude.
+- **Window mode** (pane manager): single keys are TUIOS commands, not typing.
+  - **In:** `opt+Esc`, or `Esc` from some TUIOS screens, or a click on a pane's frame / empty desktop.
+  - **Out:** `i` or `Enter` (back to typing in the focused pane).
+  - **Keys there:** `h/j/k/l` focus · `H/J/K/L` swap panes · `n` new pane · `x` close pane · `z` zoom ·
+    `m` minimize / `M` restore all · `r` rename · `t` tiling on/off · `-` `|` split · `opt+1..9` workspaces ·
+    `?` all keys · `q` **quits TUIOS** (careful).
+  - Typing turned into odd actions (panes closing, tiling flipping)? You're in window mode: press `i`.
+- Every window-mode action also has a leader key, so you never *need* window mode.
+
+## Sidebar (the rail on the right)
+Shows sessions (worktrees grouped under their repo), the focused session's terminals, agents with their state,
+and git status. **`b`** shows / hides it. **`e`** puts the keyboard in it (then `j`/`k` move, `Enter` opens the row,
+`Tab` next section, `/` find a pane, `?` its keys); **`Esc`** gives the keyboard back to the panes.
+It never takes the keyboard by itself (window-mode `s` is unbound).
+
 ## Setup (once)
 1. `brew install tuios` (0.11.1+), then `cd ~/dotfiles && stow tuios`.
 2. Agent tracking for Claude: `tuios integration install claude-code --no-skill`
@@ -96,7 +114,7 @@ More agents on one task: each needs its own worktree, so `N` per attempt.
 ## Popups (same letters as tmux)
 | Key | Opens | Close |
 |---|---|---|
-| `s` | session picker | Enter / `Esc` |
+| `s` | session picker (a scratch box, so it always gets the keyboard) | Enter / `Esc` |
 | `g` | the `dash` session: gh-dash (made on first use) | switch away (`s`) |
 | `k` | k9s: pick dev / qa / prod | `:q` |
 | `j` · `J` | notes (toggle, stays open) · quick todo → today | `j` · Enter |
