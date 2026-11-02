@@ -58,7 +58,8 @@ function `work` just calls them in order.
 4. **`C-Space L`** flips back to the session you were just in. Use it constantly.
 
 ### Start a unit of work (a PR)
-1. In any pane of the app's session: **`C-Space N`**, type a branch name, `Enter`.
+1. From any session: **`C-Space N`** → pick the base repo (this session's repo is first) → type a branch name → `Enter`.
+   It branches from the latest `origin/main`. (`work new <branch>` in a shell: current repo, no picker.)
 2. You land in a new session: worktree ready, env files and `node_modules` copied in (seconds, not minutes),
    nvim on the left, Claude on the right, a `shell` window behind.
 3. Planning a *stack* of PRs? In the `shell` window: `gsi <branch>` makes this branch the bottom layer.

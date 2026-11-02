@@ -2,15 +2,26 @@
 # (docs/tuios-workflow.md). Terminal workflow 2026, ticket 07.
 # This only orders the tools; wt never touches tmux, sesh never touches git.
 #   work new [branch]      new worktree from the default branch, then open its session
+#   work new --pick        (leader N) pick the repo first, then branch from the latest origin default branch
 #   work open [branch]     existing branch/PR: reuse or create its worktree, then open its session
 #   work done [--force]    check for loose work, leave + kill the session, remove the worktree
 function work -d "worktree + tmux session lifecycle: new | done"
     switch "$argv[1]"
         case new
+            set -l base_flags
+            if test "$argv[2]" = --pick
+                set -e argv[2]
+                set -l repo (__work_pick_repo); or return 1
+                cd $repo; or return
+                git fetch -q origin; or return
+                set -l base (git symbolic-ref -q --short refs/remotes/origin/HEAD); or set base origin/main
+                set base_flags --base $base
+                echo "repo: "(basename $repo)"   base: $base"
+            end
             set -l branch $argv[2]
             test -n "$branch"; or read -P "new work branch: " branch
             test -n "$branch"; or return 1
-            command wt switch --create $branch --no-cd; or return
+            command wt switch --create $branch $base_flags --no-cd; or return
             set -l path (__work_path $branch); or return
             __work_go $path
 
@@ -82,6 +93,19 @@ function work -d "worktree + tmux session lifecycle: new | done"
             echo "usage: work new [branch] | work open [branch] | work done [--force]" >&2
             return 1
     end
+end
+
+# fzf over main checkouts of git repos (sesh config + zoxide); the current session's repo first.
+function __work_pick_repo
+    set -l here (git worktree list --porcelain 2>/dev/null | string replace -rf '^worktree ' '')[1]
+    begin
+        set -q here[1]; and echo $here
+        for d in (sesh list -c -z --json 2>/dev/null | jq -r '.[].Path')
+            # a repo's top level and its main worktree (not a linked worktree, not a subfolder)
+            test -d $d/.git; and echo $d
+        end
+    end | awk '!seen[$0]++' | string replace $HOME '~' \
+        | fzf --prompt='base repo> ' --reverse --height=100% | string replace -r '^~' $HOME
 end
 
 # Open the session for a worktree: TUIOS (standard layout) when inside TUIOS, else sesh/tmux.

@@ -57,9 +57,12 @@ A worktree lives in TUIOS **or** tmux, never both (two Claudes would edit the sa
 4. Dead worktrees (merged PRs): **`X`** from inside them, or `work done` in tmux.
 
 ## New unit of work (worktree)
-1. **`N`** → type the branch name → Enter.
-   Worktrunk makes `~/work/.worktrees/<repo>.<branch>` from the default branch and copies env files +
-   `node_modules` (instant, ~0 disk). A session with that name and the standard layout opens.
+1. **`N`** (from any session) → pick the **base repo** (main checkouts only; the current session's repo is first,
+   so Enter takes it) → type the **branch name** → Enter.
+   It fetches, then Worktrunk branches from the latest `origin/main` (the repo's default) into
+   `~/work/.worktrees/<repo>.<branch>` and copies env files + `node_modules` (instant, ~0 disk).
+   You land in a new session of the same name with the standard layout. `zan/fix` → `<repo>.zan-fix`.
+   An error stays on screen until Enter. In a shell, `work new <branch>` skips the picker (current repo).
 2. Someone's branch or PR to try: **`O`** → branch name (reuses its worktree, or makes one from `origin`).
 3. Done: commit/push, then **`X`** → it lists loose work (uncommitted, unpushed, open PRs) and asks;
    removes the worktree, moves you to the repo's main session, closes the old session.

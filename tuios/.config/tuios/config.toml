@@ -119,10 +119,12 @@ description = "Clear shell (ctrl+l is pane nav)"
 # ── unit of work (fish `work`: Worktrunk worktree + TUIOS session with the standard layout) ──
 [[keybindings.command]]
 key = "prefix+N"
-command = "fish -c 'work new; or read -P \"press enter \"'"
-description = "Work: new branch → worktree → session"
-width = "60%"
-height = "40%"
+type = "scratch"   # always gets the keyboard (a popup may not)
+name = "work-new"
+command = "fish -c 'work new --pick; or read -P \"press enter \"'"
+description = "Work: pick repo → branch → worktree → session"
+width = "70%"
+height = "60%"
 
 [[keybindings.command]]
 key = "prefix+O"
