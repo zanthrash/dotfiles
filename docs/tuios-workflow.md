@@ -71,6 +71,7 @@ A worktree lives in TUIOS **or** tmux, never both (two Claudes would edit the sa
 2. Someone's branch or PR to try: **`O`** → branch name (reuses its worktree, or makes one from `origin`).
 3. Done: commit/push, then **`X`** → it lists loose work (uncommitted, unpushed, open PRs) and asks;
    removes the worktree, moves you to the repo's main session, closes the old session.
+   Works from any pane of the session (it uses the session name). Worktree already gone? It just closes the session.
 - `U` is TUIOS's own worktree tool (its own folder, no env copy). Not used; `N` is the one.
 
 ## Panes and workspaces

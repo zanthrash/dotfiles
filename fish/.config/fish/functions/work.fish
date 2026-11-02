@@ -39,6 +39,19 @@ function work -d "worktree + tmux session lifecycle: new | done"
             __work_go $path
 
         case done
+            # TUIOS: the session name is the worktree folder; use it, not whichever pane had the focus.
+            if set -q TUIOS_SESSION
+                set -l wt_dir ~/work/.worktrees/$TUIOS_SESSION
+                if test -d $wt_dir
+                    cd $wt_dir
+                else if string match -q '*.*' -- $TUIOS_SESSION
+                    # Worktree already gone (e.g. an earlier `done` was cut off): just close the session.
+                    set -l main ~/work/(string split -m1 . -- $TUIOS_SESSION)[1]
+                    echo "worktree already removed; closing session $TUIOS_SESSION"
+                    __work_close_tuios $TUIOS_SESSION $main
+                    return
+                end
+            end
             set -l top (git rev-parse --show-toplevel); or return
             set -l main (git worktree list --porcelain | string replace -rf '^worktree ' '')[1]
             if test "$top" = "$main"
@@ -79,8 +92,7 @@ function work -d "worktree + tmux session lifecycle: new | done"
             cd $main
             command wt remove $rm_flags $branch; or return
             if set -q TUIOS_SESSION
-                ~/.config/tuios/scripts/work-layout (basename $main) $main
-                tuios kill-session (basename $top) 2>/dev/null
+                __work_close_tuios (basename $top) $main
                 return
             end
             set -q TMUX; and sesh connect $main
@@ -106,6 +118,18 @@ function __work_pick_repo
         end
     end | awk '!seen[$0]++' | string replace $HOME '~' \
         | fzf --prompt='base repo> ' --reverse --height=100% | string replace -r '^~' $HOME
+end
+
+# Close a TUIOS work session and land in the repo's main session. The kill runs detached, a moment
+# later: switching sessions ends this popup, so anything after the switch would never run.
+function __work_close_tuios -a session main
+    nohup sh -c 'sleep 2; tuios kill-session "$1"' _ $session >/dev/null 2>&1 &
+    disown
+    if test -d $main
+        ~/.config/tuios/scripts/work-layout (basename $main) $main
+    else
+        tuios switch-session dash 2>/dev/null
+    end
 end
 
 # Open the session for a worktree: TUIOS (standard layout) when inside TUIOS, else sesh/tmux.

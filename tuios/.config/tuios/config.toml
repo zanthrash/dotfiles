@@ -150,6 +150,8 @@ height = "40%"
 
 [[keybindings.command]]
 key = "prefix+X"
+type = "scratch"   # its y/N question must get the keyboard
+name = "work-done"
 command = "fish -c 'work done; or read -P \"press enter \"'"
 description = "Work: done (check, remove worktree, close session)"
 width = "70%"
