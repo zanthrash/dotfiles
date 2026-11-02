@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# leader F: the session's PR, Supacode-panel style. o = first failure, w = PR in browser, r = refresh, q = close.
+# leader F (or click the PR pill): the session's PR, Supacode-panel style. o = first failure, w = PR in browser, r = refresh, q = close.
 dir=$("${0%/*}/session-dir") || dir=$PWD
 cd "$dir" || exit 1
 c() { printf '\e[38;2;%d;%d;%dm' "0x${1:1:2}" "0x${1:3:2}" "0x${1:5:2}"; } # tokyonight, like the dock

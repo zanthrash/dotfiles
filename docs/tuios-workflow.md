@@ -23,7 +23,7 @@ TUIOS has two modes. The left end of the bottom bar (dock) says which one you're
 - **Top bar, left:** mode / leader state, then the **session name** (blue pill, like tmux), then the workspace tabs.
 - **Top bar, right:** the session's **PR pill**, like tmux: `3472 ✓ approved` green · `… 2` yellow (checks running)
   · `✗ 1` red · grey once merged/closed. No PR = no pill. Updates when you switch or move focus, and every minute while checks run.
-  **`F`** opens the full PR panel.
+  Click it or **`F`** for the full PR panel.
 - **Pane borders** carry the session's own colour (same colour as in the sidebar and switcher), so a switch is visible.
 - Ghostty's window title can't show it yet (TUIOS has no `set-titles`).
 

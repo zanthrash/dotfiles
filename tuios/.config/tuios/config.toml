@@ -28,10 +28,16 @@ bold = true
 cap_left = ""
 cap_right = ""
 
-# PR badge for the session's branch, a pill like the session name (scripts/pr-badge). leader F = the full panel.
+# PR badge for the session's branch, a pill like the session name (scripts/pr-badge colours the text).
+# Click or leader F = the full panel.
 [dock.custom.pr]
 command = "~/.config/tuios/scripts/pr-badge"
 refresh = "event:after-attach,after-focus-change,after-workspace-switch"
+on-click = "tuios popup --width 70% --height 80% -- ~/.config/tuios/scripts/pr-panel"
+bg = "#292e42"
+bold = true
+cap_left = "\ue0b6"
+cap_right = "\ue0b4"
 
 [daemon]
 resume_agents = "auto" # restore after reboot re-runs `claude --resume <id>`
