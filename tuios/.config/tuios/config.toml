@@ -22,9 +22,11 @@ right = ["transfers", "notifications", "copy-help", "cpu", "ram", "clock", "sess
 
 [dock.session]
 format = "{session}"
-fg = "#16161e"
-bg = "#7aa2f7"
+fg = "#7aa2f7"       # blue name on the workspace pills' dark fill, rounded like them
+bg = "#292e42"
 bold = true
+cap_left = ""
+cap_right = ""
 
 [daemon]
 resume_agents = "auto" # restore after reboot re-runs `claude --resume <id>`
