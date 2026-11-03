@@ -5,4 +5,8 @@
 # client by id (the box's pane is gone by then). Errors: ~/.cache/tuios-switch.log.
 client=$(tuios list-clients --json 2>/dev/null | jq -r --arg s "$TUIOS_SESSION" '[.. | objects | select(.session? == $s) | .client_id][0] // empty')
 log="${XDG_CACHE_HOME:-$HOME/.cache}/tuios-switch.log"
-perl -MPOSIX -e 'POSIX::setsid(); exec @ARGV' sh -c 'c=$1; shift; sleep 0.3; tuios switch-session ${c:+--client "$c"} "$@" || date' _ "$client" "$@" >>"$log" 2>&1 </dev/null &
+# perl runs in the foreground: it forks, the child leaves the box's process group (setsid), and only then does the
+# parent return. Backgrounding with & raced: the box closed and killed the group before the child had left it.
+perl -MPOSIX -e 'pipe(my $r, my $w); if (my $pid = fork) { close $w; <$r>; exit 0 }
+  close $r; POSIX::setsid(); close $w; exec @ARGV' \
+  sh -c 'c=$1; shift; sleep 0.3; tuios switch-session ${c:+--client "$c"} "$@" || date' _ "$client" "$@" >>"$log" 2>&1 </dev/null
