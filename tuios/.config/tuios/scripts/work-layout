@@ -19,4 +19,8 @@ if ! tuios ls --json 2>/dev/null | jq -e --arg n "$n" 'any(.[]?; .name == $n)' >
   tuios set-workspace-name -s "$n" 2 run >/dev/null
   tuios new-window run --workspace 2 --cwd "$d" --no-focus -s "$n" >/dev/null
 fi
-if [ -n "$TUIOS_SESSION" ]; then exec tuios switch-session "$n"; else exec tuios attach "$n"; fi
+# Inside TUIOS the switch runs a moment later, detached: called from a scratch box (leader N / X / s), the box
+# must exit while you are still in its session. Switch first and TUIOS keeps the finished box there, and the
+# next press shows that old screen instead of starting again.
+[ -n "$TUIOS_SESSION" ] || exec tuios attach "$n"
+nohup sh -c 'sleep 0.3; tuios switch-session "$1"' _ "$n" >/dev/null 2>&1 &
