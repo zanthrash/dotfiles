@@ -13,7 +13,7 @@ if [ -n "$dir" ] && git -C "$dir" rev-parse --is-inside-work-tree >/dev/null 2>&
   exec ~/.config/tuios/scripts/work-layout "$name" "$dir"
 fi
 # detached + a moment later, so this scratch box exits first (see work-layout)
-[ -n "$TUIOS_SESSION" ] && { nohup sh -c 'sleep 0.3; tuios switch-session --create "$@"' _ ${dir:+--cwd "$dir"} "$name" >/dev/null 2>&1 & exit 0; }
+[ -n "$TUIOS_SESSION" ] && { nohup sh -c 'sleep 0.3; tuios switch-session -s "$0" --create "$@"' "$TUIOS_SESSION" ${dir:+--cwd "$dir"} "$name" >/dev/null 2>&1 & exit 0; }
 # Outside TUIOS (fish `tuios` with no args): attach, or make the session here.
 tuios ls --json 2>/dev/null | jq -e --arg n "$name" 'any(.[]?; .name == $n)' >/dev/null && exec tuios attach "$name"
 exec tuios new "$name" ${dir:+--cwd "$dir"}
