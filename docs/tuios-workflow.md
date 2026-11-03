@@ -154,6 +154,11 @@ More agents on one task: each needs its own worktree, so `N` per attempt.
 | `K` · `?` | keybind manager · help | `Esc` |
 Which-key: pause after `C-Space`.
 
+**Boxes that switch sessions (`s`, `N`, `X`)** close first, then move you about half a second later
+(`scripts/switch-later`). Switching while the box still ran made TUIOS keep the finished box, so the next press
+showed its old screen. A switch that fails is logged in `~/.cache/tuios-switch.log`.
+Stuck on an old screen anyway (from before this fix)? `x` closes that box, then press the key again.
+
 ## Copy out of a pane
 - **`f`** letter hints on SHAs / paths / URLs → type the letters to copy (SHIFT = copy and type it).
 - **`[`** copy mode: vim keys, `/` search, `v` select, `y` copy. `Esc` leaves.
@@ -206,7 +211,9 @@ Which-key: pause after `C-Space`.
   `~/.config/tuios`, not Application Support.
 - `tuios/.config/tuios/scripts/`: `work-layout` (standard session), `sesh-pick` (`s`), `dash` (`g`), `slack` (`b`), `pr-panel` (`F`),
   `review` (`R`; prompt + qlty run shared with tmux in `tmux/scripts/review-brief`),
-  `pr-badge` (top-bar PR pill; data from tmux `pr-status`), `session-dir`, `cmd-done` (long-command banner).
+  `pr-badge` (top-bar PR pill; data from tmux `pr-status`), `session-dir`, `cmd-done` (long-command banner),
+  `switch-later` (session switch after a box exits; detaches with fork + setsid before the box closes, or
+  TUIOS kills it with the box).
 - `tmux/.config/tmux/scripts/pr-review`: gh-dash `E`, TUIOS or tmux.
 - `fish/.config/fish/functions/work.fish`: `work new|open|done`, TUIOS sessions when run inside TUIOS.
 - `fish/.config/fish/functions/tuios.fish`: `tuios` with no args opens the picker first.
