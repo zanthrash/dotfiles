@@ -95,3 +95,7 @@ function peon; bash /Users/zanthrash/.claude/hooks/peon-ping/peon.sh $argv; end
 if status is-interactive; and set -q TUIOS_RESTORED
     test (tuios get-window $TUIOS_PANE_ID --json 2>/dev/null | jq -r .display_name) = edit; and nvim .
 end
+
+# qlty
+set --export QLTY_INSTALL "$HOME/.qlty"
+set --export PATH $QLTY_INSTALL/bin $PATH
