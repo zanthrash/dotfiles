@@ -1,0 +1,8 @@
+#!/bin/sh
+# switch-later [switch-session args...]: switch this client a moment later, after the scratch box that called it
+# (leader N / X / s) has exited. Switch while the box runs and TUIOS keeps the finished box, so the next press shows
+# its old screen. The switch runs in its own process group (closing the box kills the box's group) and names the
+# client by id (the box's pane is gone by then). Errors: ~/.cache/tuios-switch.log.
+client=$(tuios list-clients --json 2>/dev/null | jq -r --arg s "$TUIOS_SESSION" '[.. | objects | select(.session? == $s) | .client_id][0] // empty')
+log="${XDG_CACHE_HOME:-$HOME/.cache}/tuios-switch.log"
+perl -MPOSIX -e 'POSIX::setsid(); exec @ARGV' sh -c 'c=$1; shift; sleep 0.3; tuios switch-session ${c:+--client "$c"} "$@" || date' _ "$client" "$@" >>"$log" 2>&1 </dev/null &

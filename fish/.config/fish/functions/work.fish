@@ -128,8 +128,7 @@ function __work_close_tuios -a session main
     if test -d $main
         ~/.config/tuios/scripts/work-layout (basename $main) $main
     else
-        nohup sh -c 'sleep 0.3; tuios switch-session -s "$1" dash' _ $TUIOS_SESSION >/dev/null 2>&1 & # after this box exits (see work-layout)
-        disown
+        ~/.config/tuios/scripts/switch-later dash # after this box exits
     end
 end
 
