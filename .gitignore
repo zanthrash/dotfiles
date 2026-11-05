@@ -6,6 +6,7 @@
 sesh/.config/sesh/work.toml
 gh-dash/.config/gh-dash/work.yml
 fish/.config/fish/conf.d/work.fish
+attention/.config/attention/local.toml
 docs/wayfinder/
 docs/notes-plan/
 docs/work/

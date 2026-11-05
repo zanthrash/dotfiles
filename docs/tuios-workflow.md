@@ -24,6 +24,8 @@ TUIOS has two modes. The left end of the bottom bar (dock) says which one you're
 - **Top bar, right:** the session's **PR pill**, like tmux: `3472 ✓ approved` green · `… 2` yellow (checks running)
   · `✗ 1` red · grey once merged/closed. No PR = no pill. Updates when you switch or move focus, and every minute while checks run.
   Click it or **`F`** for the full PR panel.
+- **Top bar, right:** the **attention pill** `● 7` = things that need you (red = urgent). Click it or **`m`** = the board
+  ([attention.md](attention.md)).
 - **Pane borders** carry the session's own colour (same colour as in the sidebar and switcher), so a switch is visible.
 - Ghostty's window title can't show it yet (TUIOS has no `set-titles`).
 
@@ -143,6 +145,7 @@ More agents on one task: each needs its own worktree, so `N` per attempt.
 | `s` | session picker (a scratch box, so it always gets the keyboard) | Enter / `Esc` |
 | `g` | the `dash` session: gh-dash (made on first use) | switch away (`s`) |
 | `b` | the `slack` session: slk, stays signed in (made on first use) | switch away (`s`) |
+| `m` | the `board` session: the attention board (mentions, review requests, alerts, drafted reviews). [attention.md](attention.md) | switch away (`s`) |
 | `F` | PR panel for this session: title, branch, author, `+/-`, review, every check (failures first). `o` first failure · `w` browser · `r` refresh (auto every 30 s) | `q` |
 | `k` | k9s: pick dev / qa / prod | `:q` |
 | `j` · `J` | notes (toggle, stays open) · quick todo → today | `j` · Enter |
@@ -152,7 +155,7 @@ More agents on one task: each needs its own worktree, so `N` per attempt.
 | `N` · `O` · `X` | work new / open / done | finishes by itself |
 | `P` | command palette: every action + all of the above | `Esc` |
 | `K` · `?` | keybind manager · help | `Esc` |
-Which-key: pause after `C-Space`.
+Which-key: pause after `C-Space`. Minimize moved from `m` to `Y` (`m` = the board).
 
 **Boxes that switch sessions (`s`, `N`, `X`)** close first, then move you about half a second later
 (`scripts/switch-later`). Switching while the box still ran made TUIOS keep the finished box, so the next press
@@ -212,6 +215,7 @@ Stuck on an old screen anyway (from before this fix)? `x` closes that box, then 
 - `tuios/.config/tuios/scripts/`: `work-layout` (standard session), `sesh-pick` (`s`), `dash` (`g`), `slack` (`b`), `pr-panel` (`F`),
   `review` (`R`; prompt + qlty run shared with tmux in `tmux/scripts/review-brief`),
   `pr-badge` (top-bar PR pill; data from tmux `pr-status`), `session-dir`, `cmd-done` (long-command banner),
+  `board` (`m`, attention board; the rest lives in `attention/`, see attention.md),
   `switch-later` (session switch after a box exits; detaches with fork + setsid before the box closes, or
   TUIOS kills it with the box).
 - `tmux/.config/tmux/scripts/pr-review`: gh-dash `E`, TUIOS or tmux.

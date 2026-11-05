@@ -1,0 +1,13 @@
+#!/bin/sh
+# leader m / click the dock pill: go to the always-on `board` session (the attention board), made on first use. Same pattern as slack.
+if ! tuios ls --json 2>/dev/null | jq -e 'any(.[]?; .name == "board")' >/dev/null; then
+  tuios new board --cwd "$HOME" --detach >/dev/null || exit 1
+  for _ in 1 2 3 4 5 6 7 8 9 10; do # the first pane appears a moment after `new`
+    w=$(tuios list-windows -s board --json 2>/dev/null | jq -r '.windows[0].id // empty'); [ -n "$w" ] && break; sleep 0.2
+  done
+  tuios set-window -s board -w "$w" --name attention >/dev/null
+  tuios set-workspace-name -s board 1 board >/dev/null
+  tuios send-text -s board -w "$w" 'exec ~/.config/attention/attention board
+'
+fi
+exec tuios switch-session board

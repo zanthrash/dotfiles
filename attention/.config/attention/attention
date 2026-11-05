@@ -1,0 +1,356 @@
+#!/usr/bin/env bash
+# attention: one board for what needs you (GitHub, Jira, Slack, Confluence, Datadog). docs/attention.md
+#   attention poll [--cron] [fast|slow|all]  fetch; launchd runs `poll --cron` every 10 min (slow part every 30)
+#   attention --once                        poll fast, print the list (any terminal)
+#   attention board                         the fzf board (TUIOS leader m)
+#   attention list|count|show ID|open ID|files ID|done ID|snooze ID|takeover ID|review PR_URL
+#   attention install                       write + load the launchd job
+# Fast = gh + acli (no tokens). Slow = one Haiku `claude -p` (Slack, Confluence, Datadog).
+# Private names (sites, services, ids) live in local.toml next to this file (git-ignored).
+set -o pipefail
+SELF="$HOME/.config/attention/attention"
+C="${XDG_CACHE_HOME:-$HOME/.cache}/attention"
+mkdir -p "$C/reviews"
+export PATH="/opt/homebrew/bin:$HOME/.local/bin:$HOME/.claude/local:/usr/local/bin:$PATH"
+
+CFG=$(python3 -c 'import tomllib,json,sys
+try: print(json.dumps(tomllib.load(open(sys.argv[1],"rb"))))
+except FileNotFoundError: print("{}")' "$HOME/.config/attention/local.toml") || CFG='{}'
+conf() { jq -r --arg k "$1" --arg d "$2" '.[$k] // $d | if type == "array" then join(" ") else tostring end' <<<"$CFG"; }
+get() { [ -s "$C/$1" ] && cat "$C/$1" || echo "${2:-[]}"; }
+put() { cat >"$C/$1.tmp" && mv "$C/$1.tmp" "$C/$1"; }
+log() { echo "$(date '+%F %T') $*" >>"$C/log"; }
+me() { [ -s "$C/me" ] || gh api user --jq .login >"$C/me"; cat "$C/me"; }
+rvfile() { local p=${1#https://github.com/}; echo "$C/reviews/${p//\//_}"; } # .json state, .md Claude's report
+now=$(date +%s)
+
+# ── fast: GitHub ─────────────────────────────────────────────────────────────
+poll_gh() {
+  local q out tmp it c info
+  q='query {
+    d: search(query:"is:pr is:open user-review-requested:@me archived:false", type:ISSUE, first:50) { nodes { ... on PullRequest {
+      url number title additions deletions headRefOid author { login } repository { nameWithOwner } } } }
+    t: search(query:"is:pr is:open review-requested:@me -user-review-requested:@me archived:false", type:ISSUE, first:1) { issueCount }
+    m: search(query:"is:pr is:open author:@me archived:false", type:ISSUE, first:50) { nodes { ... on PullRequest {
+      url title repository { nameWithOwner } commits(last:1) { nodes { commit { statusCheckRollup { state } } } } } } } }'
+  out=$(gh api graphql -f query="$q") || { log "gh graphql failed"; return 1; }
+  tmp=$(mktemp)
+  jq -c '.data as $d |
+    ($d.d.nodes[] | {id: ("gh:pr:" + .url), src: "gh", kind: "review", title: .title, who: ("@" + .author.login + " · " + .repository.nameWithOwner),
+      url, pr: .url, sha: .headRefOid, size: (.additions + .deletions)}),
+    ($d.m.nodes[] | select(.commits.nodes[0].commit.statusCheckRollup.state | IN("FAILURE", "ERROR")) |
+      {id: ("gh:ci:" + .url), src: "gh", kind: "ci", title: ("CI failing: " + .title), who: .repository.nameWithOwner, url: (.url + "/checks")}),
+    {id: "gh:team", src: "gh", kind: "team", n: $d.t.issueCount, title: "team queue", who: "team review requests + @team mentions",
+      url: "https://github.com/pulls/review-requested"}' <<<"$out" >"$tmp"
+
+  # Unread notifications: @mentions; replies on your PRs / threads you're in (bots skipped); @team → the team line.
+  gh api 'notifications?per_page=50' --jq '.[] | select(.reason | IN("mention", "team_mention", "author", "comment")) |
+      {tid: .id, reason, title: .subject.title, repo: .repository.full_name, c: .subject.latest_comment_url,
+       url: ((.subject.url // .repository.url) | sub("api.github.com/repos"; "github.com") | sub("/pulls/"; "/pull/"))}' 2>/dev/null |
+    while read -r it; do
+      case $(jq -r .reason <<<"$it") in
+        team_mention) echo '{"team_mention":1}' ;;
+        mention) jq -c '{id: ("gh:n:" + .tid), src: "gh", kind: "mention", urgent: true, title, who: (.repo + " · @mention"), url}' <<<"$it" ;;
+        *)
+          c=$(jq -r '.c // empty' <<<"$it"); [ -n "$c" ] || continue
+          info=$(gh api "$c" --jq '[.user.login, .user.type, .html_url] | @tsv' 2>/dev/null) || continue
+          IFS=$'\t' read -r login type html <<<"$info"
+          [ "$type" = Bot ] || [ "$login" = "$(me)" ] && continue
+          jq -c --arg l "$login" --arg h "$html" '{id: ("gh:n:" + .tid), src: "gh", kind: "reply", title, who: ("@" + $l + " · " + .repo), url: $h}' <<<"$it" ;;
+      esac
+    done >>"$tmp"
+
+  # Slack messages that mention you with a PR link count as review requests too (Q5).
+  for u in $(jq -r '.[] | .pr // empty' <<<"$(get slow.json)" | sort -u); do
+    jq -e --arg u "$u" 'select(.pr == $u)' "$tmp" >/dev/null && continue
+    gh pr view "$u" --json url,title,state,additions,deletions,headRefOid,author,headRepository 2>/dev/null |
+      jq -c 'select(.state == "OPEN") | {id: ("gh:pr:" + .url), src: "gh", kind: "review", via: "slack", title, who: ("@" + .author.login + " · from Slack"),
+        url, pr: .url, sha: .headRefOid, size: (.additions + .deletions)}' >>"$tmp"
+  done
+
+  jq -s '(map(select(.team_mention)) | length) as $tm | map(select(.team_mention | not))
+    | map(if .kind == "team" then .n += $tm else . end) | map(select(.kind != "team" or .n > 0)) | unique_by(.id)' "$tmp" | put gh.json
+  rm -f "$tmp"
+}
+
+# ── fast: Jira (mentions + your issues someone else touched) ─────────────────
+poll_jira() {
+  local site aid
+  site=$(conf jira_site); [ -n "$site" ] || return 0
+  [ -s "$C/jira.aid" ] || acli jira workitem search --jql "assignee = currentUser()" --fields assignee --json --limit 1 2>/dev/null |
+    jq -r '.[0].fields.assignee.accountId // empty' >"$C/jira.aid"
+  aid=$(cat "$C/jira.aid")
+  {
+    acli jira workitem search --json --limit 30 --fields key,summary,status \
+      --jql 'text ~ currentUser() AND updated >= -7d AND statusCategory != Done' | jq -c --arg k mention '.[] | . + {k: $k}'
+    [ -n "$aid" ] && acli jira workitem search --json --limit 30 --fields key,summary,status \
+      --jql "assignee = currentUser() AND updated >= -2d AND statusCategory != Done AND issue not in updatedBy(\"$aid\", \"-2d\")" |
+      jq -c --arg k updated '.[] | . + {k: $k}'
+  } 2>>"$C/log" | jq -s --arg s "$site" 'map({id: ("jira:" + .key), src: "jira", kind: .k, title: (.key + " " + .fields.summary),
+      who: (.fields.status.name + (if .k == "mention" then " · mentions you" else " · updated by someone else" end)),
+      url: ("https://" + $s + "/browse/" + .key)}) | unique_by(.id)' | put jira.json
+}
+
+# ── slow: one Haiku run for Slack, Confluence, Datadog ───────────────────────
+SCHEMA='{"type":"object","required":["items"],"properties":{
+  "slack_user_id":{"type":"string"},"atlassian_cloud_id":{"type":"string"},
+  "failed":{"type":"array","items":{"type":"string"}},
+  "items":{"type":"array","items":{"type":"object","required":["id","kind","title","url"],"properties":{
+    "id":{"type":"string"},"kind":{"type":"string","enum":["mention","group","dm","conf","dd-monitor","dd-error","dd-version","dd-rum"]},
+    "title":{"type":"string"},"who":{"type":"string"},"url":{"type":"string"},"urgent":{"type":"boolean"},"pr":{"type":"string"}}}}}}'
+
+slow_prompt() {
+  local since=$1 ids; ids=$(get ids.json '{}')
+  cat <<EOF
+You fill a personal attention board. You run unattended: never ask questions, never post, send, edit or
+create anything; only read. Finish with the structured output, nothing else. Be brief; do not explain.
+Today is $(date +%F). Known ids (reuse them; look up only the empty ones and return them):
+slack_user_id="$(jq -r '.slack_user_id // ""' <<<"$ids")" (slack_read_user_profile, no args)
+atlassian_cloud_id="$(jq -r '.atlassian_cloud_id // ""' <<<"$ids")" (getAccessibleAtlassianResources)
+
+1. Slack (slack_search_public_and_private; dates must be real YYYY-MM-DD):
+   a. Direct mentions: query "<@SLACK_USER_ID> after:$since". kind "mention", urgent true.
+   b. Group mentions, one query per handle (skip if none): $(conf slack_groups none). kind "group", urgent false.
+   c. DMs: query "is:dm after:$(date -v-2d +%F)", channel_types im, read up to 3 pages. Per conversation keep only the
+      newest message, and only if it was NOT sent by me. id "dm:<channel_id>", kind "dm", urgent true.
+   Each item: id "slack:<channel_id>:<message_ts>" (except DMs), title = the message on one line, max 100 chars,
+   who = "<sender> in #<channel>" (or "<sender> (DM)"), url = its permalink. If the message links a GitHub PR
+   (github.com/<owner>/<repo>/pull/<n>), set pr to that link without query string or anchor.
+2. Confluence (searchConfluenceUsingCql): cql 'mention = currentUser() AND lastmodified > now("-7d")'.
+   id "conf:<content id>", kind "conf", title = page title, who = space name, url = webUrl.
+3. Datadog, read-only (site $(conf dd_site app.datadoghq.com)):
+   a. search_datadog_monitors, query '$(conf dd_monitor_query) (status:alert OR status:warn)'. Per monitor:
+      id "dd:mon:<id>", kind "dd-monitor", urgent true, title = name, who = status, url "https://$(conf dd_site app.datadoghq.com)/monitors/<id>".
+   b. search_datadog_error_tracking_issues: issues FIRST SEEN in the last 24h in env prod for services
+      [$(conf dd_services)] and in RUM application id $(conf rum_app_id) (browser errors). id "dd:err:<issue id>",
+      kind "dd-error", title = error message (one line, max 100 chars), who = service, url = the issue link.
+   c. aggregate_spans, env:prod, last 24h, per service in [$(conf dd_services)], grouped by @version: span count and
+      count with status:error. If a version first seen in the last 24h has an error rate above 1% and more than 1.5x
+      the previous version's rate: id "dd:ver:<service>:<version>", kind "dd-version", urgent true,
+      title "<service> <version>: errors 2.4% vs 0.9% before", url "https://$(conf dd_site app.datadoghq.com)/apm/services?query=service%3A<service>".
+   d. aggregate_rum_events, query '@application.id:$(conf rum_app_id) @type:view env:$(conf rum_env production)',
+      windows now-1d..now and now-8d..now-7d: p75 @view.largest_contentful_paint (ns), p75
+      @view.interaction_to_next_paint (ns), count, and count with @view.error.count:>0. For each of LCP, INP and the
+      share of views with errors that is more than 20% worse than a week ago: id "dd:rum:<lcp|inp|errors>:$(date +%F)",
+      kind "dd-rum", title like "LCP p75 3.9s vs 3.2s last week (+22%)", who "RUM",
+      url "https://$(conf dd_site app.datadoghq.com)/rum/performance-monitoring?query=%40application.id%3A$(conf rum_app_id)".
+If a step fails, skip it and put its number in "failed". Nothing found = an empty items list.
+EOF
+}
+
+poll_slow() {
+  local since out res tools
+  mkdir "$C/slow.lock" 2>/dev/null || { [ -n "$(find "$C/slow.lock" -mmin +15)" ] && rmdir "$C/slow.lock" && mkdir "$C/slow.lock"; } || return 0
+  since=$(date -r "$(cat "$C/slow.last" 2>/dev/null || date -v-2d +%s)" +%F)
+  tools="mcp__claude_ai_Slack__slack_search_public_and_private mcp__claude_ai_Slack__slack_read_user_profile
+    mcp__claude_ai_Atlassian__searchConfluenceUsingCql mcp__claude_ai_Atlassian__getAccessibleAtlassianResources
+    mcp__claude_ai_Datadog__search_datadog_monitors mcp__claude_ai_Datadog__search_datadog_error_tracking_issues
+    mcp__claude_ai_Datadog__aggregate_spans mcp__claude_ai_Datadog__aggregate_rum_events"
+  # ponytail: one fresh Haiku run, no session kept, so context never builds up. --tools "" = no Bash/Read/etc.
+  # shellcheck disable=SC2086
+  out=$(cd "$C" && claude -p "$(slow_prompt "$since")" --model haiku --no-session-persistence --output-format json \
+    --max-budget-usd ${ATTENTION_SLOW_BUDGET:-0.25} --json-schema "$SCHEMA" --tools ToolSearch --allowedTools ToolSearch $tools </dev/null 2>>"$C/log" | tee "$C/slow.out.json")
+  rmdir "$C/slow.lock"
+  res=$(jq -c '.structured_output // (.result | fromjson? ) // empty' <<<"$out" 2>/dev/null)
+  if [ -z "$res" ]; then
+    log "slow failed: $(jq -r '.result // .subtype // "no output"' <<<"$out" 2>/dev/null | head -c 300)"
+    echo "Slack/Confluence/Datadog fetch failed at $(date +%H:%M) (see $C/log)" >"$C/slow.err"; return 1
+  fi
+  rm -f "$C/slow.err"; echo "$now" >"$C/slow.last"
+  log "slow ok: cost \$$(jq -r '.total_cost_usd // "?"' <<<"$out"), failed steps: $(jq -r '.failed // [] | join(",")' <<<"$res")"
+  jq -n --argjson r "$res" --argjson o "$(get ids.json '{}')" '$o + ($r | {slack_user_id, atlassian_cloud_id} | with_entries(select(.value != null and .value != "")))' | put ids.json
+  # Mentions pile up until done / 7 days; DMs, Confluence and Datadog are "what's true now", so replaced each run.
+  jq -n --argjson new "$res" --argjson old "$(get slow.json)" --argjson seen "$(get seen.json '{}')" --argjson now "$now" '
+    ($new.items | map(. + {src: (if .kind | startswith("dd-") then "dd" elif .kind == "conf" then "conf" else "slack" end)})) as $n
+    | ($old | map(select(.kind | IN("mention", "group")) | select(($now - ($seen[.id] // $now)) < 604800))) + $n | unique_by(.id)' | put slow.json
+}
+
+# ── auto-review: Opus drafts a pending GitHub review (never submits) ─────────
+autoreview() {
+  local max cap today used it url sha size f
+  [ -n "$ATTENTION_NO_REVIEW" ] && return 0
+  max=$(conf review_max_lines 800); cap=$(conf review_daily_cap 5); today=$(date +%F)
+  jq -c '.[] | select(.kind == "review")' <<<"$(get gh.json)" | while read -r it; do
+    url=$(jq -r .pr <<<"$it"); sha=$(jq -r .sha <<<"$it"); size=$(jq -r .size <<<"$it"); f=$(rvfile "$url")
+    [ "$(jq -r '.sha // ""' "$f.json" 2>/dev/null)" = "$sha" ] && continue # this commit already reviewed (or running)
+    [ "$size" -gt "$max" ] || [ "$size" -eq 0 ] && continue
+    used=$(cat "$C"/reviews/*.json 2>/dev/null | jq -s --arg d "$today" 'map(select(.day == $d)) | length')
+    [ "$used" -ge "$cap" ] && break
+    jq -n --arg sha "$sha" --arg d "$today" --argjson t "$now" '{sha: $sha, day: $d, ts: $t, status: "running"}' >"$f.json"
+    log "review start $url"
+    nohup "$SELF" review "$url" "$sha" >>"$C/log" 2>&1 </dev/null &
+  done
+}
+
+review() {
+  local url=$1 sha=$2 repo n f dir local_repo res pending st
+  repo=${url#https://github.com/}; repo=${repo%/pull/*}; n=${url##*/}; f=$(rvfile "$url")
+  dir=$(mktemp -d "${TMPDIR:-/tmp}/attention-review.XXXXXX")
+  local_repo="$(conf repos_dir "$HOME/work")"; local_repo="${local_repo/#\~/$HOME}/${repo#*/}"
+  cd "$dir" || return 1
+  if [ -d "$local_repo/.git" ] && git -C "$local_repo" fetch -q origin "pull/$n/head" &&
+     git -C "$local_repo" worktree add -q --detach "$dir/co" FETCH_HEAD; then cd "$dir/co"; fi
+  res=$(GH_REPO=$repo claude -p "/pr-review $n Unattended run from the attention board: no questions, no tests; save the pending review and never submit." \
+    --model opus --no-session-persistence --output-format json --max-budget-usd 3 \
+    --allowedTools Read Grep Glob Skill "Edit(/$dir/**)" "Edit(//private$dir/**)" "Edit(//tmp/**)" "Edit(//private/tmp/**)" \
+      'Bash(gh *)' 'Bash(git *)' 'Bash(jq *)' 'Bash(cat *)' 'Bash(ls *)' 'Bash(rg *)' 'Bash(grep *)' 'Bash(head *)' 'Bash(sed -n *)' 'Bash(wc *)' 'Bash(mkdir *)' \
+    --disallowedTools 'Bash(git push *)' 'Bash(gh pr merge *)' 'Bash(gh pr review *)' 'Bash(gh pr close *)' 'Bash(gh pr comment *)' 2>>"$C/log")
+  jq -r '.result // empty' <<<"$res" >"$f.md"
+  cd "$HOME" && [ -d "$dir/co" ] && git -C "$local_repo" worktree remove --force "$dir/co" && git -C "$local_repo" worktree prune
+  rm -rf "$dir"
+  pending=$(gh api "repos/$repo/pulls/$n/reviews" --paginate --jq "[.[] | select(.state == \"PENDING\" and .user.login == \"$(me)\")] | length" 2>/dev/null)
+  if [ "${pending:-0}" -gt 0 ]; then st=drafted; else st=failed; fi
+  jq --arg s "$st" --arg c "$(jq -r '.total_cost_usd // ""' <<<"$res")" '.status = $s | .cost = $c' "$f.json" >"$f.tmp" && mv "$f.tmp" "$f.json"
+  log "review $st $url"
+  [ "$st" = drafted ] && notify "✎ Review drafted: #$n" "Finalize on GitHub (board: O)" "$url/files"
+  refresh
+}
+
+# ── board ────────────────────────────────────────────────────────────────────
+items() { # every visible item as JSON, sorted; review status merged in
+  local rv; rv=$(for f in "$C"/reviews/*.json; do [ -f "$f" ] && jq -c --arg f "${f##*/}" '. + {f: $f}' "$f"; done | jq -s .)
+  jq -n --argjson gh "$(get gh.json)" --argjson jira "$(get jira.json)" --argjson slow "$(get slow.json)" \
+    --argjson st "$(get state.json '{}')" --argjson seen "$(get seen.json '{}')" --argjson rv "$rv" --argjson now "$now" \
+    --arg err "$(cat "$C/slow.err" 2>/dev/null)" --argjson max "$(conf review_max_lines 800)" '
+    ($gh | map(select(.kind == "review") | .pr)) as $prs
+    | $gh + $jira + ($slow | map(select((.pr // "") as $p | ($p == "" or ($prs | index($p) | not)))))
+    + (if $err != "" then [{id: "err:slow", src: "dd", kind: "error", urgent: true, title: $err, url: ""}] else [] end)
+    | map(. as $i | ($i.pr // "" | sub("^https://github.com/"; "") | gsub("/"; "_") + ".json") as $f
+        | ($rv | map(select(.f == $f)) | .[0]) as $r
+        | . + {first: ($seen[.id] // $now)}
+        | if .kind == "review" then .rs = (if $r and $r.sha == .sha then $r.status elif $r then "new-commit"
+                                          elif .size > $max then "big" else "queued" end)
+          | if .rs == "drafted" then .urgent = true else . end else . end)
+    | map(select(($st[.id].done | not) and (($st[.id].until // 0) < $now) and ($now - .first < 604800)))
+    | sort_by([(if .urgent then 0 else 1 end), (if .rs == "drafted" then 0 else 1 end),
+               ({gh: 0, slack: 1, dd: 2, jira: 3, conf: 4}[.src]), -.first])'
+}
+
+list() {
+  items | jq -r --argjson now "$now" '
+    def c(h): "\u001b[38;2;" + h + "m"; def r: "\u001b[0m";
+    def age: ($now - .first) as $s | if $s < 3600 then "\($s / 60 | floor)m" elif $s < 86400 then "\($s / 3600 | floor)h" else "\($s / 86400 | floor)d" end;
+    {gh: "187;154;247", slack: "158;206;106", dd: "255;158;100", jira: "122;162;247", conf: "125;207;255"} as $col
+    | {drafted: "✎ finalize", running: "⟳ reviewing", failed: "✗ review failed", big: "▲ too big to auto",
+       queued: "· needs review", "new-commit": "· new commit"} as $rs
+    | .[] | [.id, ((if .urgent then c("247;118;142") + "●" + r else " " end) + " "
+        + c($col[.src]) + (.src | . + "     " | .[0:5]) + r
+        + (if .rs then c("224;175;104") + $rs[.rs] + r + " " else "" end)
+        + ({reply: "↩ ", mention: "@ ", group: "@ ", dm: "✉ ", updated: "✱ "}[.kind] // "")
+        + (if .kind == "team" then "team queue (\(.n))" else .title end) + "  "
+        + c("86;95;137") + (.who // "") + " · " + age + r)] | @tsv'
+}
+
+count() { # dock pill text: ● N, red when something is urgent
+  items | jq -r 'if length == 0 then empty else (if any(.[]; .urgent) then "\u001b[38;2;247;118;142m" else "\u001b[38;2;122;162;247m" end) + "● \(length)" end'
+}
+
+item() { items | jq -c --arg id "$1" '.[] | select(.id == $id)'; }
+show() {
+  local it f; it=$(item "$1"); [ -n "$it" ] || return 0
+  jq -r '"\(.title)\n\(.who // "")\n\(.url)" + (if .kind == "review" then "\n\n\(.size) lines changed · review: \(.rs)" else "" end)' <<<"$it"
+  f=$(rvfile "$(jq -r '.pr // ""' <<<"$it")"); [ -s "$f.md" ] && { echo; cat "$f.md"; }
+}
+open_item() {
+  local it url; it=$(item "$1"); url=$(jq -r '.url // empty' <<<"$it"); [ -n "$url" ] || return 0
+  [ "$(jq -r .src <<<"$it")" = slack ] && { open -a Slack "$url" 2>/dev/null && return; }
+  open "$url"
+}
+setstate() { jq --arg id "$1" --argjson v "$2" '.[$id] = $v' <<<"$(get state.json '{}')" | put state.json; refresh; }
+
+board() {
+  local sock="$C/board.sock"
+  while :; do # persistent TUIOS session: quitting fzf just redraws it
+    rm -f "$sock"
+    list | fzf --ansi --no-input --no-sort --layout reverse --delimiter '\t' --with-nth 2 --listen-unsafe="$sock" \
+      --border-label ' attention ' --header 'o open · O PR files · t Claude · d done · z snooze till tomorrow · r refresh · j/k move' \
+      --preview "$SELF show {1}" --preview-window 'down,45%,wrap' \
+      --bind "j:down,k:up,q:abort" \
+      --bind "o:execute-silent($SELF open {1}),enter:execute-silent($SELF open {1})" \
+      --bind "O:execute-silent(open \$($SELF show {1} | sed -n 3p)/files)" \
+      --bind "t:execute($SELF takeover {1})" \
+      --bind "d:execute-silent($SELF done {1})+reload($SELF list)" \
+      --bind "z:execute-silent($SELF snooze {1})+reload($SELF list)" \
+      --bind "r:execute-silent(nohup $SELF poll all >/dev/null 2>&1 &)+reload($SELF list)"
+    sleep 0.3
+  done
+}
+
+refresh() { # push new data to the board and the dock pill
+  [ -S "$C/board.sock" ] && curl -s --max-time 2 --unix-socket "$C/board.sock" http://localhost -d "reload($SELF list)" >/dev/null 2>&1
+  command -v tuios >/dev/null && tuios refresh-dock custom/attention >/dev/null 2>&1
+  return 0
+}
+
+notify() { terminal-notifier -title "attention" -subtitle "$1" -message "$2" ${3:+-open "$3"} -group attention >/dev/null 2>&1; }
+
+notify_new() { # one pop-up per poll for urgent items not seen before
+  local new; new=$(items | jq -c --argjson n "$(get notified.json '{}')" '[.[] | select(.urgent and ($n[.id] | not))]')
+  [ "$(jq length <<<"$new")" -gt 0 ] || return 0
+  notify "$(jq -r 'length' <<<"$new") new" "$(jq -r 'map(.title[0:60]) | join(" · ")' <<<"$new")"
+  jq --argjson new "$new" --argjson now "$now" '. + ($new | map({key: .id, value: $now}) | from_entries)' <<<"$(get notified.json '{}')" | put notified.json
+}
+
+mark_seen() { # first-seen time per id (drives age, 7-day expiry, notifications)
+  jq -n --argjson s "$(get seen.json '{}')" --argjson now "$now" --argjson ids "$(jq -n --argjson a "$(get gh.json)" --argjson b "$(get jira.json)" --argjson c "$(get slow.json)" '$a + $b + $c | map(.id)')" \
+    '$s + ($ids | map({key: ., value: ($s[.] // $now)}) | from_entries) | with_entries(select($now - .value < 1209600))' | put seen.json
+}
+
+poll() {
+  local what=all cron= last
+  [ "$1" = --cron ] && { cron=1; shift; }
+  [ -n "$1" ] && what=$1
+  if [ -n "$cron" ]; then # launchd: weekdays 8:00-17:59 only; slow part at most every ~30 min
+    [ "$(date +%u)" -le 5 ] && [ "$(date +%H)" -ge 8 ] && [ "$(date +%H)" -lt 18 ] || exit 0
+    last=$(cat "$C/slow.last" 2>/dev/null || echo 0)
+    [ $((now - last)) -ge 1740 ] && what=all || what=fast
+  fi
+  case $what in fast | all) poll_gh; poll_jira ;; esac
+  case $what in slow | all) poll_slow && poll_gh ;; esac # re-run gh so Slack PR links become review items
+  mark_seen; autoreview; notify_new; refresh
+}
+
+takeover() { # continue a drafted review in a normal Claude window (gh-dash E launcher)
+  local it pr repo n dir
+  it=$(item "$1"); pr=$(jq -r '.pr // empty' <<<"$it")
+  [ -n "$pr" ] || { echo "not a PR"; sleep 1; return; }
+  repo=${pr#https://github.com/}; repo=${repo%/pull/*}; n=${pr##*/}
+  dir="$(conf repos_dir "$HOME/work")"; dir="${dir/#\~/$HOME}/${repo#*/}"
+  [ -d "$dir/.git" ] || { echo "no local clone at $dir"; sleep 2; return; }
+  ~/.config/tmux/scripts/pr-review "$dir" "$n"
+}
+
+install() {
+  local p="$HOME/Library/LaunchAgents/com.zanthrash.attention.plist"
+  cat >"$p" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.zanthrash.attention</string>
+  <key>ProgramArguments</key><array><string>$SELF</string><string>poll</string><string>--cron</string></array>
+  <key>StartInterval</key><integer>600</integer>
+  <key>AbandonProcessGroup</key><true/>
+  <key>StandardErrorPath</key><string>$C/launchd.err</string>
+</dict>
+</plist>
+EOF
+  launchctl bootout "gui/$(id -u)/com.zanthrash.attention" 2>/dev/null
+  launchctl bootstrap "gui/$(id -u)" "$p" && echo "installed: polls every 10 min, weekdays 8-18"
+}
+
+case $1 in
+  poll) shift; poll "$@" ;;
+  --once) ATTENTION_NO_REVIEW=1 poll fast; list | cut -f2 ;;
+  list) list ;;
+  count) count ;;
+  board) board ;;
+  show) show "$2" ;;
+  open) open_item "$2" ;;
+  done) setstate "$2" "{\"done\": $now}" ;;
+  snooze) setstate "$2" "{\"until\": $(date -v+1d -v8H -v0M -v0S +%s)}" ;;
+  takeover) takeover "$2" ;;
+  review) review "$2" "$3" ;;
+  install) install ;;
+  *) sed -n '2,9p' "$0" | cut -c3- ;;
+esac

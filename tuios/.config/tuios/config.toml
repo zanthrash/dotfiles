@@ -18,7 +18,7 @@ nvim_navigation = true # Ctrl-hjkl moves through nvim splits first (tuios-nvim-n
 [dock]
 left = ["mode", "session", "workspaces", "trail", "tape"]
 center = ["windows"]
-right = ["custom/pr", "transfers", "notifications", "copy-help", "cpu", "ram", "clock", "session-controls"]
+right = ["custom/attention", "custom/pr", "transfers", "notifications", "copy-help", "cpu", "ram", "clock", "session-controls"]
 
 [dock.session]
 format = "{session}"
@@ -34,6 +34,16 @@ cap_right = ""
 command = "~/.config/tuios/scripts/pr-badge"
 refresh = "event:after-attach,after-focus-change,after-workspace-switch"
 on-click = "tuios popup --width 70% --height 80% -- ~/.config/tuios/scripts/pr-panel"
+bg = "#292e42"
+bold = true
+cap_left = "\ue0b6"
+cap_right = "\ue0b4"
+
+# Attention board pill: ● N things need you (red = urgent). Click or leader m = the board. docs/attention.md
+[dock.custom.attention]
+command = "~/.config/attention/attention count"
+refresh = "60s" # the poller also pushes a refresh when new data lands
+on-click = "~/.config/tuios/scripts/board"
 bg = "#292e42"
 bold = true
 cap_left = "\ue0b6"
@@ -58,6 +68,7 @@ prefix_inbox = ["A", "i"]           # tmux A: all agents
 prefix_agents_settings = []
 launcher = []
 prefix_review = ["v"]               # R = hunk + adversarial Claude (scripts/review), like tmux
+prefix_minimize = ["Y"]             # m = attention board (scripts/board)
 prefix_rotate_split = []
 new_worktree = ["U"]                # TUIOS-made worktree (own folder, no env copy); N/O/X below use Worktrunk
 prefix_close_session = []           # X is `work done`; closing a session without removing its worktree: palette
@@ -105,6 +116,12 @@ key = "prefix+b"
 type = "shell"
 command = "~/.config/tuios/scripts/slack"
 description = "Slack session (slk, stays signed in)"
+
+[[keybindings.command]]
+key = "prefix+m"
+type = "shell"
+command = "~/.config/tuios/scripts/board"
+description = "Attention board: mentions, review requests, alerts (docs/attention.md)"
 
 [[keybindings.command]]
 key = "prefix+F"
