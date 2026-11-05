@@ -114,7 +114,8 @@ atlassian_cloud_id="$(jq -r '.atlassian_cloud_id // ""' <<<"$ids")" (getAccessib
    c. DMs: query "is:dm after:$(date -v-2d +%F)", channel_types im, read up to 3 pages. Per conversation keep only the
       newest message, and only if it was NOT sent by me. id "dm:<channel_id>", kind "dm", urgent true.
    Each item: id "slack:<channel_id>:<message_ts>" (except DMs), title = the message on one line, max 100 chars,
-   who = "<sender> in #<channel>" (or "<sender> (DM)"), url = its permalink. If the message links a GitHub PR
+   who = "<sender> in #<channel>" (or "<sender> (DM)"), url = its permalink exactly as
+   returned, keeping any ?thread_ts=... part. If the message links a GitHub PR
    (github.com/<owner>/<repo>/pull/<n>), set pr to that link without query string or anchor.
 2. Confluence (searchConfluenceUsingCql): cql 'mention = currentUser() AND lastmodified > now("-7d")'.
    id "conf:<content id>", kind "conf", title = page title, who = space name, url = webUrl.
@@ -251,10 +252,21 @@ show() {
   jq -r '"\(.title)\n\(.who // "")\n\(.url)" + (if .kind == "review" then "\n\n\(.size) lines changed · review: \(.rs)" else "" end)' <<<"$it"
   f=$(rvfile "$(jq -r '.pr // ""' <<<"$it")"); [ -s "$f.md" ] && { echo; cat "$f.md"; }
 }
+slack_link() { # permalink → slack:// app link at that message (in its thread when the link has thread_ts)
+  local u=$1 c ts t team dom
+  c=$(sed -nE 's#.*/archives/([A-Z0-9]+)/p[0-9]{16}.*#\1#p' <<<"$u")
+  ts=$(sed -nE 's#.*/archives/[A-Z0-9]+/p([0-9]{10})([0-9]{6}).*#\1.\2#p' <<<"$u")
+  t=$(sed -nE 's#.*[?&]thread_ts=([0-9.]+).*#\1#p' <<<"$u")
+  dom=$(sed -nE 's#https://([^.]+)\..*#\1#p' <<<"$u") # workspace id from the Slack app's own list, by domain
+  team=$(conf slack_team); [ -n "$team" ] || team=$(jq -r --arg d "$dom" '.workspaces | to_entries[] | select(.value.domain == $d) | .key' \
+    "$HOME/Library/Application Support/Slack/storage/root-state.json" 2>/dev/null | head -1)
+  [ -n "$c" ] && [ -n "$ts" ] && [ -n "$team" ] || return 1
+  echo "slack://channel?team=$team&id=$c&message=$ts${t:+&thread_ts=$t}"
+}
 open_item() {
-  local it url; it=$(item "$1"); url=$(jq -r '.url // empty' <<<"$it"); [ -n "$url" ] || return 0
-  [ "$(jq -r .src <<<"$it")" = slack ] && { open -a Slack "$url" 2>/dev/null && return; }
-  open "$url"
+  local it url app; it=$(item "$1"); url=$(jq -r '.url // empty' <<<"$it"); [ -n "$url" ] || return 0
+  [ "$(jq -r .src <<<"$it")" = slack ] && app=$(slack_link "$url") && { open "$app"; return; }
+  open "$url" # fallback: browser; Slack's page hands it to the app
 }
 setstate() { jq --arg id "$1" --argjson v "$2" '.[$id] = $v' <<<"$(get state.json '{}')" | put state.json; refresh; }
 

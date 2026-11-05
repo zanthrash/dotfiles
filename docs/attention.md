@@ -11,7 +11,7 @@ also works as a one-off command or skill.
 
   | Key | Does |
   |---|---|
-  | `o` / Enter | open the item: Slack in the app, the rest in the browser |
+  | `o` / Enter | open the item: Slack in the app **at the message** (inside its thread for replies), the rest in the browser |
   | `O` | the PR's **Files changed** tab, where you finish a drafted review |
   | `t` | continue the review in a normal Claude window (the gh-dash `E` launcher; needs a local clone) |
   | `d` | done: hide it for good |
@@ -85,5 +85,7 @@ Anything also goes away with `d`, `z` (until tomorrow) or after 7 days.
 - Item `Slack/Confluence/Datadog fetch failed`: see `~/.cache/attention/log`; the raw last run is `slow.out.json`.
   Usual cause: a connector signed out (`/mcp` in a terminal `claude`).
 - `✗ review failed`: no pending review appeared; Claude's report is in the preview (`reviews/*.md`).
+- `o` on Slack only opens the browser: the app link needs the workspace id, read from the Slack app's
+  `storage/root-state.json` by domain; set `slack_team = "E…"` in `local.toml` to override.
 - Nothing updates: `launchctl print gui/$(id -u)/com.zanthrash.attention`, and `~/.cache/attention/launchd.err`.
 - Turn it off: `launchctl bootout gui/$(id -u)/com.zanthrash.attention`.
