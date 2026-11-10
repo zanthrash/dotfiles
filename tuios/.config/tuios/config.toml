@@ -213,3 +213,5 @@ enabled = false
 [spotlight]
 enabled = false
 
+[debug]
+show_key_events = false

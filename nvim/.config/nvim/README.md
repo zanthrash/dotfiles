@@ -19,7 +19,7 @@ lua/plugins/                 one file per concern, each with a reason to exist
   ai.lua                     copilot-native + sidekick + claudecode, keymap collisions resolved
   colorscheme.lua            tokyonight-night (matches the Ghostty theme)
   git.lua                    diffview only; everything else is terminal-first
-  lang-js.lua                denols, and the formatter stop_after_first fix
+  lang-js.lua                denols, vtsls bundled TS, and the formatter stop_after_first fix
   mason.lua                  ensure_installed, so tools arrive in one pass
   test.lua                   neotest with jest and vitest scoped per package
   whichkey.lua               <leader>a description normalisation
@@ -46,6 +46,13 @@ doing that", and it exists because the old config had no way to ask.
 - **No oxlint, no octo.nvim, no gh.nvim, no nxls, no tsc.nvim.** Each was considered and rejected
   with a reason recorded in its ticket.
 - **`vim.o.autoread = true`** so files an agent edits refresh in the buffer.
+- **`<leader>tg`, not `<leader>ta`, for source ↔ test.** `ta` is neotest Attach (LazyVim). The jump
+  lives in `lua/config/keymaps.lua`.
+- **vtsls uses its bundled TypeScript (`autoUseWorkspaceTsdk = false`, `lang-js.lua`).** TS ≥5.6
+  keeps searching parent tsconfigs when the nearest one excludes a file, so a git-ignored root
+  `tsconfig.json` (references every `tsconfig.spec.json`) gives spec files their vitest globals.
+  Without it, `describe`/`it` show as unknown in experience-marketplace specs. Drop it once that
+  repo goes solution-style.
 - **vtsls, not tsc.** TypeScript 7 shipped but has no stable programmatic API until 7.1, so Svelte
   and Vue cannot use it yet.
 
@@ -61,6 +68,7 @@ doing that", and it exists because the old config had no way to ask.
 | Show Usages | `<leader>cS` |
 | Run tests in file | `<leader>tt` · nearest `<leader>tr` · last `<leader>tl` |
 | Debug test | `<leader>td` |
+| Go to Test / Test Subject (⌘⇧T) | `<leader>tg` (source ↔ test; looks beside the file and in `spec/`, `specs/`, `__tests__/`) |
 | Whole-project type errors | `<leader>ct` |
 | VCS operations | `<leader>gg` (lazygit) |
 | Merge conflicts (3-way) | `<leader>gm` (diffview) |

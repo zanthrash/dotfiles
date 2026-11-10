@@ -24,7 +24,13 @@ return {
         -- some types ("Debug Failure. Unexpected node", TS 5.5 and 5.9 alike),
         -- and nvim pops up every failed request. Use the raw handler: it only
         -- logs, so a crashing file just shows no hints.
-        vtsls = { handlers = { ["textDocument/inlayHint"] = vim.lsp.inlay_hint.on_inlayhint } },
+        vtsls = {
+          handlers = { ["textDocument/inlayHint"] = vim.lsp.inlay_hint.on_inlayhint },
+          -- Bundled TS (>=5.6) keeps searching parent tsconfig.json when the nearest one
+          -- excludes a file, so a local root tsconfig.json can claim spec files (vitest
+          -- globals). Cost: editor TS may differ from the repo's TS version.
+          settings = { vtsls = { autoUseWorkspaceTsdk = false } },
+        },
       },
     },
   },

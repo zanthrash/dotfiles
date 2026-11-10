@@ -3,7 +3,8 @@
 --
 -- All keymaps come from LazyVim's test.core extra (<leader>t): tt run file,
 -- tr run nearest, tl run last, ts summary, to output, tO panel, tw watch,
--- td debug nearest. Nothing is redefined here.
+-- td debug nearest. Nothing is redefined here. Source <-> test jump is
+-- <leader>tg in config/keymaps.lua (ta is neotest Attach).
 return {
   {
     "nvim-neotest/neotest",
