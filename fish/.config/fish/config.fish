@@ -37,6 +37,8 @@ set fish_vi_force_cursor 1
 
 starship init fish | source
 zoxide init fish | source
+# script-hop: run the picked task in this shell and save the real command to history/atuin
+hop --init fish | source
 
 alias vim="nvim"
 alias vi="nvim"
