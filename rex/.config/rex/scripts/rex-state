@@ -1,0 +1,315 @@
+#!/usr/bin/env python3
+"""rex-state: keep Rex sessions across server restarts and reboots.
+
+The Rex server already brings back sessions, layouts and each pane's folder after it restarts, but
+every pane comes back as a fresh shell. This saves, per pane, the program the shell was running
+(hunk, gh dash, k9s, nvim, claude, ...), and after a restart types each one back in.
+Claude comes back as `claude --resume <id>` (id recorded by claude-hook), else `--continue`.
+If the server lost a session entirely, it is rebuilt from the saved layout first.
+
+  rex-state save       record every session (skips floating panes)
+  rex-state restore    relaunch saved programs (and rebuild missing sessions)
+  rex-state tick       what the login agent runs every minute: restore once per new server, then save
+  rex-state show       print the saved snapshot
+  rex-state install    add the login agent (tick at login + every minute)
+
+State: ~/.local/state/rex/snapshot.json (+ .prev). Log: ~/.local/state/rex/rex-state.log
+"""
+import ctypes, json, os, shlex, struct, subprocess, sys, time
+
+STATE = os.path.expanduser("~/.local/state/rex")
+SNAP = os.path.join(STATE, "snapshot.json")
+CLAUDE_IDS = os.path.join(STATE, "claude")  # <block id> -> claude session id (claude-hook)
+REX = os.path.expanduser("~/.local/bin/rex")
+SHELLS = {"fish", "zsh", "bash", "sh", "dash", "ksh", "tcsh"}
+INTERPRETERS = {"sh", "bash", "zsh", "fish", "python3", "python", "node", "bun", "perl", "ruby"}
+CLAUDE_VALUE_FLAGS = {"--model", "-n", "--name", "--permission-mode", "--agent", "--add-dir",
+                      "--settings", "--mcp-config", "--append-system-prompt", "--fallback-model"}
+CLAUDE_DROP = {"-c", "--continue", "-p", "--print"}
+
+
+def log(msg):
+    os.makedirs(STATE, exist_ok=True)
+    with open(os.path.join(STATE, "rex-state.log"), "a") as f:
+        f.write(time.strftime("%F %T ") + msg + "\n")
+
+
+def rex(*args, autostart=False):
+    cmd = [REX, f"--autostart={'true' if autostart else 'false'}", *args]
+    r = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
+    if r.returncode:
+        raise RuntimeError(f"rex {' '.join(args)}: {r.stderr.strip()}")
+    return r.stdout
+
+
+def rexj(*args, **kw):
+    return json.loads(rex(*args, **kw) or "null")
+
+
+def argv(pid):
+    """Exact argv of a process (macOS KERN_PROCARGS2), so quoting survives."""
+    libc = ctypes.CDLL(None)
+    mib = (ctypes.c_int * 3)(1, 49, pid)
+    size = ctypes.c_size_t(0)
+    if libc.sysctl(mib, 3, None, ctypes.byref(size), None, 0):
+        return None
+    buf = ctypes.create_string_buffer(size.value)
+    if libc.sysctl(mib, 3, buf, ctypes.byref(size), None, 0):
+        return None
+    data = buf.raw[: size.value]
+    argc = struct.unpack("i", data[:4])[0]
+    rest = data[4:]
+    rest = rest[rest.index(b"\0"):].lstrip(b"\0")  # skip the exec path
+    return [p.decode("utf-8", "replace") for p in rest.split(b"\0")[:argc]]
+
+
+def processes():
+    out = subprocess.run(["ps", "-axo", "pid=,ppid=,comm="], capture_output=True, text=True).stdout
+    procs = {}
+    for line in out.splitlines():
+        pid, ppid, comm = line.strip().split(None, 2)
+        procs[int(pid)] = (int(ppid), os.path.basename(comm))
+    return procs
+
+
+def base(a):
+    return os.path.basename(a).lstrip("-")
+
+
+def is_interactive_shell(av):
+    return av and base(av[0]) in SHELLS and "-c" not in av[1:]
+
+
+def pane_command(fg_pid, procs):
+    """argv of the command the pane's shell is running, or None at a bare prompt."""
+    chain = [fg_pid]
+    while True:
+        ppid = procs.get(chain[-1], (0, ""))[0]
+        if ppid <= 1 or procs.get(ppid, (0, ""))[1] in ("login", "rex"):
+            break
+        chain.append(ppid)
+    top = argv(chain[-1])
+    if not top:
+        return None
+    if is_interactive_shell(top):  # a shell prompt: the command is the shell's child, if any
+        if len(chain) < 2:
+            return None
+        av = argv(chain[-2])
+    else:  # the pane was made with a command: rerun it whole
+        av = top
+    if av and base(av[0]) in INTERPRETERS and len(av) > 1 and av[1].startswith("/"):
+        av = av[1:]  # `bash /opt/homebrew/bin/hunk diff` -> `/opt/homebrew/bin/hunk diff`
+    return av
+
+
+def claude_cmd(av, block_id):
+    """Rebuild a claude command as a resume: keep its flags, drop the prompt."""
+    keep, i = [], 1
+    while i < len(av):
+        a = av[i]
+        if a in ("-r", "--resume"):
+            i += 2
+            continue
+        if a in CLAUDE_DROP or not a.startswith("-"):
+            i += 1
+            continue
+        keep.append(a)
+        if a in CLAUDE_VALUE_FLAGS and "=" not in a and i + 1 < len(av):
+            keep.append(av[i + 1])
+            i += 1
+        i += 1
+    try:
+        with open(os.path.join(CLAUDE_IDS, block_id)) as f:
+            sid = f.read().strip()
+    except OSError:
+        sid = ""
+    return ["claude", *keep, *(["--resume", sid] if sid else ["--continue"])]
+
+
+def tree(node, blocks):
+    """session.view layout -> new_window layout, carrying each block's saved cwd/command/label."""
+    if "split" in node:
+        s = node["split"]
+        return {"split": {"direction": s["direction"], "ratio": s.get("ratio", 0.5),
+                          "before": tree(s["before"], blocks), "after": tree(s["after"], blocks)}}
+    return {"block_id": node["block_id"], **blocks.get(node["block_id"], {})}
+
+
+def leaves(node):
+    if "split" in node:
+        return leaves(node["split"]["before"]) + leaves(node["split"]["after"])
+    return [node]
+
+
+def save():
+    procs = processes()
+    sessions = []
+    for s in rexj("ls", "--json")["sessions"]:
+        sid = s["session_id"]
+        view = rexj("api", "call", "-s", sid, "session.view", "{}")
+        windows = []
+        for w in view.get("windows") or []:
+            tiled = [l for l in w.get("layers", []) if l.get("kind") == "tiled"]
+            if not tiled or not tiled[0].get("layout"):
+                continue
+            layer = tiled[0]
+            blocks = {}
+            for b in layer.get("blocks", []):
+                if b.get("flavor") != "com.superlogical.terminal.shell":
+                    continue
+                bid = b["block_id"]
+                try:
+                    p = rexj("block", "call", "-s", sid, "-b", bid, "process")
+                except RuntimeError:
+                    continue
+                fg = p.get("foreground") or {}
+                av = pane_command(fg["pid"], procs) if fg.get("pid") else None
+                if av and base(av[0]) == "claude":
+                    av = claude_cmd(av, bid)
+                blocks[bid] = {"label": b.get("label"), "cwd": fg.get("cwd") or p.get("home"),
+                               "command": shlex.join(av) if av else None}
+            windows.append({"window_id": w["window_id"], "label": w.get("label"),
+                            "layout": tree(layer["layout"], blocks)})
+        if windows:
+            sessions.append({"session_id": sid, "label": s.get("label"), "windows": windows})
+    snap = {"instance_id": rexj("whoami", "--json")["instance_id"], "saved_at": time.strftime("%FT%T"),
+            "sessions": sessions}
+    if not sessions:
+        return log("save: no sessions, kept the old snapshot")
+    os.makedirs(STATE, exist_ok=True)
+    if os.path.exists(SNAP):
+        os.replace(SNAP, SNAP + ".prev")
+    with open(SNAP + ".tmp", "w") as f:
+        json.dump(snap, f, indent=1)
+    os.replace(SNAP + ".tmp", SNAP)
+
+
+def at_prompt(sid, bid):
+    """True when the pane is a shell waiting at its prompt (safe to type into)."""
+    p = rexj("block", "call", "-s", sid, "-b", bid, "process")
+    fg = p.get("foreground") or {}
+    return bool(fg.get("pid")) and is_interactive_shell(argv(fg["pid"]) or [])
+
+
+def wait_prompt(sid, bid, secs=15):
+    for _ in range(secs * 2):
+        try:
+            if at_prompt(sid, bid):
+                return True
+        except RuntimeError:
+            pass
+        time.sleep(0.5)
+    return False
+
+
+def rebuild(saved):
+    """The server lost this session: make it again from the saved layout. Returns old->new block ids."""
+    first = leaves(saved["windows"][0]["layout"])[0]
+    out = rexj("new", saved["label"] or "restored", "-c", first.get("cwd") or os.path.expanduser("~"),
+               "--json", autostart=True)
+    sid, starter = out["session_id"], out["initial_windows"][0]["window_id"]
+    mapping = {}
+    for w in saved["windows"]:
+        def spec(n):
+            if "split" in n:
+                s = n["split"]
+                return {"split": {"direction": s["direction"], "ratio": s["ratio"],
+                                  "before": spec(s["before"]), "after": spec(s["after"])}}
+            return {"block": {"flavor": "com.superlogical.terminal.shell",
+                              "options": {"cwd": n.get("cwd") or ""}, **({"label": n["label"]} if n.get("label") else {})}}
+        args = {"window_label": w["label"] or "", "layout": spec(w["layout"]), "focus": False}
+        res = rexj("api", "call", "-s", sid, "session.new_window", json.dumps(args))
+        for old, new in zip(leaves(w["layout"]), res["block_ids"]):
+            mapping[old["block_id"]] = new
+    rex("window", "close", "-s", sid, starter)
+    return sid, mapping
+
+
+def restore():
+    if not os.path.exists(SNAP):
+        return print("nothing saved yet")
+    with open(SNAP) as f:
+        snap = json.load(f)
+    live = {s["session_id"]: s for s in rexj("ls", "--json", autostart=True)["sessions"]}
+    by_label = {s["label"]: s["session_id"] for s in live.values()}
+    done = 0
+    for saved in snap["sessions"]:
+        sid = saved["session_id"] if saved["session_id"] in live else by_label.get(saved["label"])
+        if sid:
+            wins = rexj("api", "call", "-s", sid, "session.view", "{}").get("windows") or []
+            mapping = {b["block_id"]: b["block_id"] for w in wins for l in w.get("layers", []) for b in l.get("blocks", [])}
+            if not any(leaf["block_id"] in mapping for w in saved["windows"] for leaf in leaves(w["layout"])):
+                # ids changed: pair windows by label, panes in layout order
+                live_w = {w.get("label"): [n["block_id"] for l in w.get("layers", []) if l.get("kind") == "tiled"
+                                           for n in leaves(l["layout"])] for w in wins}
+                mapping = {leaf["block_id"]: new for w in saved["windows"]
+                           for leaf, new in zip(leaves(w["layout"]), live_w.get(w["label"], []))}
+        else:
+            sid, mapping = rebuild(saved)
+            log(f"rebuilt session {saved['label']}")
+        for w in saved["windows"]:
+            for leaf in leaves(w["layout"]):
+                bid = mapping.get(leaf["block_id"])
+                if not leaf.get("command") or not bid:
+                    continue
+                if not wait_prompt(sid, bid):
+                    log(f"skip {saved['label']}/{w['label']}: pane busy or gone")
+                    continue
+                rex("block", "call", "-s", sid, "-b", bid, "write",
+                    json.dumps({"data": leaf["command"] + "\r"}))
+                done += 1
+    log(f"restore: relaunched {done} program(s)")
+    print(f"relaunched {done} program(s)")
+
+
+def tick():
+    try:
+        me = rexj("whoami", "--json", autostart=True)["instance_id"]
+    except RuntimeError as e:
+        return log(f"tick: {e}")
+    if os.path.exists(SNAP):
+        with open(SNAP) as f:
+            old = json.load(f).get("instance_id")
+        if old and old != me:  # new server (restart or reboot): put the programs back before saving
+            time.sleep(3)  # let restored shells reach their prompts
+            restore()
+            time.sleep(5)
+    save()
+
+
+LABEL = "dev.zanthrash.rex-state"
+PLIST = os.path.expanduser(f"~/Library/LaunchAgents/{LABEL}.plist")
+
+
+def install():
+    """Login agent: `tick` at login and every 60 s."""
+    me = os.path.realpath(__file__)
+    os.makedirs(STATE, exist_ok=True)
+    with open(PLIST, "w") as f:
+        f.write(f"""<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>Label</key><string>{LABEL}</string>
+  <key>ProgramArguments</key><array><string>{sys.executable}</string><string>{me}</string><string>tick</string></array>
+  <key>EnvironmentVariables</key><dict><key>PATH</key><string>{os.path.expanduser('~/.local/bin')}:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin</string></dict>
+  <key>RunAtLoad</key><true/>
+  <key>StartInterval</key><integer>60</integer>
+  <key>StandardErrorPath</key><string>{STATE}/launchd.err</string>
+</dict></plist>
+""")
+    uid = os.getuid()
+    subprocess.run(["launchctl", "bootout", f"gui/{uid}/{LABEL}"], capture_output=True)
+    subprocess.run(["launchctl", "bootstrap", f"gui/{uid}", PLIST], check=True)
+    print(f"installed {PLIST}")
+
+
+if __name__ == "__main__":
+    what = sys.argv[1] if len(sys.argv) > 1 else "tick"
+    try:
+        {"save": save, "restore": restore, "tick": tick, "install": install,
+         "show": lambda: print(open(SNAP).read())}[what]()
+    except KeyError:
+        sys.exit(__doc__)
+    except Exception as e:  # noqa: BLE001 - log every failure for the login agent
+        log(f"{what}: {e!r}")
+        raise

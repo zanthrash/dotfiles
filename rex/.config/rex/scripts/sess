@@ -1,0 +1,45 @@
+#!/bin/sh
+# Rex session helpers. Each prints the session id, so a palette action can switch the app to it
+# (rex.client.queue "session.select": no Remote Control needed). Programs are typed into a shell,
+# so quitting one leaves a prompt (like TUIOS/tmux), and rex-state can relaunch them after a restart.
+#   sess id LABEL                     id of the session with that label, or nothing
+#   sess ensure LABEL DIR [CMD]       session LABEL (one tab named LABEL running CMD), made on first use
+#   sess work LABEL DIR               work layout: tab "code" = nvim 60% | claude 40%, tab "run" = a shell
+#   sess type SESSION BLOCK TEXT      type TEXT + Enter into a pane
+set -e
+cmd=$1; shift
+
+id() { rex ls --json | jq -r --arg l "$1" '[.sessions[] | select(.label == $l) | .session_id][0] // empty'; }
+type_in() { rex block call -s "$1" -b "$2" write "$(jq -nc --arg d "$3" '{data: ($d + "\r")}')" >/dev/null; }
+
+case $cmd in
+id) id "$1" ;;
+type) type_in "$1" "$2" "$3" ;;
+ensure)
+  label=$1 dir=$2 run=$3
+  s=$(id "$label")
+  if [ -z "$s" ]; then
+    out=$(rex new "$label" -c "$dir" --window "$label" --json)
+    s=$(printf '%s' "$out" | jq -r .session_id)
+    b=$(printf '%s' "$out" | jq -r '.initial_windows[0].block_ids[0]')
+    [ -z "$run" ] || type_in "$s" "$b" "$run"
+  fi
+  echo "$s"
+  ;;
+work)
+  label=$1 dir=$2
+  s=$(id "$label")
+  if [ -z "$s" ]; then
+    out=$(rex new "$label" -c "$dir" --window code --json)
+    s=$(printf '%s' "$out" | jq -r .session_id)
+    edit=$(printf '%s' "$out" | jq -r '.initial_windows[0].block_ids[0]')
+    agent=$(rex split -s "$s" -b "$edit" --split=right --ratio 40 -c "$dir" --focus=false --json | jq -r '.block_ids[0]')
+    rex window new -s "$s" run -c "$dir" --focus=false --json >/dev/null
+    type_in "$s" "$edit" "nvim ."
+    type_in "$s" "$agent" "sleep 2; claude --ide"
+    rex focus -s "$s" "$edit" >/dev/null
+  fi
+  echo "$s"
+  ;;
+*) echo "usage: sess id|ensure|work|type ..." >&2; exit 1 ;;
+esac

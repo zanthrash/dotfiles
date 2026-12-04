@@ -6,6 +6,4 @@ dd_services = ["my-service"]          # prod services: new errors + error jump a
 dd_monitor_query = "team:my-team env:prod"
 rum_app_id = ""                       # RUM application id
 rum_env = "production"
-repos_dir = "~/work"                  # local clones, used for review checkouts and `t`
-review_max_lines = 800                # bigger PRs aren't auto-reviewed
-review_daily_cap = 5
+repos_dir = "~/work"                  # local clones, used by `t` (review in a Claude window)

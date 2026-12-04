@@ -13,6 +13,7 @@ theme = "tokyonight"
 master_ratio = 60     # nvim 60 % | Claude 40 %
 session_border = true # each session's pane borders in its own colour (same as sidebar/switcher)
 nvim_navigation = true # Ctrl-hjkl moves through nvim splits first (tuios-nvim-navigator)
+calm = false
 
 # Session name at the left of the dock (top bar), like tmux's status-left. Center/right are the defaults.
 [dock]
@@ -199,6 +200,15 @@ width = "60%"
 height = "40%"
 
 [[keybindings.command]]
+key = "prefix+C"
+type = "scratch"   # needs the keyboard for its prompts
+name = "work-clean"
+command = "fish -c 'work clean; read -P \"press enter \"'"
+description = "Work: clean stale worktrees (keep / remove / park)"
+width = "80%"
+height = "70%"
+
+[[keybindings.command]]
 key = "prefix+X"
 type = "scratch"   # its y/N question must get the keyboard
 name = "work-done"
@@ -215,3 +225,6 @@ enabled = false
 
 [debug]
 show_key_events = false
+
+[plugins]
+enabled = ["zanthrash.fx"]

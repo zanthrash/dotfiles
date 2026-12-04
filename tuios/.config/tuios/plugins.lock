@@ -1,0 +1,8 @@
+version = 1
+
+[[plugin]]
+id = 'zanthrash.fx'
+format = 'tuios'
+source = 'path:/Users/zanthrash/mega-dev/factory/tuios-plugin'
+approved = 'sha256:bf6c67af636ad63fe3468a576e4ff495ab45601c9cb4560cbb04cd2986c71107'
+grants = ['admin', 'ui']

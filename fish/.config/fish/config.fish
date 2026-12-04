@@ -48,7 +48,6 @@ set -gx XDG_CONFIG_HOME $HOME/.config
 
 # Abbreviations
 abbr --add tc 'tsc --noEmit'
-abbr --add pi 'pnpm install'
 abbr --add pa 'pnpm add'
 abbr --add pd 'pnpm dev'
 

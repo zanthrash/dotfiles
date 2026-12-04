@@ -1,0 +1,29 @@
+#!/bin/sh
+# Claude Code hook for Rex (registered in ~/.claude/settings.json). Does nothing outside Rex.
+#   claude-hook start    remember this pane's Claude session id, so rex-state can `claude --resume` it
+#   claude-hook working | blocked | done | end
+#                        report agent status to Rex (OSC 7501): tab spinner / needs-you dot, Activity
+#                        sidebar (cmd+.), session picker (cmd+k) badge, macOS notification
+[ -n "$REX_BLOCK" ] || { cat >/dev/null; exit 0; }
+in=$(cat)
+osc() { printf '\033]7501;%s\033\\' "$1" >/dev/tty 2>/dev/null || true; }
+b64() { printf '%s' "$1" | tr -d '\000-\037' | cut -c1-200 | base64 | tr -d '\n'; }
+case $1 in
+start)
+  d=~/.local/state/rex/claude
+  mkdir -p "$d"
+  id=$(printf '%s' "$in" | jq -r '.session_id // empty')
+  [ -n "$id" ] && printf '%s\n' "$id" >"$d/$REX_BLOCK"
+  osc "state=idle:app=claude-code"
+  ;;
+working) osc "state=working:app=claude-code" ;;
+blocked)
+  msg=$(printf '%s' "$in" | jq -r '.message // "Claude needs you"')
+  kind=permission
+  case $msg in *waiting\ for\ your\ input*) kind=question ;; esac
+  osc "state=blocked:kind=$kind:app=claude-code:msg=$(b64 "$msg")"
+  ;;
+done) osc "state=done:app=claude-code:msg=$(b64 "Claude finished")" ;;
+end) osc "state=clear" ;;
+esac
+exit 0

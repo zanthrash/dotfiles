@@ -5,10 +5,20 @@
 # Claude drafts the review (`/pr-review <n>`); its window gets the ● when the draft waits for you
 # (C-Space a jumps there). Quit Claude → window closes and the checkout is deleted. No branch, no session.
 # Runs outside wt on purpose: wt manages branch worktrees; this is a detached, disposable checkout.
+[ "$1" = --here ] && { PR_REVIEW_IN_WINDOW=1; shift; } # Rex: the window's own run (restore reruns this argv)
 repo=${1%/}; n=$2
 [ -d "$repo/.git" ] && [ -n "$n" ] || { echo "usage: pr-review <repo-path> <pr-number>" >&2; exit 1; }
 name="pr-$n"
 dir="$repo/../.worktrees/$(basename "$repo").$name"
+
+# Rex: called by gh-dash → tab pr-<n> in the `dash` session (made if missing), focused.
+if [ -n "$REX_SESSION" ] && [ -z "$PR_REVIEW_IN_WINDOW" ]; then
+  s=$(~/.config/rex/scripts/sess ensure dash "$HOME" "gh dash") || exit 1
+  w=$(rex window ls -s "$s" --json | jq -r --arg n "$name" '.windows[] | select(.label == $n) | .window_id' | head -1)
+  if [ -n "$w" ]; then rex focus -s "$s" "$w" >/dev/null
+  else rex window new -s "$s" "$name" -c "$repo" --json -- "$0" --here "$repo" "$n" >/dev/null; fi
+  exit 0
+fi
 
 # TUIOS: called by gh-dash → open pr-<n> on the first free workspace of `dash` (9 when all are taken).
 if [ -n "$TUIOS_SESSION" ] && [ -z "$PR_REVIEW_IN_WINDOW" ]; then

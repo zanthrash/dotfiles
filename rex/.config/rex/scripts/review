@@ -1,0 +1,18 @@
+#!/bin/sh
+# Palette "Review: hunk + adversarial Claude" (TUIOS leader R): tab "review" in this session,
+# hunk 60% | reviewer Claude 40% (qlty + Unblocked first; shared tmux/scripts/review-brief).
+# q in hunk closes the tab. Run again: jumps to the open review tab.
+#   review [DIR]    DIR = the repo (default: here); uses $REX_SESSION
+s=${REX_SESSION:?run inside Rex} dir=${1:-$PWD}
+cd "$dir" 2>/dev/null && git rev-parse --git-dir >/dev/null 2>&1 || { echo "review: not a git repo: $dir" >&2; exit 1; }
+w=$(rex window ls -s "$s" --json | jq -r '.windows[] | select(.label == "review") | .window_id' | head -1)
+if [ -n "$w" ]; then exec rex focus -s "$s" "$w" >/dev/null; fi
+
+brief=~/.config/tmux/scripts/review-brief
+target=$("$brief" target) # empty = uncommitted changes, else the branch vs the default branch
+hunk=$(rex window new -s "$s" review -c "$dir" --json | jq -r '.block_ids[0]')
+agent=$(rex split -s "$s" -b "$hunk" --split=right --ratio 40 -c "$dir" --focus=false --json | jq -r '.block_ids[0]')
+sess=~/.config/rex/scripts/sess
+"$sess" type "$s" "$hunk" "hunk diff --watch --agent-notes $target; rex window close -s $s review"
+# the prompt runs qlty first, so Claude takes a few seconds to start
+"$sess" type "$s" "$agent" "claude \"\$($brief prompt)\""
