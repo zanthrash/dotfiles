@@ -40,6 +40,9 @@ Each top-level folder is a [GNU Stow](https://www.gnu.org/software/stow/) packag
 | `starship` | `~/.config/starship.toml` | prompt |
 | `tmux` | `~/.config/tmux` | `tmux.conf` (keys), `theme.conf` (look), `menus.conf` (which-key menu), `scripts/` (status items, popups, agent tracking) |
 | `worktrunk` | `~/.config/worktrunk` | `wt`: one worktree per branch, ignored files copied as APFS clones |
+| `herdr` | `~/.config/herdr-app` | Herdr app: keys, settings, nvim panel and vim-style pane nav mods, `AGENTS.local.md` (notes for agents) |
+| `herdr-core` | `~/.config/herdr-core` | `hc` role templates for the coordinator pattern: `implementer`, `implementer-auto`, `reviewer`, `reviewer-codex` ([analysis](docs/herdr-coordinator.md)) |
+| `claude` | `~/.claude` | Claude Code skills kept in git (`herdr-coordinator`); `settings.json` is not stowed |
 | `aerospace` | `~/.config/aerospace` | tiling window manager: Hyper keys, workspaces, app rules ([guide](docs/window-manager.md)) |
 | `karabiner` | `~/.config/karabiner` | right ⌘ = Hyper; Caps Lock = Control, Esc when tapped (built-in keyboard only) |
 | `zellij` | (not stowed) | old config, kept for reference; not used by this setup |

@@ -14,4 +14,4 @@ copy = "wt step copy-ignored"
 
 [step.copy-ignored]
 # .venv: absolute paths inside, a copy points back at the main checkout; run `uv sync` instead.
-exclude = [".claude/worktrees/", ".venv/"]
+exclude = [".claude/worktrees/", ".venv/", ".herdr-review/"]
