@@ -1,0 +1,9 @@
+{
+  "place": "none",
+  "title": "navigation mode",
+  "focusable": true,
+  "overlay": { "kind": "dialog", "width": 960, "height": 450 },
+  "palette": [
+    { "title": "Navigation mode (vim keys)", "command": "mod.open", "args": { "name": "nav-mode" }, "group": "nvim", "words": "pane tab space move focus swap resize hjkl" }
+  ]
+}

@@ -1,1 +1,8 @@
-{ "place": "none", "title": "nvim panel", "overlay": { "kind": "popup", "at": "top", "width": 1, "height": 1, "frame": "none" } }
+{
+  "place": "none",
+  "title": "nvim panel",
+  "overlay": { "kind": "popup", "at": "top", "width": 1, "height": 1, "frame": "none" },
+  "palette": [
+    { "title": "Toggle nvim panel", "command": "mod.open", "args": { "name": "nvim-panel" }, "group": "nvim", "words": "neovim editor vim edit files panel" }
+  ]
+}

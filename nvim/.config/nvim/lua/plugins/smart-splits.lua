@@ -6,5 +6,13 @@ return {
   lazy = false,
   -- v3 (2026-10) moved tmux support into a separate backend plugin; stay on v2 until that's set up.
   tag = "v2.1.1-final",
-  opts = { at_edge = "stop" },
+  opts = {
+    -- At nvim's last split: inside the Herdr app (HC_TERMINAL_ID), hand the move to Herdr's pane.go;
+    -- anywhere else (tmux handles it via the mux backend, plain terminals) stop.
+    at_edge = function(ctx)
+      if vim.env.HC_TERMINAL_ID and not vim.env.TMUX then
+        vim.system({ "herdr-app", "do", "pane.go", "--direction", ctx.direction }, { detach = true })
+      end
+    end,
+  },
 }
