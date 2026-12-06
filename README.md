@@ -49,6 +49,36 @@ Each top-level folder is a [GNU Stow](https://www.gnu.org/software/stow/) packag
 
 Also: `Brewfile` (everything Homebrew installs) and `docs/` (guide, tmux lessons).
 
+### Herdr
+
+Herdr is the desktop app I use for terminals and agents alongside the tmux setup. Its config is
+stowed from the `herdr` package: `keys.json`, `settings.json`, the `nvim-panel` and `nav-*` mods, and
+`AGENTS.local.md` (notes for agents).
+
+**One space per git worktree.** Worktrees are made by `wt` at `~/work/.worktrees/<repo>.<branch>`, not by Herdr's
+"New worktree" dialog. `hwork new|open <branch>` (`fish/.config/fish/functions/hwork.fish`) creates the worktree and
+the Herdr space together.
+
+| Keys | Does |
+|---|---|
+| `cmd-n` · `cmd-alt-[` / `cmd-alt-]` · `ctrl-1`…`9` | new space · prev / next space · jump to space |
+| `cmd-t` · `cmd-w` · `ctrl-tab` · `cmd-1`…`9` | new tab · close tab · next tab · jump to tab |
+| `cmd-[` / `cmd-]` | prev / next agent |
+| `cmd-d` · `cmd-shift-d` · `cmd-shift-enter` | split right · split down · zoom pane |
+| `ctrl-h/j/k/l` | move between panes (seamless with nvim) |
+| `cmd-g` | navigation mode (vim keys: move, swap, resize) |
+| `cmd-alt-←↑↓→` | move pane focus; with `shift`, swap panes |
+| `cmd-e` | nvim panel |
+
+**Coordinator pattern.** A coordinator agent fans one task list out to implementer agents, one worktree and space each.
+
+- Skill: `herdr-coordinator` (in the `claude` package). Role templates for `hc` live in `herdr-core`.
+- Each task gets a mode: `strict` (plan first, wait for approval), `normal` (implement, review, stop at local
+  commits) or `auto` (as normal, then push a draft PR; personal repos only).
+- A separate reviewer agent attacks the change before anything is pushed; the implementer fixes or pushes back.
+
+Details: [docs/herdr-coordinator.md](docs/herdr-coordinator.md).
+
 ---
 
 ## Tools and apps this setup needs
