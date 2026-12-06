@@ -42,7 +42,7 @@ Staged as its own layout; `main` is untouched. Switch with `cmd-shift-l`; `ctrl-
 
 - Sidebar (layout `ranch`, mod `sheet-side-ranch`): chips All / Working / Needs you / Done / Idle with counts; the Idle chip lists
   longest-waiting first. Per-agent context size in tokens with a green/amber/red dot (`ctx.js`: amber 150k, red 300k, **the only place the limits live**).
-  An agent that is `done`/`idle` and amber/red shows "reset?": the cheap moment to /clear or hand off (uses Herdr's reported status, no guessing).
+  The dot and count color are the only cue (a "reset?" label was tried and removed as clutter).
 - Board, `cmd-shift-b` (mod `board-ranch`): agents as cards in columns by state, repo chips, click jumps to the pane. Jump-only.
 - Pull requests, `cmd-shift-g` (mods `pr-panel`, `pr-diff`, from herdr-ranch, Apache-2.0, see their `NOTICE.md`): reads GitHub through `gh`.
   Worktrees for Fix CI / Fix comments / Start issue come from `wt switch` (no `-y`). Those buttons are NOT yet tried on a real PR.

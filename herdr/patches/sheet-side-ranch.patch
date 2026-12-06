@@ -1,11 +1,11 @@
 diff --color '--color=never' -ruN a/agents.js b/agents.js
---- a/agents.js	2026-12-06 08:25:23.692401009 -0600
-+++ b/agents.js	2026-12-06 08:25:23.697685678 -0600
+--- a/agents.js	2026-12-06 08:35:18.540920894 -0600
++++ b/agents.js	2026-12-06 08:35:18.545800931 -0600
 @@ -1,11 +1,21 @@
  import { div, image, svg } from "gpui-kit";
  import { h_flex } from "gpui-base";
 -import { agents, terminals, panes, focused, spaces, hc, run, shared, setAgentOrder, window, layoutOptions } from "herdr";
-+import { ContextPoller, fmtTokens, zoneColor, resetNow } from "./ctx.js";
++import { ContextPoller, fmtTokens, zoneColor } from "./ctx.js";
 +import { agents, terminals, panes, focused, spaces, hc, run, shared, setShared, setAgentOrder, window, layoutOptions } from "herdr";
  
  const rank = { blocked: 4, done: 3, working: 2, idle: 1 };
@@ -46,19 +46,18 @@ diff --color '--color=never' -ruN a/agents.js b/agents.js
      const machine = a.address.includes("/") ? a.address.split("/")[0] : null;
      const pic = appIcon(a.program, 15, t);
      const full = byPriority || a.pinned;
-@@ -228,6 +246,11 @@
+@@ -228,6 +246,10 @@
              this.togglePin(a, cx);
            })
            .child(svg(`mods/workspace-chrome/${a.pinned ? "pin-off" : "pin"}.svg`).size(13))))
 +      .when(Boolean(tokens), el => el.child(h_flex().flex_none().gap(4).items_center()
-+        .tooltip(`Context: ${tokens.toLocaleString()} tokens (${zone})${resetNow(a.status, zone) ? ". Not busy: a good moment to /clear or hand off." : ""}`)
++        .tooltip(`Context: ${tokens.toLocaleString()} tokens (${zone})`)
 +        .child(div().size(7).flex_none().rounded_full().bg(zoneColor(t, zone)))
-+        .child(div().text_size(11).text_color(zone === "green" ? t.dim : zoneColor(t, zone)).child(fmtTokens(tokens)))
-+        .when(resetNow(a.status, zone), e => e.child(div().text_size(10).text_color(zoneColor(t, zone)).child("reset?")))))
++        .child(div().text_size(11).text_color(zone === "green" ? t.dim : zoneColor(t, zone)).child(fmtTokens(tokens)))))
        .when(this.hovered !== a.address, el => el.child(div().flex_none().text_size(11.5).text_color(t.dim).child(duration)))
        .child(mark(t, a.status, byPriority && !a.pinned));
    }
-@@ -280,11 +303,19 @@
+@@ -280,11 +302,19 @@
      this.track(list, now);
      const top = list.filter(a => rail || a.pinned || !nested.has(a.address)).map(a => ({ agent: a, state: status(a) }));
      const byPriority = !groupedBySpace();
@@ -81,7 +80,7 @@ diff --color '--color=never' -ruN a/agents.js b/agents.js
  
      const ordered = [...pinned, ...rest];
      setAgentOrder(ordered.map(({ agent }) => agent.address));
-@@ -307,7 +338,7 @@
+@@ -307,7 +337,7 @@
      }
      return groups.flatMap(({ id, label, members, state }) => {
        const idle = state === "idle";
@@ -92,8 +91,8 @@ diff --color '--color=never' -ruN a/agents.js b/agents.js
          .text_color(idle ? t.muted : t[state] ?? t.dim).child(div().font_medium().truncate().child(label))
 diff --color '--color=never' -ruN a/ctx.js b/ctx.js
 --- a/ctx.js	1969-12-31 18:00:00.000000000 -0600
-+++ b/ctx.js	2026-12-06 08:25:23.698903364 -0600
-@@ -0,0 +1,106 @@
++++ b/ctx.js	2026-12-06 08:35:18.546706029 -0600
+@@ -0,0 +1,104 @@
 +// ranch: context size per Claude Code agent, in tokens (exact; the window isn't in the transcript).
 +// Reads, read-only: `hc get` (foreground pid), ~/.claude/sessions/<pid>.json (sessionId only), and the
 +// tail of ~/.claude/projects/*/<sessionId>.jsonl. Only the last assistant message's token counts are kept;
@@ -198,11 +197,9 @@ diff --color '--color=never' -ruN a/ctx.js b/ctx.js
 +export const zoneOf = n => (n >= CTX_HOT ? "red" : n >= CTX_WARN ? "amber" : "green");
 +// Zone -> theme color. Green is ansi2, amber the "working" color, red the "blocked" color.
 +export const zoneColor = (t, z) => (z === "red" ? t.blocked : z === "amber" ? t.working : t.ansi2 ?? t.done);
-+// A finished or idle agent in amber or red: the cheapest moment to /clear or hand off.
-+export const resetNow = (status, z) => (status === "done" || status === "idle") && (z === "amber" || z === "red");
 diff --color '--color=never' -ruN a/main.js b/main.js
---- a/main.js	2026-12-06 08:25:23.693611237 -0600
-+++ b/main.js	2026-12-06 08:25:23.699179160 -0600
+--- a/main.js	2026-12-06 08:35:18.541865410 -0600
++++ b/main.js	2026-12-06 08:35:18.546975742 -0600
 @@ -1,7 +1,7 @@
  import { View, div, image } from "gpui-kit";
  import { h_flex, v_flex, ScrollHandle } from "gpui-base";
@@ -253,8 +250,8 @@ diff --color '--color=never' -ruN a/main.js b/main.js
          .child(div().id("sheet-agents-expand").text_color(t.dim).hover(s => s.text_color(t.foreground)).tooltip("Expand sidebar")
            .on_click(toggleSidebar).child("»"))));
 diff --color '--color=never' -ruN a/mod.json b/mod.json
---- a/mod.json	2026-12-06 08:25:23.692859225 -0600
-+++ b/mod.json	2026-12-06 08:25:23.698244145 -0600
+--- a/mod.json	2026-12-06 08:35:18.541383568 -0600
++++ b/mod.json	2026-12-06 08:35:18.546220605 -0600
 @@ -1 +1,7 @@
 -{ "place": "none" }
 +{
@@ -266,8 +263,8 @@ diff --color '--color=never' -ruN a/mod.json b/mod.json
 +}
 \ No newline at end of file
 diff --color '--color=never' -ruN a/spaces.js b/spaces.js
---- a/spaces.js	2026-12-06 08:25:23.692641221 -0600
-+++ b/spaces.js	2026-12-06 08:25:23.697959724 -0600
+--- a/spaces.js	2026-12-06 08:35:18.541158773 -0600
++++ b/spaces.js	2026-12-06 08:35:18.546012559 -0600
 @@ -350,7 +350,7 @@
    }
  

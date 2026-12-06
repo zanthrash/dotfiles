@@ -14,7 +14,6 @@ const COLUMNS = [
 // Context size in tokens and its zone ("green" | "amber" | "red") come from the sidebar's poller via shared state;
 // the limits live in sheet-side-ranch/ctx.js only.
 const zoneColor = (t, z) => (z === "red" ? t.blocked : z === "amber" ? t.working : t.ansi2 ?? t.done);
-const resetNow = (status, z) => (status === "done" || status === "idle") && (z === "amber" || z === "red");
 const fmtTokens = n => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : `${Math.round(n / 1000)}k`);
 const base = p => (p ?? "").replace(/\/+$/, "").split("/").pop();
 
@@ -81,7 +80,6 @@ export default class Board extends View {
           .child(div().text_size(11.5).text_color(zone === "green" ? t.dim : zoneColor(t, zone)).child(fmtTokens(tokens)))))
         .child(div().flex_none().text_size(11.5).text_color(t.dim).child(a.since ? age(Date.now() - a.since) : "")))
       .when(Boolean(where), el => el.child(div().min_w(0).truncate().text_size(12).text_color(t.muted).child(where)))
-      .when(resetNow(a.status, zone), el => el.child(div().text_size(12).text_color(zoneColor(t, zone)).child("Not busy and context is filling: a good moment to /clear or hand off")))
       .when(Boolean(detail) && detail !== a.space_name, el => el.child(div().min_w(0).truncate().text_size(12).text_color(t.dim).child(detail)));
   }
 
