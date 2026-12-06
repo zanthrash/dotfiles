@@ -1,6 +1,6 @@
 diff --color -ruN a/agents.js b/agents.js
 --- a/agents.js	2026-12-06 08:01:02.378953271 -0600
-+++ b/agents.js	2026-12-06 08:01:02.384785611 -0600
++++ b/agents.js	2026-12-06 08:02:14.083005094 -0600
 @@ -1,11 +1,21 @@
  import { div, image, svg } from "gpui-kit";
  import { h_flex } from "gpui-base";
@@ -92,7 +92,7 @@ diff --color -ruN a/agents.js b/agents.js
          .text_color(idle ? t.muted : t[state] ?? t.dim).child(div().font_medium().truncate().child(label))
 diff --color -ruN a/ctx.js b/ctx.js
 --- a/ctx.js	1969-12-31 18:00:00.000000000 -0600
-+++ b/ctx.js	2026-12-06 08:01:02.385829648 -0600
++++ b/ctx.js	2026-12-06 08:02:14.084050707 -0600
 @@ -0,0 +1,106 @@
 +// ranch: context size per Claude Code agent, in tokens (exact; the window isn't in the transcript).
 +// Reads, read-only: `hc get` (foreground pid), ~/.claude/sessions/<pid>.json (sessionId only), and the
@@ -158,7 +158,7 @@ diff --color -ruN a/ctx.js b/ctx.js
 +          break;
 +        } catch {}
 +      }
-+      if (found || tail.stdout.length < Number(bytes)) break; // found one, or that was the whole file
++      if (found || Number(sig.split(":")[0]) <= Number(bytes)) break; // found one, or that read covered the whole file
 +    }
 +    this.seen.set(sid, { sig, tokens });
 +    return tokens;
@@ -202,7 +202,7 @@ diff --color -ruN a/ctx.js b/ctx.js
 +export const resetNow = (status, z) => (status === "done" || status === "idle") && (z === "amber" || z === "red");
 diff --color -ruN a/main.js b/main.js
 --- a/main.js	2026-12-06 08:01:02.380647469 -0600
-+++ b/main.js	2026-12-06 08:01:02.386116054 -0600
++++ b/main.js	2026-12-06 08:02:14.084325798 -0600
 @@ -1,7 +1,7 @@
  import { View, div, image } from "gpui-kit";
  import { h_flex, v_flex, ScrollHandle } from "gpui-base";
@@ -254,7 +254,7 @@ diff --color -ruN a/main.js b/main.js
            .on_click(toggleSidebar).child("»"))));
 diff --color -ruN a/mod.json b/mod.json
 --- a/mod.json	2026-12-06 08:01:02.379765095 -0600
-+++ b/mod.json	2026-12-06 08:01:02.385265972 -0600
++++ b/mod.json	2026-12-06 08:02:14.083522651 -0600
 @@ -1 +1,7 @@
 -{ "place": "none" }
 +{
@@ -267,7 +267,7 @@ diff --color -ruN a/mod.json b/mod.json
 \ No newline at end of file
 diff --color -ruN a/spaces.js b/spaces.js
 --- a/spaces.js	2026-12-06 08:01:02.379494334 -0600
-+++ b/spaces.js	2026-12-06 08:01:02.385029922 -0600
++++ b/spaces.js	2026-12-06 08:02:14.083259185 -0600
 @@ -350,7 +350,7 @@
    }
  

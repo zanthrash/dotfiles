@@ -69,5 +69,5 @@ The patch was made against Herdr 0.1.20; after an app update, re-clone and re-ap
 ## Third-party mods
 
 herdr-ranch (allen-hsu, Apache-2.0): installed only `pr-panel` + `pr-diff` (patched). Audited and skipped: `usage-bar`, `accounts`,
-`space-folders`, the installer. Not audited: `agent-team`, `git-graph`, `agent-toast`, `agent-restore`, `worktrees`.
-See `~/dotfiles/docs/herdr-coordinator.md`. Read source before installing anything that execs.
+`space-folders`, the installer, `agent-team`. `agent-inspector`: audited, adopt after patches (not yet staged). Not audited: `git-graph`,
+`agent-toast`, `agent-restore`, `worktrees`. See `~/dotfiles/docs/herdr-coordinator.md` and `~/dotfiles/docs/herdr-ranch-audit.md`. Read source before installing anything that execs.
