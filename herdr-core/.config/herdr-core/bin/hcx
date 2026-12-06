@@ -230,16 +230,26 @@ def coordinator_id():
 
 
 def hc_get(name):
-    """Terminal dict, or None when hc says not_found. Any other failure raises Fail (hc unavailable)."""
+    """Terminal dict, or None when hc says not_found. Any other failure raises Fail (hc unavailable).
+    hc prints its error JSON {"error": {kind, message, hint}} on STDERR (stdout empty); success JSON is on stdout."""
     p = run(["hc", "get", name], check=False)
-    try:
-        d = parse_json(p.stdout)
-    except Fail:
-        d = None
-    err = d.get("error") if isinstance(d, dict) else None
-    if p.returncode == 0 and isinstance(d, dict) and not err:
-        return d
-    if isinstance(err, dict) and err.get("kind") == "not_found":
+    if p.returncode == 0:
+        try:
+            d = parse_json(p.stdout)
+        except Fail:
+            d = None
+        if isinstance(d, dict) and not d.get("error"):
+            return d
+    err = None
+    for stream in (p.stderr, p.stdout):          # stderr first, stdout as a fallback
+        try:
+            d = parse_json(stream)
+        except Fail:
+            continue
+        if isinstance(d, dict) and isinstance(d.get("error"), dict):
+            err = d["error"]
+            break
+    if err and err.get("kind") == "not_found":
         return None
     raise Fail(f"hc unavailable: `hc get {name}` exited {p.returncode}: {(p.stderr or p.stdout).strip()[:200]}")
 

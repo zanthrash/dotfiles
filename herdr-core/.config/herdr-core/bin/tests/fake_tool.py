@@ -63,7 +63,9 @@ if tool == "hc":
             sys.exit(1)
         t = find(ts, rest[0])
         if not t:
-            print(json.dumps({"error": {"kind": "not_found", "message": "no terminal"}}))
+            # like the real hc: error JSON on STDERR, empty stdout
+            print(json.dumps({"error": {"kind": "not_found", "message": "no terminal", "hint": "see `hc ls --all`"}}),
+                  file=sys.stderr)
             sys.exit(3)
         print(json.dumps(t))
     elif cmd == "run":

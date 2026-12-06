@@ -3,6 +3,7 @@
     "deny": [
       "NotebookEdit",
       "Bash(hc run:*)",
+      "Bash(*hcx*)",
       "Bash(hc kill:*)",
       "Bash(hc rm:*)",
       "Bash(hc interrupt:*)",

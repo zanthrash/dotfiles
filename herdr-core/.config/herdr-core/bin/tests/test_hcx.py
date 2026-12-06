@@ -456,6 +456,19 @@ class RobustnessTests(Base):
         self.assertEqual((t["round"], t["state"]), (0, "ready-for-review"))
         self.assertIn("failed to start", t["last"])
 
+    def test_missing_terminal_error_on_stderr_means_not_found(self):
+        # real hc: rc=3, stdout empty, error JSON on stderr. The old stdout-only parse called this "hc unavailable".
+        p = subprocess.run(["hc", "get", "w-nonexistent-xyz"], env=self.env, capture_output=True, text=True)
+        self.assertEqual((p.returncode, p.stdout), (3, ""))
+        self.assertIn("not_found", p.stderr)
+        self.start()   # collision check and review's reviewer lookup both hit the missing-name path
+        self.hcx("report-state", "s1", "ready-for-review", "--repo", self.repo, check=0)
+        self.hcx("review", "s1", "--repo", self.repo, check=0)
+        dry = self.hcx("start", "--repo", self.repo, "--slug", "n2", "--branch", "feat/n2", "--mode", "normal",
+                       "--task", "t", "--gates", "g", "--dry-run")
+        self.assertEqual(dry.returncode, 0, dry.stderr)
+        self.assertNotIn("unavailable", dry.stderr + dry.stdout)
+
     def test_hc_outage_is_not_reported_as_gone(self):
         self.start()
         p = self.hcx("status", "--repo", self.repo, "--json", env={"FAKE_HC_DOWN": "1"}, check=0)
