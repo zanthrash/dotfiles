@@ -32,6 +32,7 @@ Do not pushback on correctness findings without having reproduced or read the co
 `.herdr-review/` at the top of YOUR worktree (git-excluded; never commit it). Create it if missing.
 
 ## Reporting
+- `hc` is a shell command: run it with your Bash tool, e.g. `hc send t1 "READY-FOR-REVIEW: ..."`. The coordinator's address is in the `<hc from="tN ...">` tag at the top and in the task's `Coordinator:` field. Never just type it at your prompt, and never end your turn without having run it.
 - Report with `hc send <coordinator address> "<short report>"`. Results, not acknowledgements.
 - Final report (only after approval): branch, last commit sha, gates run and results, review rounds and how each finding was resolved, open questions. Long material goes in a file; send its path.
 - If blocked or unsure, report that immediately instead of guessing.

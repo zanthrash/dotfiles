@@ -59,6 +59,20 @@ or dispatches from issues/beads. Closest: petekp/coordinator (Claude skill + Pyt
 - Mod audit: `pr-panel`+`pr-diff` clean (read-only `gh`, never auto-pushes, skips fork checkouts) but hardcodes worktree path;
   `space-board` read-only but drags in transcript/credential-adjacent libs; `space-folders` skip (1,233-line frozen clone of `spaces`).
 
+## First real run (2026-12-05, `normal` mode, dotfiles README stow-command fix)
+
+Worked: `wt` worktree, own space, template worker with labels, task delivery (no trust prompt: a worktree of an already-trusted repo
+was trusted), commit, reviewer started in the same worktree, findings file written inside the worktree, `VERDICT: APPROVE` report,
+approval sent to the worker, final report received. Nothing pushed; branch `docs/readme-stow-packages` (8d6672b) awaits the human.
+
+Broke / learned:
+- The worker's first `READY-FOR-REVIEW` never ran (it typed it at its prompt and ended its turn). `hc wait` returned `status: done`
+  with no message. Fix: templates now say `hc` is a shell command; the task carries `Coordinator: <address>`; the skill says how to recover.
+- The coordinator's gate (`stow -nv` from the worktree) was wrong: it conflicts with symlinks pointing at the main checkout. Gates that
+  depend on live `~` state are run by the coordinator from the main checkout.
+- The worker UI showed auto permission mode even though the template is plain `claude` (user-level default); check if that is intended.
+- `wt switch --create` put the worktree at `~/dotfiles.<branch>`, not `~/.worktrees/<repo>.<branch>`: `~/.config/worktrunk/config.toml` does not exist, so the `worktrunk` stow package is not linked on this machine and neither the path template nor `copy-ignored` is active. Run `stow worktrunk` to activate it (not done: your call).
+
 ## Next steps (in order)
 
 1. Run one real task end to end in `normal` mode; fix the templates/skill from what breaks.
