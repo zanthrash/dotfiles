@@ -55,8 +55,10 @@ $H ledger --repo <repo> --list <list>        # renders the ledger from state; ne
 
 Exit codes: `0` ok; `1` REFUSED or error (read the line: cap reached, bad slug/branch, no gates, no mode, caller is a worker); `2` started but `first_message.sent` was not true (follow section 3's `hc read` advice).
 `status` flags: `gone` (worker not live), `blocked`, `done-no-report` (worker ended its turn but no report was recorded and no `.herdr-review/report.md`),
-`stuck` (no status, commit or review-file change for `stuck_seconds`), `needs-human`. A flag is a prompt for you to look, not a verdict.
-States for `report-state`: planned, started, awaiting-approval, ready-for-review, reviewing, changes, approved, done, blocked, escalated, failed.
+`stuck` (no status, commit or review-file change for `stuck_seconds`), `needs-human`, `hc-unavailable` (hc could not be queried; not the same as gone), `corrupt-state` (a state file is unreadable or the wrong shape; the rest of the list still works).
+`gone` also appears for a worker whose terminal exited normally while the task is not yet `done`/`failed`: record the final state with `report-state` to clear it. A flag is a prompt for you to look, not a verdict.
+States for `report-state`: planned, started, awaiting-approval, ready-for-review, reviewing, changes, approved, done, blocked, escalated, failed. Transitions are free-form (no ordering is enforced; history keeps every change), so a typo is yours to correct with another `report-state`.
+`start` appends `.herdr-review/` to `<git-common-dir>/info/exclude` once per repo (shared by all worktrees). `max_workers` counts live worker terminals of yours (a worker whose agent is `done` still counts until its terminal is removed).
 The driver never pushes, kills terminals or deletes worktrees/branches; those stay with you and the human as below.
 
 If the driver is missing or fails in a way you cannot explain, do not improvise around it: fall back to the manual procedure in sections 2 to 5 and the hand-kept ledger below, and tell the human.

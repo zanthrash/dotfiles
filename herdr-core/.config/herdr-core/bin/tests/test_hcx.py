@@ -16,6 +16,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 HCX = os.path.join(os.path.dirname(HERE), "hcx")
 FAKE = os.path.join(HERE, "fake_tool.py")
 OLD = "2020-01-01T00:00:00"
+SPACE = "sp8206c15e7722134701ba431b83519f0d"   # shaped like real herdr ids
+TAB = "tbc4ad4c68151f4c2719eed718e2987ae8"
 
 
 class Base(unittest.TestCase):
@@ -138,13 +140,13 @@ class StartTests(Base):
             self.assertIn(flag, run)
         labels = {x.split("=", 1)[0]: x.split("=", 1)[1] for x in run if x.startswith("herdr.")}
         self.assertEqual(labels, {"herdr.role": "worker", "herdr.task": "s1", "herdr.mode": "normal",
-                                  "herdr.round": "0", "herdr.coordinator": "t1", "herdr.space": "sp1",
-                                  "herdr.tab": "tb1"})
+                                  "herdr.round": "0", "herdr.coordinator": "t1", "herdr.space": SPACE,
+                                  "herdr.tab": TAB})
         self.assertEqual(run[-2], "implementer")
         self.assertIn("Coordinator: t1. MODE: normal.", run[-1])
         self.assertIn("GATES: make test", run[-1])
         t = self.task()
-        self.assertEqual((t["state"], t["round"], t["wtpath"], t["space"]), ("started", 0, wtpath, "sp1"))
+        self.assertEqual((t["state"], t["round"], t["wtpath"], t["space"]), ("started", 0, wtpath, SPACE))
         self.assertEqual([h["to"] for h in t["history"]], ["planned", "started"])
         with open(os.path.join(self.common, "info", "exclude")) as f:
             self.assertIn(".herdr-review/", f.read().splitlines())
@@ -234,9 +236,12 @@ class StartTests(Base):
 
     def test_duplicate_slug_refused(self):
         self.start()
+        self.terms([x for x in self.terms() if x["name"] != "w-s1"])   # so only the state file collides
+        n = len(self.calls("wt"))
         p = self.start()
         self.assertEqual(p.returncode, 1)
-        self.assertIn("already exists", p.stderr)
+        self.assertIn("task 's1' already exists", p.stderr)
+        self.assertEqual(len(self.calls("wt")), n)
 
     def test_workers_and_reviewers_cannot_start_agents(self):
         for tpl in ("implementer", "implementer-auto", "reviewer", "reviewer-codex"):
@@ -372,7 +377,8 @@ class ReviewTests(Base):
 
     def test_finished_reviewer_terminal_is_not_touched(self):
         self.ready()
-        self.add_term("r-s1", state="exited")
+        mine = {"herdr.role": "reviewer", "herdr.coordinator": "t1", "herdr.task": "s1"}
+        self.add_term("r-s1", state="exited", labels=mine)
         p = self.hcx("review", "s1", "--repo", self.repo)
         self.assertEqual(p.returncode, 1)
         self.assertIn("hc rm r-s1", p.stderr)
@@ -390,6 +396,91 @@ class ReviewTests(Base):
         p = self.hcx("review", "s1", "--repo", self.repo)
         self.assertEqual(p.returncode, 1)
         self.assertIn("only the coordinator", p.stderr)
+
+
+class RobustnessTests(Base):
+    def test_concurrent_starts_respect_cap(self):
+        import concurrent.futures as cf
+        self.config("max_workers = 1\n")
+        env = dict(self.env)
+
+        def go(i):
+            return subprocess.run([sys.executable, "-I", HCX, "start", "--repo", self.repo, f"--slug=c{i}",
+                                   f"--branch=feat/c{i}", "--mode", "normal", "--task", "t", "--gates", "g"],
+                                  env=env, capture_output=True, text=True).returncode
+        with cf.ThreadPoolExecutor(3) as ex:
+            codes = sorted(ex.map(go, range(3)))
+        self.assertEqual(codes, [0, 1, 1])
+        workers = [t for t in self.terms() if t["labels"].get("herdr.role") == "worker"]
+        self.assertEqual(len(workers), 1)
+
+    def test_corrupt_and_wrong_shape_state_files(self):
+        self.start()
+        d = self.state_dir()
+        for name, text in (("bad.json", "{not json"), ("arr.json", "[]"), ("partial.json", '{"slug": "partial"}'),
+                           ("wrongslug.json", json.dumps(dict(self.task(), slug="other")))):
+            with open(os.path.join(d, name), "w") as f:
+                f.write(text)
+        p = self.hcx("status", "--repo", self.repo, "--json", check=0)
+        rows = {r["slug"]: r for r in json.loads(p.stdout)}
+        self.assertEqual(set(rows), {"s1", "bad", "arr", "partial", "wrongslug"})
+        for n in ("bad", "arr", "partial", "wrongslug"):
+            self.assertEqual(rows[n]["flags"], ["corrupt-state"], n)
+        self.assertNotIn("corrupt-state", rows["s1"]["flags"])
+        self.assertIn("SLUG", self.hcx("status", "--repo", self.repo, check=0).stdout)
+        led = self.hcx("ledger", "--repo", self.repo, "--dry-run", check=0).stdout
+        self.assertIn("Unreadable state files", led)
+        self.assertIn("| s1 | feat/s1 |", led)
+        for cmd in (["report-state", "partial", "done"], ["report-state", "arr", "done"], ["review", "partial"]):
+            p = self.hcx(*cmd, "--repo", self.repo)
+            self.assertEqual(p.returncode, 1, cmd)
+            self.assertNotIn("Traceback", p.stderr)
+
+    def test_review_will_not_touch_a_foreign_terminal(self):
+        self.start()
+        self.hcx("report-state", "s1", "ready-for-review", "--repo", self.repo, check=0)
+        self.add_term("r-s1", labels={"herdr.role": "reviewer", "herdr.coordinator": "someone-else",
+                                      "herdr.task": "s1"})
+        p = self.hcx("review", "s1", "--repo", self.repo)
+        self.assertEqual(p.returncode, 1)
+        self.assertIn("not this task's reviewer", p.stderr)
+        self.assertEqual(self.calls("hc", "send") + self.calls("hc", "label"), [])
+        self.assertEqual(self.task()["round"], 0)
+
+    def test_review_failure_rolls_the_round_back(self):
+        self.start()
+        self.hcx("report-state", "s1", "ready-for-review", "--repo", self.repo, check=0)
+        p = self.hcx("review", "s1", "--repo", self.repo, env={"FAKE_LABEL_FAIL": "1"})
+        self.assertEqual(p.returncode, 1)
+        t = self.task()
+        self.assertEqual((t["round"], t["state"]), (0, "ready-for-review"))
+        self.assertIn("failed to start", t["last"])
+
+    def test_hc_outage_is_not_reported_as_gone(self):
+        self.start()
+        p = self.hcx("status", "--repo", self.repo, "--json", env={"FAKE_HC_DOWN": "1"}, check=0)
+        flags = json.loads(p.stdout)[0]["flags"]
+        self.assertIn("hc-unavailable", flags)
+        self.assertNotIn("gone", flags)
+
+    def test_unsafe_config_values_refused(self):
+        for text in ("max_workers = 0\n", "max_workers = -1\n", "stuck_seconds = -1\n",
+                     'base_branch = "--upload-pack=x"\n', 'base_branch = "a b"\n'):
+            self.config(text)
+            p = self.start()
+            self.assertEqual(p.returncode, 1, text)
+        self.assertEqual(self.log(), [])
+
+    def test_config_read_from_main_checkout_only(self):
+        self.start()
+        wt = self.task()["wtpath"]
+        with open(os.path.join(wt, ".herdr-coordinator.toml"), "w") as f:
+            f.write("stuck_seconds = 1\nmax_workers = 99\n")
+        cfg = subprocess.run([sys.executable, "-I", "-c",
+                              "import importlib.machinery as m,sys;mod=m.SourceFileLoader('h',sys.argv[1]).load_module();"
+                              "print(mod.Repo(sys.argv[2]).config()['max_workers'])", HCX, wt],
+                             env=self.env, capture_output=True, text=True)
+        self.assertEqual(cfg.stdout.strip(), "4", cfg.stderr)
 
 
 class StatusTests(Base):

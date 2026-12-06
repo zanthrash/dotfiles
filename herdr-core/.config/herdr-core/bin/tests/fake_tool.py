@@ -28,8 +28,10 @@ def load():
 
 
 def save(ts):
-    with open(tfile, "w") as f:
+    tmp = f"{tfile}.{os.getpid()}"
+    with open(tmp, "w") as f:
         json.dump(ts, f)
+    os.replace(tmp, tfile)
 
 
 def find(ts, key):
@@ -52,9 +54,13 @@ if tool == "hc":
         want = labels_arg(rest)
         hits = [t for t in ts if t["state"] == "live" and all(t["labels"].get(k) == v for k, v in want.items())]
         print(json.dumps({"hidden_finished": 0, "terminals": [
-            {"address": t["address"], "name": t.get("name"), "state": t["state"],
-             "status": t["status"]["state"], "turn": 0} for t in hits]}))
+            {"address": t["address"], "agent": "claude-code", "cwd": "/x", "name": t.get("name"),
+             "parent": "t1", "state": t["state"], "status": t["status"]["state"], "template": t.get("template"),
+             "turn": 0, "where": "repo:x / 1"} for t in hits]}))
     elif cmd == "get":
+        if os.environ.get("FAKE_HC_DOWN"):
+            print("hc: cannot reach server", file=sys.stderr)
+            sys.exit(1)
         t = find(ts, rest[0])
         if not t:
             print(json.dumps({"error": {"kind": "not_found", "message": "no terminal"}}))
@@ -85,6 +91,9 @@ if tool == "hc":
         sent = os.environ.get("FAKE_FIRST_SENT", "true") != "false"
         print(json.dumps({"address": addr, "first_message": {"sent": sent, "reason": None if sent else "trust dialog"}}))
     elif cmd == "label":
+        if os.environ.get("FAKE_LABEL_FAIL") and rest[0] != os.environ.get("FAKE_LABEL_OK", ""):
+            print("label failed", file=sys.stderr)
+            sys.exit(1)
         t = find(ts, rest[0])
         k, v = rest[1].split("=", 1)
         t["labels"][k] = v
@@ -100,6 +109,7 @@ elif tool == "wt":
     dest = os.path.join(fdir, "wts", branch.replace("/", "_"))
     subprocess.run(["git", "-C", repo, "worktree", "add", "-q", "-b", branch, dest], check=True)
 elif tool == "herdr-app":
-    print(json.dumps({"space": "sp1", "tab": "tb1", "terminal": "t50"}))
+    print(json.dumps({"space": "sp8206c15e7722134701ba431b83519f0d", "tab": "tbc4ad4c68151f4c2719eed718e2987ae8",
+                      "terminal": "t50"}))
 else:
     sys.exit(9)
