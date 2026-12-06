@@ -127,13 +127,13 @@ Stow refuses to overwrite real files. Move any existing configs out of the way f
 `~/.config/nvim`, `~/.gitconfig`). A dry run shows conflicts without changing anything:
 
 ```bash
-cd ~/dotfiles && stow -nv fish ghostty git gh-dash k9s lazygit nvim sesh starship tmux worktrunk aerospace karabiner
+cd ~/dotfiles && stow -nv fish ghostty git gh-dash k9s lazygit nvim sesh starship tmux worktrunk aerospace karabiner herdr herdr-core claude
 ```
 
 Then for real:
 
 ```bash
-cd ~/dotfiles && stow fish ghostty git gh-dash k9s lazygit nvim sesh starship tmux worktrunk aerospace karabiner
+cd ~/dotfiles && stow fish ghostty git gh-dash k9s lazygit nvim sesh starship tmux worktrunk aerospace karabiner herdr herdr-core claude
 ```
 
 Later, after adding a new file to a package, run `stow -R <package>` to re-link it. To remove a package's links:
