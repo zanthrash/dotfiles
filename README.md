@@ -51,13 +51,12 @@ Also: `Brewfile` (everything Homebrew installs) and `docs/` (guide, tmux lessons
 
 ### Herdr
 
-Herdr is the desktop app I use for terminals and agents alongside the tmux setup. Its config is
-stowed from the `herdr` package: `keys.json`, `settings.json`, the `nvim-panel` and `nav-*` mods, and
-`AGENTS.local.md` (notes for agents).
+Herdr is the desktop app I use for terminals and agents alongside the tmux setup; its config is stowed from the
+`herdr` package (see the table above).
 
-**One space per git worktree.** Worktrees are made by `wt` at `~/work/.worktrees/<repo>.<branch>`, not by Herdr's
-"New worktree" dialog. `hwork new|open <branch>` (`fish/.config/fish/functions/hwork.fish`) creates the worktree and
-the Herdr space together.
+**One space per git worktree.** Worktrees are made by `wt` at `<repo parent>/.worktrees/<repo>.<branch>` (e.g. `~/work/.worktrees/...`; `~/.worktrees/` for this repo), not by Herdr's
+"New worktree" dialog. `hwork new|open <branch>` (`fish/.config/fish/functions/hwork.fish`) creates or reuses the worktree and
+creates the Herdr space together.
 
 | Keys | Does |
 |---|---|
