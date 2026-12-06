@@ -4,16 +4,22 @@
 #   hwork [--dry-run] open <branch>    existing branch/PR: reuse or create its worktree, then open a space
 # --dry-run prints the commands instead of running them.
 function hwork -d "worktree + Herdr space lifecycle: new | open"
+    # --dry-run is accepted anywhere in argv, so a misplaced flag can never run for real.
     set -l dry 0
-    if test "$argv[1]" = --dry-run
+    while set -l i (contains -i -- --dry-run $argv)
         set dry 1
-        set -e argv[1]
+        set -e argv[$i]
     end
 
     set -l cmd $argv[1]
     set -l branch $argv[2]
-    if not contains -- "$cmd" new open; or test -z "$branch"
+    if test (count $argv) -ne 2; or not contains -- "$cmd" new open
         echo "usage: hwork [--dry-run] new <branch> | hwork [--dry-run] open <branch>" >&2
+        return 1
+    end
+    # Rejects leading dashes, globs (__work_path matches as a glob) and other odd ref names.
+    if not git check-ref-format --branch "$branch" >/dev/null 2>&1
+        echo "hwork: invalid branch name: $branch" >&2
         return 1
     end
 
@@ -33,7 +39,7 @@ function hwork -d "worktree + Herdr space lifecycle: new | open"
     switch $cmd
         case new
             if test $dry = 1
-                echo "command wt switch --create $branch --no-cd"
+                echo "command wt switch --create "(string escape -- $branch)" --no-cd"
                 set path "<worktree path of $branch>"
             else
                 command wt switch --create $branch --no-cd; or return
@@ -45,8 +51,8 @@ function hwork -d "worktree + Herdr space lifecycle: new | open"
             set path (__work_path $branch)
             if not set -q path[1]
                 if test $dry = 1
-                    echo "git fetch -q origin $branch"
-                    echo "command wt switch $branch --no-cd"
+                    echo "git fetch -q origin "(string escape -- $branch)
+                    echo "command wt switch "(string escape -- $branch)" --no-cd"
                     set path "<worktree path of $branch>"
                 else
                     git fetch -q origin $branch 2>/dev/null
@@ -58,7 +64,7 @@ function hwork -d "worktree + Herdr space lifecycle: new | open"
 
     # New spaces take focus (no --focus false). On failure the worktree stays in place.
     if test $dry = 1
-        echo "herdr-app do space.new --name \"$name\" --folder $path"
+        echo "herdr-app do space.new --name "(string escape -- $name)" --folder "(string escape -- $path)
         return 0
     end
     if not command -q herdr-app
