@@ -37,7 +37,7 @@ export default class AgentInspector extends View {
     this.openSkills = false; this.openSkGroup = new Set(); // Skills: the listed ones, and which of their groups
     this.openHook = new Set(); // expanded hooks in Config
     this.openFile = null; // memory file shown inline in Config: { path, text }
-    this.load(cx);
+    if (this.shown()) this.load(cx); // hidden panel: the 250 ms timer loads on first show
     cx.timer.every(5000, (cx) => { if (this.shown()) this.load(cx); });
     // Follow focus quickly: a string compare every 250 ms, a redraw only when the focused agent changes. Idle while hidden.
     cx.timer.every(250, (cx) => {

@@ -19,7 +19,7 @@ from datetime import datetime
 HOME = os.path.expanduser("~")
 # Redacted summaries (prompt snippets, tool labels) are cached here, owner-only. Not in the mod folder: that is a git repo.
 CACHE_DIR = os.path.join(HOME, ".cache", "herdr-agent-inspector")
-VERSION = 25
+VERSION = 26  # bump when redact.py or the output shape changes: cached summaries are only as redacted as the code that wrote them
 # $ per million tokens: (input, output, cache read). Cache writes: 1.25x input (5 min), 2x (1 h).
 # Hardcoded by herdr-ranch (2026-11), NOT verified here: treat every cost as approximate. Unknown models: no cost shown.
 PRICES = {
@@ -889,6 +889,17 @@ def openable(p):
         return False
 
 
+def prune_cache(days=14):
+    """Cached summaries hold redacted prompt snippets: drop the ones not touched for two weeks, and stray temp files."""
+    now = time.time()
+    for f in glob.glob(os.path.join(CACHE_DIR, "*")):
+        try:
+            if now - os.stat(f).st_mtime > days * 86400 or (os.path.basename(f).startswith(".inspect-") and now - os.stat(f).st_mtime > 600):
+                os.unlink(f)
+        except OSError:
+            pass
+
+
 def claude_session(pid):
     """The Claude Code session record of a process ({"sessionId", "cwd", ...}): ~/.claude/sessions/<pid>.json."""
     try:
@@ -920,6 +931,7 @@ def main():
             out(ok=False, error="Codex session file not found yet (send it a prompt first)")
         st = os.stat(path)
         os.makedirs(CACHE_DIR, mode=0o700, exist_ok=True)
+        os.chmod(CACHE_DIR, 0o700)
         cache = os.path.join(CACHE_DIR, "inspect-codex-%s.json" % os.path.basename(path)[:-6])
         data = None
         try:
@@ -937,6 +949,8 @@ def main():
         pct = round(data["ctx"] / data["window"] * 100, 1) if data.get("ctx") and data.get("window") else None
         out(ok=True, name=os.path.basename(data.get("cwd") or "") or "Codex", pct=pct, cost=None, model_name=data.get("model"), now=time.time(), **data)
     sid = sess.get("sessionId")
+    if not isinstance(sid, str) or not re.fullmatch(r"[0-9A-Za-z-]{8,64}", sid):
+        out(ok=False, error="unexpected session id")
     paths = glob.glob(os.path.join(HOME, ".claude", "projects", "*", "%s.jsonl" % sid))
     if not paths:
         out(ok=False, error="transcript not found", session=sid)
@@ -945,10 +959,13 @@ def main():
     os.makedirs(CACHE_DIR, mode=0o700, exist_ok=True)
     os.chmod(CACHE_DIR, 0o700)  # holds prompt snippets: owner only
     cache = os.path.join(CACHE_DIR, "inspect-%s.json" % sid)
+    # Subagents write their own files: the cache key covers them too, so a quiet parent doesn't freeze their status.
+    sub = sorted((f, os.stat(f).st_size, os.stat(f).st_mtime) for f in glob.glob(os.path.join(os.path.dirname(path), sid, "subagents", "*")))
+    subsig = [[os.path.basename(f), a, b] for f, a, b in sub]
     data = None
     try:
         c = json.load(open(cache))
-        if c.get("v") == VERSION and c.get("size") == st.st_size and c.get("mtime") == st.st_mtime:
+        if c.get("v") == VERSION and c.get("size") == st.st_size and c.get("mtime") == st.st_mtime and c.get("sub") == subsig:
             data = c["data"]
     except Exception:
         pass
@@ -956,9 +973,14 @@ def main():
         data = redact.scrub_tree(parse(path))
         data["subagents"] = redact.scrub_tree(subagents(path, sid))
         fd, tmp = tempfile.mkstemp(dir=CACHE_DIR, prefix=".inspect-")  # created 0600
-        with os.fdopen(fd, "w") as f:
-            json.dump({"v": VERSION, "size": st.st_size, "mtime": st.st_mtime, "data": data}, f)
-        os.replace(tmp, cache)
+        try:
+            with os.fdopen(fd, "w") as f:
+                json.dump({"v": VERSION, "size": st.st_size, "mtime": st.st_mtime, "sub": subsig, "data": data}, f)
+            os.replace(tmp, cache)
+        finally:
+            if os.path.exists(tmp):
+                os.unlink(tmp)
+        prune_cache()
     out(ok=True, session=sid, cwd=(sess.get("cwd") or "").replace(HOME, "~"), name=sess.get("name"),
         pct=None, window=None, cost=None, model_name=None, now=time.time(), **data)
 

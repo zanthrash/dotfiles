@@ -20,3 +20,7 @@ herdr/.config/herdr-app/mods/pr-panel/gpui-kit.d.ts
 herdr/.config/herdr-app/mods/pr-panel/jsconfig.json
 herdr/.config/herdr-app/mods/pr-diff/gpui-kit.d.ts
 herdr/.config/herdr-app/mods/pr-diff/jsconfig.json
+
+# inspector-toggle: Herdr rewrites these in each mod folder
+herdr/.config/herdr-app/mods/inspector-toggle/gpui-kit.d.ts
+herdr/.config/herdr-app/mods/inspector-toggle/jsconfig.json

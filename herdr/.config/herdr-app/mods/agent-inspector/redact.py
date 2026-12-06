@@ -12,12 +12,12 @@ R = "[redacted]"
 _TOKENS = re.compile(
     r"xox[abpr]-[\w-]{8,}"
     r"|gh[pousr]_\w{20,}|github_pat_\w{20,}|glpat-[\w-]{20,}"
-    r"|sk-[\w-]{16,}|[sr]k_(?:live|test)_\w{8,}"
+    r"|(?<![\w-])sk-[\w-]{16,}|(?<![\w-])[sr]k_(?:live|test)_\w{8,}"
     r"|AKIA[0-9A-Z]{16}|ASIA[0-9A-Z]{16}"
     r"|AIza[\w-]{30,}"
     r"|npm_\w{30,}|hf_\w{30,}"
     r"|eyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]{4,}"                      # JWT
-    r"|(?i:bearer|basic)\s+[\w.~+/=-]{12,}"
+    r"|(?i:bearer|basic)\s+(?=[\w.~+/=-]*\d)[\w.~+/=-]{12,}"  # needs a digit: not "basic configuration"
 )
 # PEM private keys; the body is bounded, and an unterminated block is cut at the end of the string.
 _PEM = re.compile(r"-----BEGIN [A-Z ]{0,30}PRIVATE KEY-----[\s\S]{0,8000}?(?:-----END [A-Z ]{0,30}PRIVATE KEY-----|\Z)")
@@ -28,7 +28,8 @@ _VALUE = r"""(?:"[^"\n]{1,300}"|'[^'\n]{1,300}'|[^\s"',;]{1,300})"""
 _KV = re.compile(
     r"(?i)(\b[\w.-]{0,30}(?:password|passwd|passphrase|secret|token(?!s\b)|api[_-]?key|apikey|access[_-]?key|private[_-]?key|credential|authorization)"
     r"[\w.-]{0,20}[\"']?\s*[:=]\s*)" + _VALUE)
-_FLAG = re.compile(r"(?i)(--?(?:password|passwd|pass|token|secret|api-?key|auth)(?:=|\s+))" + _VALUE)
+_AUTH = re.compile(r"(?i)(\bauthorization[\"']?\s*[:=]\s*[\"']?)(?:\w+\s+)?" + _VALUE)  # any scheme: Token x, Digest x, ApiKey x
+_FLAG = re.compile(r"(?i)((?<![\w-])--?(?:password|passwd|pass|token|secret|api-?key|auth)(?:=|\s+))" + _VALUE)
 
 
 def scrub(s):
@@ -38,6 +39,7 @@ def scrub(s):
     s = _PEM.sub(R, s)
     s = _TOKENS.sub(R, s)
     s = _URL.sub(lambda m: m.group(1) + R + "@", s)
+    s = _AUTH.sub(lambda m: m.group(1) + R, s)
     s = _KV.sub(lambda m: m.group(1) + R, s)
     s = _FLAG.sub(lambda m: m.group(1) + R, s)
     return s
