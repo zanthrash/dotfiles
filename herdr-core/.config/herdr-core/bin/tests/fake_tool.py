@@ -65,6 +65,9 @@ if tool == "hc":
             print("boom", file=sys.stderr)
             sys.exit(1)
         name = rest[rest.index("--name") + 1]
+        if find(ts, name):
+            print(json.dumps({"error": {"kind": "name_taken", "message": "name in use"}}), file=sys.stderr)
+            sys.exit(4)
         pos, i = [], 0
         while i < len(rest):
             if rest[i] in ("--name", "--cwd", "--label"):
