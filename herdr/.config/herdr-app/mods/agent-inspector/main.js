@@ -13,6 +13,8 @@ import { agentName } from "./agentname.js";
 const k = (n) => (n == null ? "–" : n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}k` : String(Math.round(n)));
 const ms = (v) => (v == null ? "" : v < 1000 ? `${v}ms` : v < 60000 ? `${(v / 1000).toFixed(1)}s` : `${Math.floor(v / 60000)}m${String(Math.round((v % 60000) / 1000)).padStart(2, "0")}s`);
 const dur = (s) => ms(s == null ? null : Math.round(s * 1000));
+// A countdown to read at a glance: 59:52, or 1:05:00 over an hour.
+const countdown = (s) => { const t = Math.max(0, Math.round(s)), h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), x = String(t % 60).padStart(2, "0"); return h ? `${h}:${String(m).padStart(2, "0")}:${x}` : `${m}:${x}`; };
 const clock = (t) => { if (!t) return ""; const d = new Date(t * 1000); return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
 const TABS = ["overview", "trace", "capabilities", "config"];
 const TAB_LABEL = { overview: "Overview", trace: "Trace", capabilities: "Capabilities", config: "Config" };
@@ -46,7 +48,7 @@ export default class AgentInspector extends View {
       const a = this.target(); if (a && a !== this.addr) this.switchTo(a, cx);
       // The Cache tile counts down by the second while it shows (a redraw a second, only then).
       const cu = this.data?.cache_until, sec = Math.floor(Date.now() / 1000);
-      if (cu && cu - sec > -2 && cu - sec < 7200) { const step = cu - sec < 120 ? 1 : 15; const slot = Math.floor(sec / step); if (slot !== this.tick) { this.tick = slot; cx.notify(); } }
+      if (cu && cu - sec > -2 && cu - sec < 7200 && sec !== this.tick) { this.tick = sec; cx.notify(); } // a countdown ticks by the second
     });
   }
 
@@ -247,7 +249,7 @@ export default class AgentInspector extends View {
     if (d.agent !== "codex" && left != null && d.price && d.ctx) {
       const w = (d.cache_ttl ?? 300) >= 3600 ? 2 : 1.25;
       const now = (d.ctx * d.price.read) / 1e6, later = (d.ctx * d.price.in * w) / 1e6;
-      out.push(this.h(t, "Prompt cache", left > 0 ? `warm · ${dur(left)} left` : "expired"));
+      out.push(this.h(t, "Prompt cache", left > 0 ? `warm · ${countdown(left)} left` : "expired"));
       out.push(this.note(t, left > 0
         ? `Reply before it expires: re-reading the context costs ~${money(now)}. After: rewriting it costs ~${money(later)}.`
         : `The next reply rewrites ~${k(d.ctx)} tokens: ~${money(later)} instead of ~${money(now)} while warm.`));
@@ -721,7 +723,8 @@ export default class AgentInspector extends View {
             const tip = `Prompt cache TTL ${(d?.cache_ttl ?? 300) / 60} min after the last reply. Click to keep it warm while you're away (off, 1 h, 2 h, 4 h): `
               + "Herdr sends the agent a tiny ping shortly before the cache expires, only while it is idle and not red. Each ping is a real turn."
               + (w ? ` On: ${w.left} ping${w.left === 1 ? "" : "s"} left, until ${clock(w.until)}.` : "");
-            const el = tile(w ? `Cache · warm ${w.left}` : "Cache", left == null ? null : left > 0 ? dur(left) : "expired", left != null && left <= 0 ? st.working : left != null ? st.done : null, tip);
+            const cc = left == null ? null : left <= 0 ? st.working : left < 60 ? st.blocked : left < 300 ? st.working : st.done; // green, then amber in the last 5 min, red in the last minute
+            const el = tile(w ? `Cache · warm ${w.left}` : "Cache", left == null ? null : left > 0 ? countdown(left) : "expired", cc, tip);
             return d?.ok ? el.cursor_pointer().on_click((_e, cx) => {
               let msg;
               try { msg = this.warmCycle(d); } catch (e) { msg = `Keep warm failed: ${String(e?.message ?? e)}`; }

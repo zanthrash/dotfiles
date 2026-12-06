@@ -1,1 +1,22 @@
-{ "place": "none", "title": "inspector toggle", "overlay": { "kind": "popup", "at": "top", "width": 1, "height": 1, "frame": "none" } }
+{
+  "place": "none",
+  "title": "inspector toggle",
+  "overlay": {
+    "kind": "popup",
+    "at": "top",
+    "width": 1,
+    "height": 1,
+    "frame": "none"
+  },
+  "palette": [
+    {
+      "title": "Agent inspector (show / hide)",
+      "command": "mod.open",
+      "args": {
+        "name": "inspector-toggle"
+      },
+      "group": "Views",
+      "words": "inspector context cache keep warm tokens agent trace"
+    }
+  ]
+}

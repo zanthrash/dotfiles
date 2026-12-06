@@ -1,6 +1,6 @@
 diff --color '--color=never' -ruN a/agents.js b/agents.js
---- a/agents.js	2026-12-06 08:41:44.668620801 -0600
-+++ b/agents.js	2026-12-06 08:41:44.673802592 -0600
+--- a/agents.js	2026-12-06 08:56:22.161022652 -0600
++++ b/agents.js	2026-12-06 08:56:22.166327905 -0600
 @@ -1,11 +1,22 @@
  import { div, image, svg } from "gpui-kit";
  import { h_flex } from "gpui-base";
@@ -50,10 +50,16 @@ diff --color '--color=never' -ruN a/agents.js b/agents.js
      const machine = a.address.includes("/") ? a.address.split("/")[0] : null;
      const pic = appIcon(a.program, 15, t);
      const full = byPriority || a.pinned;
-@@ -228,6 +250,10 @@
+@@ -228,6 +250,16 @@
              this.togglePin(a, cx);
            })
            .child(svg(`mods/workspace-chrome/${a.pinned ? "pin-off" : "pin"}.svg`).size(13))))
++      .when(Boolean(shared("ranch.warm")?.[a.address]), el => {
++        const w = shared("ranch.warm")[a.address], at = new Date(w.until * 1000);
++        return el.child(div().id(`warm-${a.address}`).flex_none().text_size(10).text_color(t.accent)
++          .tooltip(`Keep warm on: ${w.left} ping${w.left === 1 ? "" : "s"} left, until ${String(at.getHours()).padStart(2, "0")}:${String(at.getMinutes()).padStart(2, "0")}. Change it on the Inspector's Cache tile.`)
++          .child("warm"));
++      })
 +      .when(Boolean(tokens), el => el.child(h_flex().flex_none().gap(4).items_center()
 +        .tooltip(`Context: ${tokens.toLocaleString()} tokens (${zone})`)
 +        .child(div().size(7).flex_none().rounded_full().bg(zoneColor(t, zone)))
@@ -61,7 +67,7 @@ diff --color '--color=never' -ruN a/agents.js b/agents.js
        .when(this.hovered !== a.address, el => el.child(div().flex_none().text_size(11.5).text_color(t.dim).child(duration)))
        .child(mark(t, a.status, byPriority && !a.pinned));
    }
-@@ -280,11 +306,19 @@
+@@ -280,11 +312,19 @@
      this.track(list, now);
      const top = list.filter(a => rail || a.pinned || !nested.has(a.address)).map(a => ({ agent: a, state: status(a) }));
      const byPriority = !groupedBySpace();
@@ -84,7 +90,7 @@ diff --color '--color=never' -ruN a/agents.js b/agents.js
  
      const ordered = [...pinned, ...rest];
      setAgentOrder(ordered.map(({ agent }) => agent.address));
-@@ -307,7 +341,7 @@
+@@ -307,7 +347,7 @@
      }
      return groups.flatMap(({ id, label, members, state }) => {
        const idle = state === "idle";
@@ -95,7 +101,7 @@ diff --color '--color=never' -ruN a/agents.js b/agents.js
          .text_color(idle ? t.muted : t[state] ?? t.dim).child(div().font_medium().truncate().child(label))
 diff --color '--color=never' -ruN a/ctx.js b/ctx.js
 --- a/ctx.js	1969-12-31 18:00:00.000000000 -0600
-+++ b/ctx.js	2026-12-06 08:41:44.674741690 -0600
++++ b/ctx.js	2026-12-06 08:56:22.167834042 -0600
 @@ -0,0 +1,121 @@
 +// ranch: context size per Claude Code agent, in tokens (exact; the window isn't in the transcript).
 +// Reads, read-only: `hc get` (foreground pid), ~/.claude/sessions/<pid>.json (sessionId only), and the
@@ -219,8 +225,8 @@ diff --color '--color=never' -ruN a/ctx.js b/ctx.js
 +// Zone -> theme color. Green is ansi2, amber the "working" color, red the "blocked" color.
 +export const zoneColor = (t, z) => (z === "red" ? t.blocked : z === "amber" ? t.working : t.ansi2 ?? t.done);
 diff --color '--color=never' -ruN a/main.js b/main.js
---- a/main.js	2026-12-06 08:41:44.669691526 -0600
-+++ b/main.js	2026-12-06 08:41:44.674995528 -0600
+--- a/main.js	2026-12-06 08:56:22.161995702 -0600
++++ b/main.js	2026-12-06 08:56:22.168290087 -0600
 @@ -1,7 +1,7 @@
  import { View, div, image } from "gpui-kit";
  import { h_flex, v_flex, ScrollHandle } from "gpui-base";
@@ -271,8 +277,8 @@ diff --color '--color=never' -ruN a/main.js b/main.js
          .child(div().id("sheet-agents-expand").text_color(t.dim).hover(s => s.text_color(t.foreground)).tooltip("Expand sidebar")
            .on_click(toggleSidebar).child("»"))));
 diff --color '--color=never' -ruN a/mod.json b/mod.json
---- a/mod.json	2026-12-06 08:41:44.669158142 -0600
-+++ b/mod.json	2026-12-06 08:41:44.674224432 -0600
+--- a/mod.json	2026-12-06 08:56:22.161510198 -0600
++++ b/mod.json	2026-12-06 08:56:22.167041369 -0600
 @@ -1 +1,7 @@
 -{ "place": "none" }
 +{
@@ -284,8 +290,8 @@ diff --color '--color=never' -ruN a/mod.json b/mod.json
 +}
 \ No newline at end of file
 diff --color '--color=never' -ruN a/spaces.js b/spaces.js
---- a/spaces.js	2026-12-06 08:41:44.668904555 -0600
-+++ b/spaces.js	2026-12-06 08:41:44.674023387 -0600
+--- a/spaces.js	2026-12-06 08:56:22.161266613 -0600
++++ b/spaces.js	2026-12-06 08:56:22.166843367 -0600
 @@ -350,7 +350,7 @@
    }
  
@@ -297,7 +303,7 @@ diff --color '--color=never' -ruN a/spaces.js b/spaces.js
    orderingDue(now, ms) {
 diff --color '--color=never' -ruN a/warm.js b/warm.js
 --- a/warm.js	1969-12-31 18:00:00.000000000 -0600
-+++ b/warm.js	2026-12-06 08:41:44.675869417 -0600
++++ b/warm.js	2026-12-06 08:56:22.169721558 -0600
 @@ -0,0 +1,45 @@
 +// ranch: keep-warm. Opt-in per agent, set from the Inspector's Cache tile (shared key `ranch.warm`:
 +// { [address]: { until: epoch s, left: pings remaining } }). It SENDS A MESSAGE to the agent, so it is deliberately narrow:
