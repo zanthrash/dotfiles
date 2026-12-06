@@ -2,7 +2,8 @@
   "permissions": {
     "deny": [
       "Bash(hc run:*)",
-      "Bash(*hcx*)",
+      "Bash(*/herdr-core/bin/hcx*)",
+      "Bash(hcx *)",
       "Bash(hc kill:*)",
       "Bash(hc rm:*)",
       "Bash(hc interrupt:*)",
