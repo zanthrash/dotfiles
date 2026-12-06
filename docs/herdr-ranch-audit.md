@@ -10,15 +10,18 @@ Judged against the mod rules in `~/.config/herdr-app/AGENTS.md`. Background:
 
 | Mod | Verdict | One line |
 |---|---|---|
-| `agent-inspector` | **Patch, then adopt** (staged, behind a cloned layout) | Read-only display, no network, no keychain. Needs 4 small patches. Useful for the context-blowup problem even without the statusline hook. |
+| `agent-inspector` | **Patch, then adopt** (staged, behind a cloned layout) | Read-only display, no network, no keychain. Needs 5 small patches. Useful for the context-blowup problem even without the statusline hook. |
 | `agent-team` | **Skip as-is; rebuild a slim map if wanted** | Value depends on the `hc` team structure, and the cost and coupling are higher than for the inspector. The launch code rides along in the same bundle. |
 
 ## Findings common to both
 
 - **No network.** No `fetch(` in either mod or its libs. No vendor endpoints. Only `usage-bar` hits those.
-- **No credential stores.** Neither calls `accounts.py list`, which is the only path that reads `~/.claude.json`
-  `oauthAccount` and Codex `auth.json`. They use only `accounts.session(pid)` and `session_files()`, which read
-  `~/.claude/sessions/*.json` (session id, cwd, name). `accounts.py` has no keychain calls.
+- **No credential stores read in the display paths.** `inspect.py`, `team.py` and `live.py` use only
+  `accounts.session(pid)` and `session_files()`, which read `~/.claude/sessions/*.json` (session id, cwd, name).
+  `accounts.py` has no keychain calls. The only path that reads `~/.claude.json` `oauthAccount` and Codex `auth.json`
+  claims is `accounts.py list` via `accountsInfo()` (`lib/accounts.js:53`). I grepped both mods and `newteam.js`:
+  **nothing calls `accountsInfo`**. See the `agent-team` section for the launch path, which does call
+  `loadAccounts` and the mutating `syncAccounts`.
 - **No shell with untrusted data.** `exec` and `subprocess` use argv arrays. The one `sh -lc "command -v ${bin}"`
   (`lib/newteam.js:57`) takes `bin` from a hardcoded `CLI` map.
 - **Reads:** `~/.claude/projects/*/<sid>.jsonl` and its `subagents/`, `~/.claude/sessions/*.json`,
@@ -35,7 +38,9 @@ Judged against the mod rules in `~/.config/herdr-app/AGENTS.md`. Background:
   - **Leaks:** `sk_live_…` (underscore), `"password": "…"`, `--password x`, `API_KEY: x`, `export SECRET_KEY=…`,
     JWTs (`eyJ…`), PEM private keys, `AIza…`, `npm_…`, `hf_…`, URL credentials (`postgres://u:p@host`),
     `aws_secret_access_key = …`, `curl -H 'X-Api-Key: …'`.
-  - Applied through `red()`/`clip()` to most emitted strings, but **not** to the inspector's Config tab, which
+  - Spot-checked, not exhaustively traced: prompts (`team.py:302,318`, `inspect.py:543`), tool labels
+    (`inspect.py:100`), hook commands (`inspect.py:326`) and `hc read` screen tails (`team.py:204`) are wrapped in
+    `red()`; fields I did not trace may be emitted unredacted. **Not** redacted: the inspector's Config tab, which
     reads memory files with `readTextFile(full)` and shows them raw (`main.js:321`). The path comes from transcript
     data, so any file a transcript names can be opened, and "Open" and "Show in Finder" call `exec("open", …)` on it.
   - Everything stays local, so this matters mostly for screen-sharing and for the on-disk caches.
@@ -88,16 +93,20 @@ hooks). It spawns `python3 inspect.py <addr>` for the **focused agent only**.
 What it does: sequence-diagram timeline of a lead agent: its `hc run` children, its Claude subagents and the messages
 between them, from transcripts plus `hc get`.
 
-- **Launching agents:** the Map itself only visualizes. `go()` calls `agent.focus`. But the bundle includes
-  `newteam.js`, which can `run("terminal.open", {argv})` and, when custom accounts are configured, run
-  `accounts.py sync` (mutating). That path is reached only when the mod is opened with `props.view === "new"` (the
-  `team-launch` dialog) or via the Map's "New team" button, which opens a separate `team-launch` mod. Without
-  `team-launch` installed, the button does nothing. Safe to ignore, but it is dead weight and extra attack surface
+- **Launching agents:** the Map view itself only visualizes (`go()` calls `agent.focus`). But the bundle includes
+  `newteam.js`, whose `start()` runs `run("terminal.open", {argv})`, reads ranch's `accounts.json` (`loadAccounts`,
+  ids only) and, when a non-default account is active, runs the mutating `accounts.py sync claude`
+  (`newteam.js:206-207`). It does not call `accountsInfo`, so it does not read `~/.claude.json` or Codex `auth.json`.
+  It runs only when the mod is opened with `props.view === "new"`; the Map's "New team" button opens a separate
+  `team-launch` mod, which is not installed, so it does nothing. Dead weight here, but agent-launching and
+  account-mutating code inside a visualization bundle, and extra attack surface
   inside the bundle.
 - **Load:** `team.py <lead> --teams` every 5 s. Per-lead results cache by transcript size, mtime and subagent mtime.
-  `teams()` is **uncached**: for every live agent it calls `hc get` on the lead and on each child, plus
-  `lead_session()` and globs of subagent meta files, per refresh. That is a handful of subprocesses and globs for a few
-  leads, and tens of `hc` spawns every 5 s with ~70 agents, while the page shows. When the transcript changes, `timeline()`
+  `teams()` is **uncached**, and its filter (`if not kids and not t.get("agent"): continue`) lets **every live
+  top-level agent** through. Each refresh runs `lead_session()` for all of them (one `hc get`, a session-file scan and
+  a `~/.claude/projects/*/` glob per agent), plus one `hc get` per child and a subagent-meta glob. With ~70 agents
+  that is 70+ serial `hc` spawns per refresh; with a 5 s timer and a busy guard it is near-continuous polling while
+  the map is open. When the transcript changes, `timeline()`
   re-parses the whole file (`team.py:282`). Page mode gates polling on `pageActive() === "team"`; overlay mode polls
   while open.
 - **Layout coupling:** page mode needs ranch's `center` stack and `work-body` (`closePage`/`layout.select`).
@@ -108,8 +117,9 @@ between them, from transcripts plus `hc get`.
   `agent-team` doesn't give a 70-worktree overview.
 
 ### Minimal patch list (if adopted anyway)
-Remove `newteam.js`, `accounts.js` and the "New team" button from the bundle. Cache `teams()` for 15 s. Cap `--teams`
-to leads with live children. Share the same redaction fix as above.
+Remove `newteam.js`, `accounts.js` and the "New team" button from the bundle (a security fix: it removes the
+agent-launch and `accounts.py sync` path). Cache `teams()` for 15 s. Skip agents with no children and no subagent dir
+before calling `lead_session()`. Share the same redaction fix as above.
 
 ## Recommendation and next step
 
@@ -118,6 +128,8 @@ to leads with live children. Share the same redaction fix as above.
    `~/dotfiles/herdr/.config/herdr-app/mods/agent-inspector/` as a copy (never a symlink to the ranch clone), add it as
    a right-panel block or a split pane, run `herdr-app check`, and switch with `ctrl-shift-l`. Reset with
    `ctrl-alt-shift-escape`. Do not run `install.sh` or the `--statusline` installer.
+   Note: AGENTS.md says `exec`/`hc` still run during `herdr-app check`, so with an agent focused the check runs the
+   patched `inspect.py` against that agent's real transcript. Acceptable once it is the user's patched copy.
 2. **Team Map:** skip. If a team view is wanted, write a slim one over `hc ls` and `herdr-app ls` with no transcript
    reads.
 3. Nothing is installed. Ask the user before staging.
