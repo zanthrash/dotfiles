@@ -51,6 +51,11 @@ Staged as its own layout; `main` is untouched. Switch with `cmd-shift-l`; `ctrl-
   Context = tokens + zone read from `ranch.zone` (no limits here). No statusline hook, no window/percent, no session cost ("Recent cost" is estimated from
   hardcoded, unverified prices). Redaction is one best-effort `redact.py`; memory files open externally only (home folder). Writes redacted summaries
   to `~/.cache/herdr-agent-inspector/` (0700). Full reparse per change (no pickle). Python runs as plain `python3` (sibling imports need it; not `-I`).
+- Keep-warm (opt-in, per agent): click the Inspector's Cache tile (off, 1 h, 2 h, 4 h; each ping buys one cache lifetime, max 12 pings). Engine is
+  `sheet-side-ranch/warm.js` (shared key `ranch.warm`), so it runs with the Inspector closed and the window hidden. This is the ONE thing in the ranch
+  setup that messages an agent: `hc send` of a fixed "reply ok" line, only to an agent that is done/idle (re-checked with `hc get`), not focused, not red,
+  not already expired, in the last 5 min (1 h cache) or last minute (5 min cache), 90 s apart. NOT yet seen sending a ping end to end. Cache expiry
+  comes from the transcript tail (`ranch.cache`: address -> {until, ttl}).
 - Shared state: `sheet-side-ranch` writes `ranch.ctx` (address -> tokens) and `ranch.zone` (address -> green|amber|red) with
   `setShared`; the board reads both and holds no limits. The poller reads a 256 KB transcript tail first, 3 MB only if needed.
 - Decisions: Herdr gives no "waiting for you" signal, so idle agents are not guessed at (a text heuristic was tried and removed).

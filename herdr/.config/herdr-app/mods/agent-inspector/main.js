@@ -6,7 +6,7 @@
 // Data: ./inspect.py (local transcripts only).
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { exec, appHome, focused, agents, panes, theme, run, home, settings, shared, layout, window } from "herdr";
+import { exec, appHome, focused, agents, panes, theme, run, home, settings, shared, setShared, layout, window } from "herdr";
 import { TS, SPACE, C, tint, icon, statusMark } from "./ui.js";
 import { agentName } from "./agentname.js";
 
@@ -52,6 +52,16 @@ export default class AgentInspector extends View {
 
   // The zone of the shown agent, as published by the sidebar's poller (sheet-side-ranch/ctx.js): the limits live only there.
   zone() { const z = shared("ranch.zone")?.[this.addr]; return z === "green" || z === "amber" || z === "red" ? z : null; }
+  // Keep-warm (engine: sheet-side-ranch/warm.js, which does the sending). Click the Cache tile: off -> 1 h -> 2 h -> 4 h -> off.
+  // Each ping buys one cache lifetime (1 h or 5 min), capped at 12 pings.
+  warmOf() { return shared("ranch.warm")?.[this.addr] ?? null; }
+  warmCycle(d) {
+    const all = { ...(shared("ranch.warm") ?? {}) }, w = all[this.addr];
+    const next = !w ? 1 : w.hours === 1 ? 2 : w.hours === 2 ? 4 : 0;
+    if (!next) delete all[this.addr];
+    else all[this.addr] = { hours: next, until: Date.now() / 1000 + next * 3600, left: Math.min(12, Math.ceil((next * 3600) / (d.cache_ttl || 300))) };
+    setShared("ranch.warm", all);
+  }
   recentCost(d) {
     const c = (d?.turns ?? []).map((x) => x.sum?.cost).filter((v) => v != null);
     return c.length ? `~${money(c.reduce((n, v) => n + v, 0))}` : null;
@@ -705,7 +715,14 @@ export default class AgentInspector extends View {
         .child(tile("Recent cost", this.recentCost(d), null, "Estimated from token prices over the recent turns shown in Trace (approximate; prices are hardcoded)"))
         .child(d?.agent === "codex"
           ? tile("Cached in", k(d.cache_read), null, "Input tokens served from cache across the session")
-          : tile("Cache", left == null ? null : left > 0 ? dur(left) : "expired", left != null && left <= 0 ? st.working : left != null ? st.done : null, `Prompt cache TTL ${(d?.cache_ttl ?? 300) / 60} min after the last reply`)),
+          : (() => {
+            const w = d?.ok ? this.warmOf() : null;
+            const tip = `Prompt cache TTL ${(d?.cache_ttl ?? 300) / 60} min after the last reply. Click to keep it warm while you're away (off, 1 h, 2 h, 4 h): `
+              + "Herdr sends the agent a tiny ping shortly before the cache expires, only while it is idle and not red. Each ping is a real turn."
+              + (w ? ` On: ${w.left} ping${w.left === 1 ? "" : "s"} left, until ${clock(w.until)}.` : "");
+            const el = tile(w ? `Cache · warm ${w.left}` : "Cache", left == null ? null : left > 0 ? dur(left) : "expired", left != null && left <= 0 ? st.working : left != null ? st.done : null, tip);
+            return d?.ok ? el.cursor_pointer().on_click((_e, cx) => { this.warmCycle(d); cx.notify(); }) : el;
+          })()),
     ];
   }
 

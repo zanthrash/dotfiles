@@ -1,11 +1,12 @@
 diff --color '--color=never' -ruN a/agents.js b/agents.js
---- a/agents.js	2026-12-06 08:35:18.540920894 -0600
-+++ b/agents.js	2026-12-06 08:35:18.545800931 -0600
-@@ -1,11 +1,21 @@
+--- a/agents.js	2026-12-06 08:36:52.220752998 -0600
++++ b/agents.js	2026-12-06 08:36:52.225722120 -0600
+@@ -1,11 +1,22 @@
  import { div, image, svg } from "gpui-kit";
  import { h_flex } from "gpui-base";
 -import { agents, terminals, panes, focused, spaces, hc, run, shared, setAgentOrder, window, layoutOptions } from "herdr";
 +import { ContextPoller, fmtTokens, zoneColor } from "./ctx.js";
++import { KeepWarm } from "./warm.js";
 +import { agents, terminals, panes, focused, spaces, hc, run, shared, setShared, setAgentOrder, window, layoutOptions } from "herdr";
  
  const rank = { blocked: 4, done: 3, working: 2, idle: 1 };
@@ -24,7 +25,7 @@ diff --color '--color=never' -ruN a/agents.js b/agents.js
  
  // Keep the same title rules as the shipped Agents list.
  const clean = s => (s ?? "").replace(/^(?:\[ [!.] \] |[✋⏳]\uFE0F?(?=\s)|(?!(?:\p{Emoji}\uFE0F|[#*]\u20E3))[^\p{L}\p{N}\p{Ps}\p{Pi}\p{Emoji_Presentation}])+/u, "").trim();
-@@ -90,6 +100,12 @@
+@@ -90,6 +101,15 @@
      if (!this.changed || typeof this.changed !== "object" || Array.isArray(this.changed)) this.changed = {};
  
      if (persist) cx.timer.every(30000, cx => { if (window()?.visible && agents().length) cx.notify(); });
@@ -33,11 +34,14 @@ diff --color '--color=never' -ruN a/agents.js b/agents.js
 +    if (persist) {
 +      cx.timer.after(1500, cx => this.ctx.refresh(cx, agents()));
 +      cx.timer.every(20000, cx => { if (window()?.visible) this.ctx.refresh(cx, agents()); });
++      // Keep-warm must keep running with the window hidden or the display asleep: someone who walked away is the point.
++      this.warm = new KeepWarm();
++      cx.timer.every(30000, cx => { if (this.warm.active()) { if (!window()?.visible) this.ctx.refresh(cx, agents()); this.warm.tick(); } });
 +    }
    }
  
    restorePins(all) {
-@@ -191,6 +207,8 @@
+@@ -191,6 +211,8 @@
        cx.notify();
      };
      const duration = age(now - this.changed[a.address].at);
@@ -46,7 +50,7 @@ diff --color '--color=never' -ruN a/agents.js b/agents.js
      const machine = a.address.includes("/") ? a.address.split("/")[0] : null;
      const pic = appIcon(a.program, 15, t);
      const full = byPriority || a.pinned;
-@@ -228,6 +246,10 @@
+@@ -228,6 +250,10 @@
              this.togglePin(a, cx);
            })
            .child(svg(`mods/workspace-chrome/${a.pinned ? "pin-off" : "pin"}.svg`).size(13))))
@@ -57,7 +61,7 @@ diff --color '--color=never' -ruN a/agents.js b/agents.js
        .when(this.hovered !== a.address, el => el.child(div().flex_none().text_size(11.5).text_color(t.dim).child(duration)))
        .child(mark(t, a.status, byPriority && !a.pinned));
    }
-@@ -280,11 +302,19 @@
+@@ -280,11 +306,19 @@
      this.track(list, now);
      const top = list.filter(a => rail || a.pinned || !nested.has(a.address)).map(a => ({ agent: a, state: status(a) }));
      const byPriority = !groupedBySpace();
@@ -80,7 +84,7 @@ diff --color '--color=never' -ruN a/agents.js b/agents.js
  
      const ordered = [...pinned, ...rest];
      setAgentOrder(ordered.map(({ agent }) => agent.address));
-@@ -307,7 +337,7 @@
+@@ -307,7 +341,7 @@
      }
      return groups.flatMap(({ id, label, members, state }) => {
        const idle = state === "idle";
@@ -91,8 +95,8 @@ diff --color '--color=never' -ruN a/agents.js b/agents.js
          .text_color(idle ? t.muted : t[state] ?? t.dim).child(div().font_medium().truncate().child(label))
 diff --color '--color=never' -ruN a/ctx.js b/ctx.js
 --- a/ctx.js	1969-12-31 18:00:00.000000000 -0600
-+++ b/ctx.js	2026-12-06 08:35:18.546706029 -0600
-@@ -0,0 +1,104 @@
++++ b/ctx.js	2026-12-06 08:36:52.226667677 -0600
+@@ -0,0 +1,108 @@
 +// ranch: context size per Claude Code agent, in tokens (exact; the window isn't in the transcript).
 +// Reads, read-only: `hc get` (foreground pid), ~/.claude/sessions/<pid>.json (sessionId only), and the
 +// tail of ~/.claude/projects/*/<sessionId>.jsonl. Only the last assistant message's token counts are kept;
@@ -139,11 +143,12 @@ diff --color '--color=never' -ruN a/ctx.js b/ctx.js
 +    const st = await exec("stat", ["-f", "%z:%m", path], { timeout: 5000 });
 +    const sig = st.stdout.trim();
 +    const had = this.seen.get(sid);
-+    if (had?.sig === sig) return had.tokens;
-+    let tokens = had?.tokens ?? null;
++    if (had?.sig === sig) return had;
++    let tokens = had?.tokens ?? null, at = had?.at ?? null, ttl = had?.ttl ?? 300; // prompt cache: 5 min, or 1 h once a 1 h write shows up
 +    for (const bytes of TAIL_BYTES) {
 +      const tail = await exec("tail", ["-c", bytes, path], { timeout: 20000 });
 +      const lines = tail.stdout.split("\n");
++      if (/"ephemeral_1h_input_tokens":\s*[1-9]/.test(tail.stdout)) ttl = 3600;
 +      let found = false;
 +      for (let i = lines.length - 1; i > 0; i--) { // [0] may be cut mid-line
 +        const l = lines[i];
@@ -153,14 +158,16 @@ diff --color '--color=never' -ruN a/ctx.js b/ctx.js
 +          const u = o.type === "assistant" && !o.isSidechain ? o.message?.usage : null;
 +          if (!u) continue;
 +          tokens = (u.input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0);
++          at = Date.parse(o.timestamp) / 1000 || at; // when the prompt cache was last touched
 +          found = true;
 +          break;
 +        } catch {}
 +      }
 +      if (found || Number(sig.split(":")[0]) <= Number(bytes)) break; // found one, or that read covered the whole file
 +    }
-+    this.seen.set(sid, { sig, tokens });
-+    return tokens;
++    const res = { sig, tokens, at, ttl };
++    this.seen.set(sid, res);
++    return res;
 +  }
 +
 +  // One agent at a time, so a long list never runs many processes at once.
@@ -168,21 +175,22 @@ diff --color '--color=never' -ruN a/ctx.js b/ctx.js
 +    if (this.busy) return;
 +    this.busy = true;
 +    cx.spawn(async cx => {
-+      const out = {};
++      const out = {}, cache = {};
 +      try {
 +        for (const a of list) {
 +          if (a.address.includes("/")) continue; // another machine
 +          try {
 +            const sid = await this.sessionOf(a.address);
-+            const tokens = sid ? await this.tokensOf(sid) : null;
-+            if (tokens != null) out[a.address] = tokens;
++            const r = sid ? await this.tokensOf(sid) : null;
++            if (r?.tokens != null) out[a.address] = r.tokens;
++            if (r?.at) cache[a.address] = { until: r.at + r.ttl, ttl: r.ttl }; // for keep-warm and the inspector's countdown
 +          } catch {}
 +        }
 +        // One definition of the zones, published for every view (sidebar, board): address -> "green" | "amber" | "red".
 +        const zones = {};
 +        for (const [addr, n] of Object.entries(out)) zones[addr] = zoneOf(n);
-+        const json = JSON.stringify([out, zones]);
-+        if (json !== this.last) { this.last = json; setShared("ranch.ctx", out); setShared("ranch.zone", zones); setShared("ranch.limits", { warn: CTX_WARN, hot: CTX_HOT }); cx.notify(); }
++        const json = JSON.stringify([out, zones, cache]);
++        if (json !== this.last) { this.last = json; setShared("ranch.ctx", out); setShared("ranch.zone", zones); setShared("ranch.limits", { warn: CTX_WARN, hot: CTX_HOT }); setShared("ranch.cache", cache); cx.notify(); }
 +      } finally { this.busy = false; }
 +    });
 +  }
@@ -198,8 +206,8 @@ diff --color '--color=never' -ruN a/ctx.js b/ctx.js
 +// Zone -> theme color. Green is ansi2, amber the "working" color, red the "blocked" color.
 +export const zoneColor = (t, z) => (z === "red" ? t.blocked : z === "amber" ? t.working : t.ansi2 ?? t.done);
 diff --color '--color=never' -ruN a/main.js b/main.js
---- a/main.js	2026-12-06 08:35:18.541865410 -0600
-+++ b/main.js	2026-12-06 08:35:18.546975742 -0600
+--- a/main.js	2026-12-06 08:36:52.221664138 -0600
++++ b/main.js	2026-12-06 08:36:52.226901431 -0600
 @@ -1,7 +1,7 @@
  import { View, div, image } from "gpui-kit";
  import { h_flex, v_flex, ScrollHandle } from "gpui-base";
@@ -250,8 +258,8 @@ diff --color '--color=never' -ruN a/main.js b/main.js
          .child(div().id("sheet-agents-expand").text_color(t.dim).hover(s => s.text_color(t.foreground)).tooltip("Expand sidebar")
            .on_click(toggleSidebar).child("»"))));
 diff --color '--color=never' -ruN a/mod.json b/mod.json
---- a/mod.json	2026-12-06 08:35:18.541383568 -0600
-+++ b/mod.json	2026-12-06 08:35:18.546220605 -0600
+--- a/mod.json	2026-12-06 08:36:52.221177005 -0600
++++ b/mod.json	2026-12-06 08:36:52.226157794 -0600
 @@ -1 +1,7 @@
 -{ "place": "none" }
 +{
@@ -263,8 +271,8 @@ diff --color '--color=never' -ruN a/mod.json b/mod.json
 +}
 \ No newline at end of file
 diff --color '--color=never' -ruN a/spaces.js b/spaces.js
---- a/spaces.js	2026-12-06 08:35:18.541158773 -0600
-+++ b/spaces.js	2026-12-06 08:35:18.546012559 -0600
+--- a/spaces.js	2026-12-06 08:36:52.220977836 -0600
++++ b/spaces.js	2026-12-06 08:36:52.225949582 -0600
 @@ -350,7 +350,7 @@
    }
  
@@ -274,3 +282,52 @@ diff --color '--color=never' -ruN a/spaces.js b/spaces.js
    }
  
    orderingDue(now, ms) {
+diff --color '--color=never' -ruN a/warm.js b/warm.js
+--- a/warm.js	1969-12-31 18:00:00.000000000 -0600
++++ b/warm.js	2026-12-06 08:36:52.227792570 -0600
+@@ -0,0 +1,45 @@
++// ranch: keep-warm. Opt-in per agent, set from the Inspector's Cache tile (shared key `ranch.warm`:
++// { [address]: { until: epoch s, left: pings remaining } }). It SENDS A MESSAGE to the agent, so it is deliberately narrow:
++//  - only an agent that is done/idle (checked again with `hc get` right before), never the focused one (you're there),
++//  - never in the red zone (clear or hand off instead), never once the cache has already expired (a ping would rewrite it),
++//  - only inside the last minutes of the cache's life, at most one ping per 90 s, at most `left` pings, and not after `until`.
++// `hc send` itself waits for a person's unfinished draft. Each ping is a real (tiny) turn: it reads the whole context once.
++import { agents, hc, shared, setShared, focused } from "herdr";
++
++const PING = "(keep-warm ping from Herdr: reply with the single word ok and do nothing else)";
++
++export class KeepWarm {
++  constructor() { this.sending = false; }
++
++  active() { return Object.keys(shared("ranch.warm") ?? {}).length > 0; }
++
++  async tick() {
++    if (this.sending) return;
++    const warm = shared("ranch.warm") ?? {};
++    const addrs = Object.keys(warm);
++    if (!addrs.length) return;
++    this.sending = true;
++    try {
++      const now = Date.now() / 1000;
++      const next = { ...warm };
++      let changed = false;
++      const list = agents();
++      for (const addr of addrs) {
++        const w = warm[addr], a = list.find((x) => x.address === addr);
++        if (!a || addr.includes("/") || !w || now > w.until || w.left <= 0) { delete next[addr]; changed = true; continue; }
++        const c = shared("ranch.cache")?.[addr];
++        if (!c || shared("ranch.zone")?.[addr] === "red" || focused()?.terminal === addr) continue;
++        const remaining = c.until - now, lead = c.ttl >= 3600 ? 300 : 60;
++        if (remaining <= 0 || remaining > lead || now - (w.last ?? 0) < 90) continue;
++        if (a.status !== "done" && a.status !== "idle") continue;
++        const g = await hc(["get", addr, "--json"]); // fresh: it may have started working since the list was read
++        let state = null;
++        try { state = JSON.parse(g.stdout).status?.state; } catch {}
++        if (state !== "done" && state !== "idle") continue;
++        const r = await hc(["send", addr, PING]);
++        if (r.code === 0) { next[addr] = { ...w, left: w.left - 1, last: now }; changed = true; }
++      }
++      if (changed) setShared("ranch.warm", next);
++    } finally { this.sending = false; }
++  }
++}
