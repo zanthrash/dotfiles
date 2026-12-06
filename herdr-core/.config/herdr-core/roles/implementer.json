@@ -1,0 +1,11 @@
+{
+  "permissions": {
+    "deny": [
+      "Bash(hc run:*)",
+      "Bash(hc kill:*)",
+      "Bash(hc rm:*)",
+      "Bash(hc interrupt:*)",
+      "Bash(git push:*)"
+    ]
+  }
+}

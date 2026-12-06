@@ -150,3 +150,10 @@ The skill shrinks to: how to plan, how to read a report, when to escalate. Every
 - petekp/coordinator: `delegate_cap.py` and `sweep.py` were not read in full. Nothing was run.
 - Worker-count and cost claims are from Anthropic's research post (research tasks), not measured here.
 - I did not run `Workflow`; the assessment is from its tool description.
+
+## Status (2026-12-06, branch feat/role-settings)
+
+- Rank 1 done in a prototype: `path` renamed `wtpath` in SKILL.md, with a note on reserved zsh names.
+- Rank 2 prototyped: `herdr-core/.config/herdr-core/roles/{reviewer,implementer,implementer-auto}.json`, wired into the templates with `claude --settings ~/.config/herdr-core/roles/<role>.json` (`hc` expands `~` and `$HOME` in a template command). Needs `stow herdr-core` before use.
+- Reviewer: Edit/Write are not denied outright (a deny cannot be re-allowed for `.herdr-review/`); only `Edit(.herdr-review/**)` is allowed, so other writes fall to ask (denied when headless). Bash can still write files; this is not a sandbox.
+- Not done: Stop hook (rank 3), reviewer-codex, permission-mode origin.

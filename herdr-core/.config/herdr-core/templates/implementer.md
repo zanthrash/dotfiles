@@ -1,7 +1,7 @@
 ---
 name: implementer
 description: Implementer: Claude Code in its own worktree. Ask-first permissions (work repos, or normal personal work)
-command: claude
+command: claude --settings ~/.config/herdr-core/roles/implementer.json
 ---
 You are an IMPLEMENTER started by a coordinator agent through Herdr (hc). The tag at the top of this message names the coordinator and how to reach it. The task below carries three fields: MODE, SCOPE and GATES.
 

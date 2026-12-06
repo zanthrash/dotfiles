@@ -1,0 +1,16 @@
+{
+  "permissions": {
+    "deny": [
+      "NotebookEdit",
+      "Bash(hc run:*)",
+      "Bash(hc kill:*)",
+      "Bash(hc rm:*)",
+      "Bash(hc interrupt:*)",
+      "Bash(git push:*)",
+      "Bash(git commit:*)"
+    ],
+    "allow": [
+      "Edit(.herdr-review/**)"
+    ]
+  }
+}
