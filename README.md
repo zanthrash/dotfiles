@@ -76,7 +76,7 @@ creates the Herdr space together.
   commits) or `auto` (as normal, then push a draft PR; personal repos only).
 - A separate reviewer agent attacks the change before anything is pushed; the implementer fixes or pushes back.
 
-Details: [docs/herdr-coordinator.md](docs/herdr-coordinator.md).
+Details: [docs/herdr-coordinator.md](docs/herdr-coordinator.md). Day-to-day usage: [docs/herdr-playbook.md](docs/herdr-playbook.md).
 
 ---
 
