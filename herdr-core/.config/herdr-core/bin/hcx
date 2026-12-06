@@ -404,6 +404,8 @@ def _start(a, stack):
         print(f"# once per repo, if missing: append .herdr-review/ to {os.path.join(repo.common, 'info', 'exclude')}")
         for c in commands():
             print("+ " + shlex.join(c))
+        print(f"# then, once the worker is adopted into the tab (polling herdr-app ls), close the throwaway shell: "
+              f"herdr-app do pane.close --pane <pane of the space.new terminal>")
         print(f"# then write {store.path(a.slug)} (planned -> started); no files were changed by this dry run")
         return 1 if problems else 0
     ensure_exclude(repo)
@@ -416,6 +418,7 @@ def _start(a, stack):
     space, tab = ident(out.get("space")), ident(out.get("tab"))
     if not space or not tab:
         raise Fail(f"herdr-app space.new gave no space/tab ids: {out}; worktree {wtpath} exists, no state written")
+    shell_term = ident(out.get("terminal"))
     task.update(space=space, tab=tab)
     with store.lock():
         transition(task, "planned", "worktree and space created")
@@ -433,11 +436,56 @@ def _start(a, stack):
         transition(task, "started", f"worker {d.get('address') or worker} started")
         store.write(task)
     print(f"started {worker} ({task['address']}) in {wtpath}; space {space}; template {template}")
+    warn = drop_shell(shell_term, task["address"]) if shell_term else \
+        "WARNING: space.new returned no terminal id; the throwaway shell pane was not closed"
+    if warn:
+        print(warn)
     if sent is not True:
         print(f"WARNING: first_message.sent is {sent!r} ({reason}); the task may NOT have arrived. "
               f"Run: hc read {worker}. Do not answer trust/sign-in dialogs; do not blindly resend.")
         return 2
     return 0
+
+
+def env_float(name, default):
+    try:
+        return max(0.0, float(os.environ.get(name, default)))
+    except ValueError:
+        return default
+
+
+def drop_shell(shell_term, worker_addr):
+    """Close the throwaway shell pane space.new made, once the worker has been adopted into its tab.
+
+    hc run adopts the worker asynchronously, so poll `herdr-app ls` until the tab holds the worker AND at
+    least two panes; only then close the pane of the terminal space.new returned. Never closes anything
+    else; returns a warning string on any problem (the start itself must not fail), else None."""
+    timeout = env_float("HCX_SHELL_POLL_TIMEOUT", 10.0)
+    interval = env_float("HCX_SHELL_POLL_INTERVAL", 0.5)
+    deadline = time.monotonic() + timeout
+    pane = None
+    while True:
+        p = run(["herdr-app", "ls"], check=False)
+        try:
+            data = parse_json(p.stdout) if p.returncode == 0 else {}
+        except Fail:
+            data = {}
+        for sp in (data.get("spaces") or []) if isinstance(data, dict) else []:
+            for tab in (sp.get("tabs") or []):
+                terms = [t for t in (tab.get("terminals") or []) if isinstance(t, dict)]
+                mine = [t for t in terms if t.get("terminal") == shell_term]
+                if mine and len(terms) >= 2 and (not worker_addr or any(t.get("terminal") == worker_addr for t in terms)):
+                    pane = mine[0].get("pane")
+        if pane or time.monotonic() >= deadline:
+            break
+        time.sleep(interval)
+    if not pane:
+        return (f"WARNING: worker was not adopted into the space tab within {timeout:g}s; shell terminal "
+                f"{shell_term} left open (close it by hand if you do not want it)")
+    p = run(["herdr-app", "do", "pane.close", "--pane", pane], check=False)
+    if p.returncode != 0:
+        return f"WARNING: pane.close {pane} failed ({(p.stderr or p.stdout).strip()[:150]}); shell left open"
+    return None
 
 
 def cmd_review(a):

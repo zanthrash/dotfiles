@@ -25,7 +25,7 @@ in that space as a real pane, with the caller as parent and `die_with_parent: fa
 
 ## Operating model
 
-1. One space per worktree, made by `wt` (keeps `copy-ignored`), not by Herdr's New-worktree dialog.
+1. One space per worktree, made by `wt` (keeps `copy-ignored`), not by Herdr's New-worktree dialog. `hcx start` closes the throwaway shell pane `space.new` creates once the worker is adopted into the tab, so the tab holds just the worker (and later the reviewer); open a shell there on demand.
 2. One coordinator per task list; never a global one (72 worktrees would recreate the context blowup). You are the cross-repo layer.
 3. Coordinator takes in short reports and file paths only; keeps a ledger in `.git/herdr-coordinator/` so a context reset loses nothing.
 4. Per-task mode: `strict` (plan, then approval), `normal` (stop at local commits), `auto` (draft PR, personal only).

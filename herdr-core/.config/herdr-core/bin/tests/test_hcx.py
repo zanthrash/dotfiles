@@ -234,6 +234,54 @@ class StartTests(Base):
         self.assertEqual(self.task()["state"], "failed")
         self.assertTrue(os.path.isdir(self.task()["wtpath"]))
 
+    def closes(self):
+        return [c for c in self.calls("herdr-app") if c[:2] == ["do", "pane.close"]]
+
+    FAST = {"HCX_SHELL_POLL_TIMEOUT": "2", "HCX_SHELL_POLL_INTERVAL": "0.01"}
+
+    def start_env(self, **env):
+        return self.hcx("start", "--repo", self.repo, "--slug", "s1", "--branch", "feat/s1", "--mode", "normal",
+                        "--task", "t", "--gates", "g", env=dict(self.FAST, **env))
+
+    def test_shell_pane_closed_after_worker_adopted(self):
+        p = self.start_env()
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertEqual(self.closes(), [["do", "pane.close", "--pane", "p:t50"]])
+        self.assertNotIn("WARNING", p.stdout)
+
+    def test_late_adoption_still_closes_shell(self):
+        p = self.start_env(FAKE_ADOPT_AFTER="4")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertGreaterEqual(len(self.calls("herdr-app", "ls")), 5)
+        self.assertEqual(self.closes(), [["do", "pane.close", "--pane", "p:t50"]])
+
+    def test_worker_never_adopted_warns_and_closes_nothing(self):
+        p = self.start_env(FAKE_ADOPT_AFTER="never", HCX_SHELL_POLL_TIMEOUT="0.2")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn("WARNING: worker was not adopted", p.stdout)
+        self.assertEqual(self.closes(), [])
+        self.assertEqual(self.task()["state"], "started")
+
+    def test_pane_close_failure_warns_and_keeps_exit_code(self):
+        p = self.start_env(FAKE_PANE_CLOSE_FAIL="1")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn("WARNING: pane.close", p.stdout)
+        p = self.hcx("start", "--repo", self.repo, "--slug", "s2", "--branch", "feat/s2", "--mode", "normal",
+                     "--task", "t", "--gates", "g", env=dict(self.FAST, FAKE_PANE_CLOSE_FAIL="1", FAKE_FIRST_SENT="false"))
+        self.assertEqual(p.returncode, 2)
+
+    def test_only_the_space_new_terminal_is_closed(self):
+        self.start_env()
+        panes = [c[c.index("--pane") + 1] for c in self.closes()]
+        self.assertEqual(panes, ["p:t50"])
+        self.assertFalse(any("adopt:" in x for x in panes))
+
+    def test_hc_run_failure_closes_nothing(self):
+        p = self.start_env(FAKE_HC_RUN_FAIL="1")
+        self.assertEqual(p.returncode, 1)
+        self.assertEqual(self.closes() + self.calls("herdr-app", "ls"), [])
+        self.assertEqual(self.task()["state"], "failed")
+
     def test_duplicate_slug_refused(self):
         self.start()
         self.terms([x for x in self.terms() if x["name"] != "w-s1"])   # so only the state file collides
@@ -274,6 +322,7 @@ class StartTests(Base):
         self.assertIn("+ hc run --bg --json --name w-s1", p.stdout)
         self.assertIn("implementer-auto", p.stdout)
         self.assertIn("herdr.role=worker", p.stdout)
+        self.assertRegex(p.stdout, r"(?m)^# .*pane\.close")
         self.assertEqual(self.calls("wt") + self.calls("herdr-app") + self.calls("hc", "run"), [])
         self.assertEqual(self.tree(), before)
         self.assertFalse(os.path.exists(self.state_dir()))
