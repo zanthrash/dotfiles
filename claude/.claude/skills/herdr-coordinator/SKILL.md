@@ -28,7 +28,10 @@ Re-read the relevant part if a flag below fails; do not guess.
 hc templates --json                 # need: implementer, reviewer (implementer-auto for auto mode)
 command -v codex || echo no-codex   # reviewer-codex only if codex exists; otherwise use reviewer
 echo $HC_TERMINAL_ID                # your address; workers report here
+for r in reviewer implementer implementer-auto; do test -f ~/.config/herdr-core/roles/$r.json || echo "missing role file $r"; done
 ```
+
+If any role file is missing, STOP and tell the human to run `stow herdr-core` (templates pass `claude --settings` those files and claude exits if one is absent).
 
 Keep a ledger so a context reset loses nothing: `$(git -C <repo> rev-parse --path-format=absolute --git-common-dir)/herdr-coordinator/<list-name>.md`
 with one row per task: slug, branch, worktree path, space id, worker name, mode, state, review round, last report.
@@ -51,7 +54,7 @@ wtpath=$(git -C <repo> worktree list --porcelain | awk -v b="refs/heads/<branch>
 herdr-app do space.new --name "<repo>:<slug>" --folder "$wtpath" --focus false   # -> {space, tab, terminal}
 ```
 
-Never name a shell variable `path`, `status` or `pwd` in zsh: `path` is tied to `PATH` and assigning it clobbers PATH (`status` and `pwd` are read-only or special too).
+Never name a shell variable `path`, `status` or `pwd` in zsh: `path` is tied to `PATH` and assigning it clobbers PATH; `status` is read-only.
 
 The space holds a plain shell for the human in that worktree; the worker joins the same tab.
 
