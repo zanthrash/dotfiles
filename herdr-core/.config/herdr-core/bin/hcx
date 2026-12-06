@@ -1,0 +1,641 @@
+#!/usr/bin/env python3
+"""hcx: deterministic driver for the herdr coordinator (hc + wt + herdr-app).
+
+Mechanics (cap, start, review rounds, state, status, ledger) live here; the
+coordinator agent keeps the judgment. Python 3.11+ stdlib only.
+
+Safety: never pushes, never deletes worktrees/branches, never kills terminals.
+Every external command is an argv list (no shell); untrusted text is one argv
+element. Mutating commands take --dry-run and print the exact commands.
+State: JSON per task under <git-common-dir>/herdr-coordinator/<list>/.
+"""
+import argparse
+import contextlib
+import fcntl
+import json
+import os
+import re
+import shlex
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+try:
+    import tomllib
+except ImportError:  # Python < 3.11
+    tomllib = None
+
+STATES = ("planned", "started", "awaiting-approval", "ready-for-review", "reviewing",
+          "changes", "approved", "done", "blocked", "escalated", "failed")
+QUIET_STATES = {"done", "failed"}                    # no flags raised for these
+OWES_REPORT = {"planned", "started", "changes"}      # worker should have reported by now
+MODES = ("strict", "normal", "auto")
+REVIEWERS = ("reviewer", "reviewer-codex")
+MAX_ROUNDS = 3
+CONFIG_NAME = ".herdr-coordinator.toml"
+CONFIG_KEYS = {"base_branch": str, "default_mode": str, "gates": str, "conventions": list,
+               "reviewer": str, "max_workers": int, "stuck_seconds": int}
+NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
+
+
+class Fail(Exception):
+    def __init__(self, msg, code=1):
+        super().__init__(msg)
+        self.code = code
+
+
+# ---------------------------------------------------------------- plumbing
+
+def run(argv, cwd=None, check=True):
+    """Run an argv list (never a shell string); return CompletedProcess."""
+    try:
+        p = subprocess.run(argv, cwd=cwd, capture_output=True, text=True)
+    except FileNotFoundError:
+        raise Fail(f"command not found: {argv[0]}")
+    if check and p.returncode != 0:
+        raise Fail(f"{shlex.join(argv)} failed ({p.returncode}): {(p.stderr or p.stdout).strip()}")
+    return p
+
+
+def git(repo, *args, check=True):
+    return run(["git", "-C", repo, *args], check=check)
+
+
+def parse_json(text):
+    text = text.strip()
+    try:
+        return json.loads(text)
+    except ValueError:
+        i = text.find("{")
+        if i < 0:
+            raise Fail(f"no JSON in output: {text[:200]!r}")
+        try:
+            return json.JSONDecoder().raw_decode(text[i:])[0]
+        except ValueError:
+            raise Fail(f"unparsable JSON output: {text[:200]!r}")
+
+
+def ident(v):
+    """An id that may be a bare string or an object with an id field."""
+    if isinstance(v, dict):
+        v = v.get("id")
+    return str(v) if v else None
+
+
+def atomic_write(path, text):
+    d = os.path.dirname(path)
+    fd, tmp = tempfile.mkstemp(dir=d, prefix=".tmp-", suffix=".part")
+    try:
+        with os.fdopen(fd, "w") as f:
+            f.write(text)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, path)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            os.unlink(tmp)
+        raise
+
+
+def check_name(value, what):
+    if not NAME_RE.match(value or ""):
+        raise Fail(f"REFUSED: bad {what} {value!r} (letters, digits, . _ -; must start with a letter or digit)")
+    if run(["git", "check-ref-format", f"refs/heads/{value}"], check=False).returncode != 0:
+        raise Fail(f"REFUSED: {what} {value!r} fails git check-ref-format")
+
+
+def check_branch(value):
+    if not value or value.startswith("-") or run(
+            ["git", "check-ref-format", f"refs/heads/{value}"], check=False).returncode != 0:
+        raise Fail(f"REFUSED: branch {value!r} fails git check-ref-format")
+
+
+# ---------------------------------------------------------------- repo, config, store
+
+class Repo:
+    def __init__(self, path):
+        self.path = os.path.abspath(path or os.getcwd())
+        p = git(self.path, "rev-parse", "--path-format=absolute", "--git-common-dir", check=False)
+        if p.returncode != 0:
+            raise Fail(f"not a git repository: {self.path}")
+        self.common = p.stdout.strip()
+        self.main = os.path.dirname(self.common) if os.path.basename(self.common) == ".git" else self.path
+
+    def config(self):
+        cfg = {"reviewer": "reviewer", "max_workers": 4, "stuck_seconds": 600, "conventions": []}
+        for base in (self.path, self.main):
+            f = os.path.join(base, CONFIG_NAME)
+            if os.path.isfile(f):
+                if tomllib is None:
+                    raise Fail("Python 3.11+ is required to read " + CONFIG_NAME)
+                try:
+                    with open(f, "rb") as fh:
+                        data = tomllib.load(fh)
+                except (OSError, tomllib.TOMLDecodeError) as e:
+                    raise Fail(f"{f}: {e}")
+                for k, v in data.items():
+                    if k not in CONFIG_KEYS:
+                        print(f"hcx: warning: unknown key {k!r} in {f}", file=sys.stderr)
+                    elif not isinstance(v, CONFIG_KEYS[k]) or isinstance(v, bool):
+                        raise Fail(f"{f}: {k} must be {CONFIG_KEYS[k].__name__}")
+                    else:
+                        cfg[k] = v
+                break
+        if cfg["reviewer"] not in REVIEWERS:
+            raise Fail(f"config reviewer must be one of {REVIEWERS}")
+        if cfg.get("default_mode") not in (None, *MODES):
+            raise Fail(f"config default_mode must be one of {MODES}")
+        if not all(isinstance(c, str) for c in cfg["conventions"]):
+            raise Fail("config conventions must be a list of strings")
+        return cfg
+
+
+class Store:
+    def __init__(self, repo, list_name):
+        check_name(list_name, "list name")
+        self.root = os.path.join(repo.common, "herdr-coordinator")
+        self.dir = os.path.join(self.root, list_name)
+        self.ledger_path = os.path.join(self.root, list_name + ".md")
+
+    def path(self, slug):
+        return os.path.join(self.dir, slug + ".json")
+
+    @contextlib.contextmanager
+    def lock(self):
+        os.makedirs(self.dir, exist_ok=True)
+        with open(os.path.join(self.dir, ".lock"), "w") as f:
+            fcntl.flock(f, fcntl.LOCK_EX)
+            yield
+
+    def read(self, slug):
+        try:
+            with open(self.path(slug)) as f:
+                return json.load(f)
+        except FileNotFoundError:
+            raise Fail(f"unknown task {slug!r} in {self.dir}")
+        except ValueError as e:
+            raise Fail(f"corrupt state file {self.path(slug)}: {e}")
+
+    def all(self):
+        if not os.path.isdir(self.dir):
+            return []
+        return [self.read(n[:-5]) for n in sorted(os.listdir(self.dir)) if n.endswith(".json")]
+
+    def write(self, task):
+        os.makedirs(self.dir, exist_ok=True)
+        atomic_write(self.path(task["slug"]), json.dumps(task, indent=2, sort_keys=True) + "\n")
+
+
+def transition(task, state, note=None, **extra):
+    now = int(time.time())
+    task.setdefault("history", []).append({"ts": now, "from": task.get("state"), "to": state, "note": note or ""})
+    task["state"] = state
+    task["updated"] = now
+    if note:
+        task["last"] = note
+    task.update(extra)
+
+
+# ---------------------------------------------------------------- hc helpers
+
+def coordinator_id():
+    cid = os.environ.get("HC_TERMINAL_ID", "")
+    if not cid:
+        raise Fail("REFUSED: HC_TERMINAL_ID is not set (run hcx from the coordinator's hc terminal)")
+    return cid
+
+
+def hc_get(name):
+    p = run(["hc", "get", name], check=False)
+    if p.returncode != 0:
+        return None
+    try:
+        d = parse_json(p.stdout)
+    except Fail:
+        return None
+    return None if "error" in d else d
+
+
+def status_of(d):
+    """hc get gives status as {app,msg,state}; hc ls gives a plain string."""
+    s = d.get("status")
+    if isinstance(s, dict):
+        return s.get("state") or "unknown", s.get("msg") or ""
+    return (s or "unknown"), ""
+
+
+def guard_caller():
+    """Workers and reviewers must not start agents through the driver."""
+    cid = coordinator_id()
+    me = hc_get(cid)
+    if me is None:
+        raise Fail(f"REFUSED: cannot read my own terminal {cid} (hc get failed)")
+    template = me.get("template") or ""
+    role = (me.get("labels") or {}).get("herdr.role", "")
+    if template.startswith(("implementer", "reviewer")) or role in ("worker", "reviewer"):
+        raise Fail(f"REFUSED: {cid} runs as {template or role}; only the coordinator may start agents")
+    return cid
+
+
+def count_workers(cid):
+    p = run(["hc", "ls", "--json", "--label", "herdr.role=worker", "--label", f"herdr.coordinator={cid}"])
+    terms = parse_json(p.stdout).get("terminals", [])
+    return sum(1 for t in terms if t.get("state", "live") == "live")
+
+
+def first_message(d):
+    """(sent, reason) from hc run --json; sent is None when hc gave no first_message."""
+    fm = d.get("first_message")
+    return (fm.get("sent"), fm.get("reason")) if isinstance(fm, dict) else (None, "first_message missing from hc output")
+
+
+def labels_for(role, task, round_, cid):
+    pairs = [("herdr.role", role), ("herdr.task", task["slug"]), ("herdr.mode", task["mode"]),
+             ("herdr.round", str(round_)), ("herdr.coordinator", cid),
+             ("herdr.space", task["space"]), ("herdr.tab", task["tab"])]
+    out = []
+    for k, v in pairs:
+        out += ["--label", f"{k}={v}"]
+    return out
+
+
+# ---------------------------------------------------------------- commands
+
+def worktree_for(repo, branch):
+    out = git(repo.path, "worktree", "list", "--porcelain").stdout
+    cur = None
+    for line in out.splitlines():
+        if line.startswith("worktree "):
+            cur = line[9:]
+        elif line == f"branch refs/heads/{branch}":
+            return cur
+    return None
+
+
+def ensure_exclude(repo):
+    ex = os.path.join(repo.common, "info", "exclude")
+    os.makedirs(os.path.dirname(ex), exist_ok=True)
+    try:
+        with open(ex) as f:
+            if ".herdr-review/" in f.read().splitlines():
+                return
+    except FileNotFoundError:
+        pass
+    with open(ex, "a") as f:
+        f.write(".herdr-review/\n")
+
+
+def check_guards(cid_fn, dry, problems):
+    """Run a guard; in dry-run record the refusal instead of aborting."""
+    try:
+        return cid_fn()
+    except Fail as e:
+        if not dry:
+            raise
+        problems.append(str(e))
+        return None
+
+
+def cmd_start(a):
+    repo = Repo(a.repo)
+    cfg = repo.config()
+    check_name(a.slug, "slug")
+    check_branch(a.branch)
+    mode = a.mode or cfg.get("default_mode")
+    if mode not in MODES:
+        raise Fail("REFUSED: no mode (pass --mode strict|normal|auto; no default for work repos)")
+    gates = a.gates or cfg.get("gates")
+    if not gates:
+        raise Fail("REFUSED: no GATES (pass --gates or set gates in " + CONFIG_NAME + ")")
+    store = Store(repo, a.list)
+    if os.path.exists(store.path(a.slug)):
+        raise Fail(f"REFUSED: task {a.slug!r} already exists in list {a.list!r}")
+    problems = []
+    cid = check_guards(guard_caller, a.dry_run, problems)
+    cap = cfg["max_workers"]
+    n = count_workers(cid) if cid else 0
+    if cid and n >= cap:
+        problems.append(f"REFUSED: {n} live workers for coordinator {cid} (max_workers={cap}); wait for one to finish")
+        if not a.dry_run:
+            raise Fail(problems[-1])
+    template = "implementer-auto" if mode == "auto" else "implementer"
+    base = cfg.get("base_branch")
+    scope = a.scope or "the files this task needs; keep the diff focused"
+    conv = ("; Conventions: " + ", ".join(cfg["conventions"])) if cfg["conventions"] else ""
+    msg = (f"Coordinator: {cid or '<coordinator>'}. MODE: {mode}. SCOPE: {scope}. GATES: {gates}. "
+           f"TASK: {a.task}. Ticket: none.{conv}")
+    worker = f"w-{a.slug}"
+    task = {"slug": a.slug, "list": a.list, "repo": repo.main, "branch": a.branch, "base": base, "mode": mode,
+            "worker": worker, "reviewer": f"r-{a.slug}", "round": 0, "task": a.task, "scope": scope,
+            "gates": gates, "coordinator": cid, "space": "<space>", "tab": "<tab>", "wtpath": "<wtpath>",
+            "template": template, "state": None, "history": []}
+
+    def commands():
+        wt = ["wt", "-C", repo.main, "switch", "--create", a.branch, "--no-cd"] + (["--base", base] if base else [])
+        space = ["herdr-app", "do", "space.new", "--name", f"{os.path.basename(repo.main)}:{a.slug}",
+                 "--folder", task["wtpath"], "--focus", "false"]
+        hcrun = (["hc", "run", "--bg", "--json", "--name", worker, "--cwd", task["wtpath"], "--outlive-parent"]
+                 + labels_for("worker", task, 0, cid or "<coordinator>") + [template, msg])
+        return wt, space, hcrun
+
+    if a.dry_run:
+        for p in problems:
+            print(p)
+        if not problems:
+            print(f"guard ok (caller {cid} is not a worker/reviewer); cap {n}/{cap}; template {template}")
+        print(f"# once per repo, if missing: append .herdr-review/ to {os.path.join(repo.common, 'info', 'exclude')}")
+        for c in commands():
+            print("+ " + shlex.join(c))
+        print(f"# then write {store.path(a.slug)} (planned -> started); no files were changed by this dry run")
+        return 1 if problems else 0
+    ensure_exclude(repo)
+    run(commands()[0])
+    wtpath = worktree_for(repo, a.branch)
+    if not wtpath:
+        raise Fail(f"wt created no worktree for {a.branch}")
+    task["wtpath"] = wtpath
+    out = parse_json(run(commands()[1]).stdout)
+    space, tab = ident(out.get("space")), ident(out.get("tab"))
+    if not space or not tab:
+        raise Fail(f"herdr-app space.new gave no space/tab ids: {out}; worktree {wtpath} exists, no state written")
+    task.update(space=space, tab=tab)
+    with store.lock():
+        transition(task, "planned", "worktree and space created")
+        store.write(task)
+        p = run(commands()[2], check=False)
+        if p.returncode != 0:
+            transition(task, "failed", "hc run failed: " + (p.stderr or p.stdout).strip()[:200])
+            store.write(task)
+            raise Fail(f"hc run failed; worktree {wtpath} and space {space} remain (hcx never deletes): "
+                       f"{(p.stderr or p.stdout).strip()}")
+        d = parse_json(p.stdout)
+        sent, reason = first_message(d)
+        task["address"] = d.get("address")
+        task["first_message_sent"] = sent
+        transition(task, "started", f"worker {d.get('address') or worker} started")
+        store.write(task)
+    print(f"started {worker} ({task['address']}) in {wtpath}; space {space}; template {template}")
+    if sent is not True:
+        print(f"WARNING: first_message.sent is {sent!r} ({reason}); the task may NOT have arrived. "
+              f"Run: hc read {worker}. Do not answer trust/sign-in dialogs; do not blindly resend.")
+        return 2
+    return 0
+
+
+def cmd_review(a):
+    repo = Repo(a.repo)
+    cfg = repo.config()
+    store = Store(repo, a.list)
+    task = store.read(a.slug)
+    problems = []
+    cid = check_guards(guard_caller, a.dry_run, problems)
+    rnd = task["round"] + 1
+    if rnd > MAX_ROUNDS:
+        problems.append(f"REFUSED: round {rnd} exceeds max {MAX_ROUNDS}; escalate to the human with both positions")
+    reviewer_t = cfg["reviewer"]
+    if reviewer_t == "reviewer-codex" and shutil.which("codex") is None:
+        problems.append("REFUSED: config reviewer is reviewer-codex but codex is not on PATH")
+    wtpath, rname, worker = task["wtpath"], task["reviewer"], task["worker"]
+    existing = hc_get(rname)
+    live = bool(existing) and existing.get("state", "live") == "live"
+    if existing and not live:
+        problems.append(f"REFUSED: terminal {rname} exists but is {existing.get('state')!r}; remove it yourself "
+                        f"(hc rm {rname}) and rerun; hcx never kills or removes terminals")
+    if problems and not a.dry_run:
+        raise Fail(problems[0])
+    if task["state"] != "ready-for-review":
+        print(f"note: task state is {task['state']!r}, not 'ready-for-review'", file=sys.stderr)
+    base = task.get("base") or cfg.get("base_branch") or "main"
+    findings = os.path.join(wtpath, ".herdr-review", f"round-{rnd}.md")
+    conv = ", ".join(cfg["conventions"]) or "CLAUDE.md, AGENTS.md, CONTRIBUTING if present"
+    if live:
+        cmds = [["hc", "send", rname, f"Round {rnd}: re-review; judge each PUSHBACK (ACCEPTED/STANDS). Write {findings}."],
+                ["hc", "label", rname, f"herdr.round={rnd}"]]
+    else:
+        prev = "" if rnd == 1 else (f" Previous rounds and responses are in "
+                                    f"{os.path.join(wtpath, '.herdr-review')}; judge each PUSHBACK.")
+        rmsg = (f"Worktree: {wtpath}. Base: {base}. Spec: {task['task']}. Write findings to {findings}. "
+                f"Repo conventions: {conv}.{prev}")
+        cmds = [["hc", "run", "--bg", "--json", "--name", rname, "--cwd", wtpath, "--outlive-parent"]
+                + labels_for("reviewer", task, rnd, cid or "<coordinator>") + [reviewer_t, rmsg]]
+    cmds.append(["hc", "label", worker, f"herdr.round={rnd}"])
+    if a.dry_run:
+        for p in problems:
+            print(p)
+        if not problems:
+            print(f"guard ok; round {rnd}/{MAX_ROUNDS}; reviewer {'is live, will be messaged' if live else 'will start'} ({reviewer_t})")
+        for c in cmds:
+            print("+ " + shlex.join(c))
+        print(f"# then record round={rnd} state=reviewing in {store.path(a.slug)}; no files were changed by this dry run")
+        return 1 if problems else 0
+    os.makedirs(os.path.dirname(findings), exist_ok=True)
+    sent = True
+    for c in cmds:
+        p = run(c)
+        if c[1] == "run":
+            sent, _ = first_message(parse_json(p.stdout))
+    with store.lock():
+        task = store.read(a.slug)
+        transition(task, "reviewing", f"round {rnd} started", round=rnd)
+        store.write(task)
+    print(f"round {rnd}: reviewer {rname} {'messaged' if live else 'started'}; findings -> {findings}")
+    if sent is not True:
+        print(f"WARNING: reviewer first_message.sent is {sent!r}; run: hc read {rname}")
+        return 2
+    return 0
+
+
+def review_files(wtpath):
+    d = os.path.join(wtpath, ".herdr-review")
+    try:
+        names = sorted(os.listdir(d))
+    except OSError:
+        return [], None, {}
+    files = [n for n in names if re.fullmatch(r"(round|response)-\d+\.md|report\.md", n)]
+    rounds = sorted((n for n in files if n.startswith("round-")), key=lambda n: int(re.findall(r"\d+", n)[0]))
+    verdict = None
+    if rounds:
+        try:
+            with open(os.path.join(d, rounds[-1])) as f:
+                first = f.readline().strip()
+            verdict = first[8:].strip() if first.startswith("VERDICT:") else None
+        except OSError:
+            pass
+    mt = {}
+    for n in files:
+        with contextlib.suppress(OSError):
+            mt[n] = int(os.path.getmtime(os.path.join(d, n)))
+    return files, verdict, mt
+
+
+def derive(task, stuck_seconds, now):
+    """Derive a status row from hc get + git + .herdr-review + driver state. Read-only."""
+    wt = task["wtpath"]
+    row = {"slug": task["slug"], "mode": task["mode"], "state": task["state"], "round": task["round"],
+           "worker": task["worker"], "worker_status": "gone", "reviewer_status": None, "head": None,
+           "diffstat": None, "files": [], "verdict": None, "idle_seconds": None, "flags": [],
+           "last": task.get("last", "")}
+    w = hc_get(task["worker"])
+    live = bool(w) and w.get("state", "live") == "live"
+    last_change = task.get("updated", now)
+    if live:
+        row["worker_status"], row["worker_msg"] = status_of(w)
+        if w.get("status_ms"):
+            last_change = max(last_change, w["status_ms"] // 1000)
+    r = hc_get(task["reviewer"]) if task["round"] > 0 else None
+    if r and r.get("state", "live") == "live":
+        row["reviewer_status"] = status_of(r)[0]
+        if r.get("status_ms"):
+            last_change = max(last_change, r["status_ms"] // 1000)
+    if os.path.isdir(wt):
+        base = task.get("base") or "main"
+        p = git(wt, "rev-parse", "--short", "HEAD", check=False)
+        row["head"] = p.stdout.strip() or None
+        p = git(wt, "log", "--oneline", "-3", check=False)
+        row["log"] = p.stdout.strip().splitlines()
+        p = git(wt, "diff", "--shortstat", f"{base}...HEAD", check=False)
+        row["diffstat"] = p.stdout.strip() or ("none" if p.returncode == 0 else None)
+        row["files"], row["verdict"], mt = review_files(wt)
+        if mt:
+            last_change = max(last_change, max(mt.values()))
+        p = git(wt, "log", "-1", "--format=%ct", check=False)
+        if p.stdout.strip().isdigit():
+            last_change = max(last_change, int(p.stdout.strip()))
+    else:
+        row["flags"].append("no-worktree")
+    row["idle_seconds"] = max(0, now - last_change)
+    st, ws = task["state"], row["worker_status"]
+    if st not in QUIET_STATES:
+        if not live:
+            row["flags"].append("gone")
+        if ws == "blocked" or st == "blocked":
+            row["flags"].append("blocked")
+        if live and ws == "done" and st in OWES_REPORT and "report.md" not in row["files"]:
+            row["flags"].append("done-no-report")
+        if live and ws not in ("done", "blocked") and row["idle_seconds"] >= stuck_seconds and st != "escalated":
+            row["flags"].append("stuck")
+        if st in ("awaiting-approval", "escalated"):
+            row["flags"].append("needs-human")
+    return row
+
+
+def fmt_age(s):
+    if s is None:
+        return "-"
+    return f"{s}s" if s < 120 else f"{s // 60}m" if s < 7200 else f"{s // 3600}h"
+
+
+def cmd_status(a):
+    repo = Repo(a.repo)
+    stuck = repo.config()["stuck_seconds"]
+    now = int(time.time())
+    rows = [derive(t, stuck, now) for t in Store(repo, a.list).all()]
+    if a.json:
+        print(json.dumps(rows, indent=2))
+        return 0
+    if not rows:
+        print(f"no tasks in list {a.list!r}")
+        return 0
+    head = ("SLUG", "MODE", "STATE", "RND", "WORKER", "REVIEWER", "IDLE", "HEAD", "VERDICT", "FLAGS")
+    table = [head] + [(r["slug"], r["mode"], r["state"], str(r["round"]), r["worker_status"],
+                       r["reviewer_status"] or "-", fmt_age(r["idle_seconds"]), r["head"] or "-",
+                       r["verdict"] or "-", ",".join(r["flags"]) or "-") for r in rows]
+    w = [max(len(row[i]) for row in table) for i in range(len(head))]
+    for row in table:
+        print("  ".join(c.ljust(w[i]) for i, c in enumerate(row)).rstrip())
+    return 0
+
+
+def render_ledger(tasks, list_name):
+    lines = [f"# Ledger: {list_name}", "",
+             "Generated by `hcx ledger` from the driver's state files. Do not edit by hand.", "",
+             "| slug | branch | worktree | space | worker | mode | state | round | updated | last |",
+             "|---|---|---|---|---|---|---|---|---|---|"]
+    for t in tasks:
+        upd = time.strftime("%Y-%m-%d %H:%M", time.localtime(t["updated"])) if t.get("updated") else "-"
+        cells = [t["slug"], t["branch"], t["wtpath"], t["space"], t["worker"], t["mode"], t["state"] or "-",
+                 str(t["round"]), upd, (t.get("last") or "").replace("|", "\\|").replace("\n", " ")]
+        lines.append("| " + " | ".join(cells) + " |")
+    return "\n".join(lines) + "\n"
+
+
+def cmd_ledger(a):
+    repo = Repo(a.repo)
+    store = Store(repo, a.list)
+    text = render_ledger(store.all(), a.list)
+    if a.dry_run:
+        print(f"# would write {store.ledger_path}")
+    else:
+        os.makedirs(store.root, exist_ok=True)
+        atomic_write(store.ledger_path, text)
+    sys.stdout.write(text)
+    return 0
+
+
+def cmd_report_state(a):
+    if a.state not in STATES:
+        raise Fail(f"unknown state {a.state!r}; one of: {', '.join(STATES)}")
+    repo = Repo(a.repo)
+    store = Store(repo, a.list)
+    if a.dry_run:
+        task = store.read(a.slug)
+        print(f"# would record {a.slug}: {task['state']} -> {a.state} in {store.path(a.slug)}")
+        return 0
+    with store.lock():
+        task = store.read(a.slug)
+        old = task["state"]
+        transition(task, a.state, a.note)
+        store.write(task)
+    print(f"{a.slug}: {old} -> {a.state}")
+    return 0
+
+
+# ---------------------------------------------------------------- cli
+
+def build_parser():
+    ap = argparse.ArgumentParser(prog="hcx", description=__doc__.split("\n")[0])
+    common = argparse.ArgumentParser(add_help=False)
+    common.add_argument("--repo", help="main checkout (default: current directory's repo)")
+    common.add_argument("--list", default="default", help="task list name (default: default)")
+    dry = argparse.ArgumentParser(add_help=False)
+    dry.add_argument("--dry-run", action="store_true", help="print what would run; change nothing")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    s = sub.add_parser("start", parents=[common, dry], help="worktree + space + labeled worker")
+    s.add_argument("--slug", required=True)
+    s.add_argument("--branch", required=True)
+    s.add_argument("--mode", choices=MODES)
+    s.add_argument("--task", required=True)
+    s.add_argument("--scope")
+    s.add_argument("--gates")
+    s.set_defaults(fn=cmd_start)
+    s = sub.add_parser("review", parents=[common, dry], help="start/message the reviewer, bump the round")
+    s.add_argument("slug")
+    s.set_defaults(fn=cmd_review)
+    s = sub.add_parser("status", parents=[common], help="derived status table (read-only)")
+    s.add_argument("--json", action="store_true")
+    s.set_defaults(fn=cmd_status)
+    s = sub.add_parser("ledger", parents=[common, dry], help="render the markdown ledger from state")
+    s.set_defaults(fn=cmd_ledger)
+    s = sub.add_parser("report-state", parents=[common, dry], help="record a state transition")
+    s.add_argument("slug")
+    s.add_argument("state", help="|".join(STATES))
+    s.add_argument("--note")
+    s.set_defaults(fn=cmd_report_state)
+    return ap
+
+
+def main(argv=None):
+    a = build_parser().parse_args(argv)
+    try:
+        return a.fn(a)
+    except Fail as e:
+        print(f"hcx: {e}", file=sys.stderr)
+        return e.code
+    except BrokenPipeError:
+        return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

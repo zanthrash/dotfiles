@@ -35,7 +35,7 @@ in that space as a real pane, with the caller as parent and `die_with_parent: fa
 
 ## Built
 
-- `~/dotfiles/herdr-core/` (stowed): templates `implementer`, `implementer-auto`, `reviewer`, `reviewer-codex`.
+- `~/dotfiles/herdr-core/` (stowed): templates `implementer`, `implementer-auto`, `reviewer`, `reviewer-codex`; `roles/` (per-role Claude settings and the report-guard hook); `bin/hcx` (the driver CLI, with `hcx.example.toml` for per-repo config; see the review doc status).
 - `~/.claude/skills/herdr-coordinator/SKILL.md`: the coordinator procedure.
 - `~/dotfiles/herdr/.config/herdr-app/AGENTS.local.md`: setup notes for future agents.
 

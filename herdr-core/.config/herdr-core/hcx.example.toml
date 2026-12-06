@@ -1,0 +1,23 @@
+# Copy to <repo>/.herdr-coordinator.toml (main checkout). Read by `hcx` with tomllib.
+# Every key is optional; unknown keys only warn.
+
+# Branch the worker's work is diffed against (`git diff <base>...HEAD`) and `wt switch --create --base`.
+base_branch = "main"
+
+# Used when `hcx start` gets no --mode. Leave unset for work repos so the coordinator must choose.
+# default_mode = "normal"            # strict | normal | auto
+
+# Used when `hcx start` gets no --gates. Must run correctly FROM THE WORKTREE.
+gates = "make test"
+
+# Files the implementer and reviewer must follow (named in the task and the review brief).
+conventions = ["CLAUDE.md", "AGENTS.md"]
+
+# Review template. reviewer-codex needs `codex` on PATH, otherwise `hcx review` refuses.
+reviewer = "reviewer"                # reviewer | reviewer-codex
+
+# Live workers (label herdr.role=worker, herdr.coordinator=<you>) allowed at once.
+max_workers = 4
+
+# A live worker with no status, commit or review-file change for this long is flagged `stuck`.
+stuck_seconds = 600

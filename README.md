@@ -71,7 +71,7 @@ creates the Herdr space together.
 
 **Coordinator pattern.** A coordinator agent fans one task list out to implementer agents, one worktree and space each.
 
-- Skill: `herdr-coordinator` (in the `claude` package). Role templates for `hc` live in `herdr-core`.
+- Skill: `herdr-coordinator` (in the `claude` package). Role templates (`templates/`), per-role settings (`roles/`) and the `hcx` driver CLI (`bin/`) live in `herdr-core`.
 - Each task gets a mode: `strict` (plan first, wait for approval), `normal` (implement, review, stop at local
   commits) or `auto` (as normal, then push a draft PR; personal repos only).
 - A separate reviewer agent attacks the change before anything is pushed; the implementer fixes or pushes back.
