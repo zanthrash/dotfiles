@@ -47,7 +47,7 @@ Staged as its own layout; `main` is untouched. Switch with `cmd-shift-l`; `ctrl-
 - Pull requests, `cmd-shift-g` (mods `pr-panel`, `pr-diff`, from herdr-ranch, Apache-2.0, see their `NOTICE.md`): reads GitHub through `gh`.
   Worktrees for Fix CI / Fix comments / Start issue come from `wt switch` (no `-y`). Those buttons are NOT yet tried on a real PR.
 - Inspector, `cmd-shift-i` (mod `agent-inspector`, from herdr-ranch, Apache-2.0, see its `NOTICE.md`): block `inspector` in the `ranch` layout's `panel-body`
-  stack (the Files/Changes header has no button for it; the key only selects it, so open the panel first). Display only, focused agent only, polls only while shown.
+  stack (the Files/Changes header has no button for it; `cmd-shift-i`, bound in `layout:ranch`, runs mod `inspector-toggle`: select + show, or hide if already showing). Display only, focused agent only, polls only while shown.
   Context = tokens + zone read from `ranch.zone` (no limits here). No statusline hook, no window/percent, no session cost ("Recent cost" is estimated from
   hardcoded, unverified prices). Redaction is one best-effort `redact.py`; memory files open externally only (home folder). Writes redacted summaries
   to `~/.cache/herdr-agent-inspector/` (0700). Full reparse per change (no pickle). Python runs as plain `python3` (sibling imports need it; not `-I`).
@@ -59,7 +59,7 @@ Staged as its own layout; `main` is untouched. Switch with `cmd-shift-l`; `ctrl-
   sessions in 14 days passed 200k, 2 passed 400k), not research on where quality drops. Tune in `ctx.js`, then re-make the patch. Skipped from herdr-ranch: usage-bar, accounts,
   team-launch, requesters, command bar, installer.
 
-Tracked here: `mods/board-ranch`, `mods/pr-panel`, `mods/pr-diff`, `mods/agent-inspector`, `keys.json`. NOT tracked: the clones of Herdr's own files
+Tracked here: `mods/board-ranch`, `mods/pr-panel`, `mods/pr-diff`, `mods/agent-inspector`, `mods/inspector-toggle`, `keys.json`. NOT tracked: the clones of Herdr's own files
 (`layouts/ranch.json`, `mods/sheet-side-ranch`): Herdr's redistribution terms are unestablished. Rebuild them with:
 
 ```sh

@@ -65,8 +65,7 @@
     "ctrl-l": "mod.open:nav-right",
     "cmd-g": "mod.open:nav-mode",
     "cmd-shift-b": "mod.open:board-ranch",
-    "cmd-shift-g": "mod.open:pr-panel",
-    "cmd-shift-i": "layout.select:panel-body:inspector"
+    "cmd-shift-g": "mod.open:pr-panel"
   },
   "terminal": {
     "cmd-f": "terminal.search",
@@ -80,5 +79,8 @@
     "cmd-left": "send:\u0001",
     "cmd-right": "send:\u0005",
     "cmd-backspace": "send:\u0015"
+  },
+  "layout:ranch": {
+    "cmd-shift-i": "mod.open:inspector-toggle"
   }
 }
