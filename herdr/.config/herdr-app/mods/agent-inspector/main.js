@@ -46,7 +46,7 @@ export default class AgentInspector extends View {
       const a = this.target(); if (a && a !== this.addr) this.switchTo(a, cx);
       // The Cache tile counts down by the second while it shows (a redraw a second, only then).
       const cu = this.data?.cache_until, sec = Math.floor(Date.now() / 1000);
-      if (this.tab === "overview" && cu && cu - sec > -2 && cu - sec < 7200 && sec !== this.tick) { this.tick = sec; cx.notify(); }
+      if (cu && cu - sec > -2 && cu - sec < 7200) { const step = cu - sec < 120 ? 1 : 15; const slot = Math.floor(sec / step); if (slot !== this.tick) { this.tick = slot; cx.notify(); } }
     });
   }
 
@@ -223,7 +223,11 @@ export default class AgentInspector extends View {
       const grow = (d.turns ?? []).slice(0, 5).map((x) => x.ctx_delta).filter((v) => v > 0);
       const per = grow.length ? grow.reduce((n, v) => n + v, 0) / grow.length : 0;
       out.push(this.h(t, "Context", `${k(d.ctx)} tokens${zone ? ` · ${zone}` : ""}`));
-      out.push(this.note(t, per > 0 ? `Grows ~${k(per)} per turn lately.` : "Not growing lately."));
+      const hot = shared("ranch.limits")?.hot; // published by the sidebar mod: the limits live only in its ctx.js
+      const toRed = per > 0 && hot && d.ctx < hot ? Math.ceil((hot - d.ctx) / per) : null;
+      out.push(this.note(t, per > 0
+        ? `Grows ~${k(per)} per turn lately${zone === "red" ? "." : toRed != null ? ` — about ${toRed} more turn${toRed === 1 ? "" : "s"} like that until red.` : "."}`
+        : "Not growing lately."));
       for (const [i, b] of (d.in_ctx ?? []).slice(0, 4).entries()) out.push(this.row(t, `ov-c-${i}`, icon("wrench", 12, t.dim), `${b.tool} · ${b.label}`, `~${k(b.tok)}`, t.dim));
     }
 
