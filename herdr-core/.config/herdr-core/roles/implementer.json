@@ -7,5 +7,38 @@
       "Bash(hc interrupt:*)",
       "Bash(git push:*)"
     ]
+  },
+  "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "~/.config/herdr-core/roles/hooks/report-guard.sh clear"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "~/.config/herdr-core/roles/hooks/report-guard.sh mark"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "~/.config/herdr-core/roles/hooks/report-guard.sh check"
+          }
+        ]
+      }
+    ]
   }
 }
