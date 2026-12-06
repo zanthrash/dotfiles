@@ -1,0 +1,246 @@
+diff --color -ruN -U0 a/agents.js b/agents.js
+--- a/agents.js	2026-12-06 06:58:27.362501376 -0600
++++ b/agents.js	2026-12-06 06:58:27.364512563 -0600
+@@ -1,11 +1,21 @@
+ import { div, image, svg } from "gpui-kit";
+ import { h_flex } from "gpui-base";
+-import { agents, terminals, panes, focused, spaces, hc, run, shared, setAgentOrder, window, layoutOptions } from "herdr";
++import { ContextPoller, fmtTokens, CTX_WARN, CTX_HOT } from "./ctx.js";
++import { agents, terminals, panes, focused, spaces, hc, run, shared, setShared, setAgentOrder, window, layoutOptions } from "herdr";
+ 
+ const rank = { blocked: 4, done: 3, working: 2, idle: 1 };
+ const urgency = status => rank[status] ?? 0;
+ const sections = { blocked: "Needs you", done: "Done", working: "Working", idle: "Idle" };
+ export const groupedBySpace = () => shared("agents.sort") === "grouped";
++// ranch: sidebar filter. "all" shows everything; the others show agents in that state only.
++export const FILTERS = [
++  { id: "all", label: "All" },
++  { id: "working", label: "Working" },
++  { id: "blocked", label: "Needs you" },
++  { id: "done", label: "Done" },
++  { id: "idle", label: "Idle" },
++];
++export const filterOf = () => FILTERS.find(f => f.id === shared("agents.filter"))?.id ?? "all";
+ 
+ // Keep the same title rules as the shipped Agents list.
+ const clean = s => (s ?? "").replace(/^(?:\[ [!.] \] |[✋⏳]\uFE0F?(?=\s)|(?!(?:\p{Emoji}\uFE0F|[#*]\u20E3))[^\p{L}\p{N}\p{Ps}\p{Pi}\p{Emoji_Presentation}])+/u, "").trim();
+@@ -90,6 +100,12 @@
+     if (!this.changed || typeof this.changed !== "object" || Array.isArray(this.changed)) this.changed = {};
+ 
+     if (persist) cx.timer.every(30000, cx => { if (window()?.visible && agents().length) cx.notify(); });
++    // ranch: context size per Claude Code agent, polled gently and shared with the board.
++    this.ctx = new ContextPoller();
++    if (persist) {
++      cx.timer.after(1500, cx => this.ctx.refresh(cx, agents()));
++      cx.timer.every(20000, cx => { if (window()?.visible) this.ctx.refresh(cx, agents()); });
++    }
+   }
+ 
+   restorePins(all) {
+@@ -191,6 +207,7 @@
+       cx.notify();
+     };
+     const duration = age(now - this.changed[a.address].at);
++    const tokens = shared("ranch.ctx")?.[a.address] ?? 0;
+     const machine = a.address.includes("/") ? a.address.split("/")[0] : null;
+     const pic = appIcon(a.program, 15, t);
+     const full = byPriority || a.pinned;
+@@ -228,6 +245,7 @@
+             this.togglePin(a, cx);
+           })
+           .child(svg(`mods/workspace-chrome/${a.pinned ? "pin-off" : "pin"}.svg`).size(13))))
++      .when(Boolean(tokens), el => el.child(div().flex_none().text_size(11).text_color(tokens >= CTX_HOT ? t.blocked : tokens >= CTX_WARN ? t.working : t.dim).tooltip(`Context: ${tokens.toLocaleString()} tokens`).child(fmtTokens(tokens))))
+       .when(this.hovered !== a.address, el => el.child(div().flex_none().text_size(11.5).text_color(t.dim).child(duration)))
+       .child(mark(t, a.status, byPriority && !a.pinned));
+   }
+@@ -280,11 +298,19 @@
+     this.track(list, now);
+     const top = list.filter(a => rail || a.pinned || !nested.has(a.address)).map(a => ({ agent: a, state: status(a) }));
+     const byPriority = !groupedBySpace();
++    // ranch: with the Idle chip on, the agent that has waited longest comes first.
++    const oldestFirst = filterOf() === "idle";
+     if (byPriority) top.sort((a, b) => urgency(b.state) - urgency(a.state)
+-      || this.changed[b.agent.address].at - this.changed[a.agent.address].at
++      || (oldestFirst && a.state === "idle" ? this.changed[a.agent.address].at - this.changed[b.agent.address].at
++        : this.changed[b.agent.address].at - this.changed[a.agent.address].at)
+       || b.agent.seq - a.agent.seq);
+-    const pinned = top.filter(item => item.agent.pinned);
+-    const rest = top.filter(item => !item.agent.pinned);
++    // ranch: counts for the filter chips, then the filter itself (pinned agents obey it too).
++    this.counts = { all: top.length, working: 0, blocked: 0, done: 0, idle: 0 };
++    for (const item of top) if (item.state in this.counts) this.counts[item.state]++;
++    const wanted = filterOf();
++    const shownTop = wanted === "all" ? top : top.filter(item => item.state === wanted);
++    const pinned = shownTop.filter(item => item.agent.pinned);
++    const rest = shownTop.filter(item => !item.agent.pinned);
+ 
+     const ordered = [...pinned, ...rest];
+     setAgentOrder(ordered.map(({ agent }) => agent.address));
+@@ -307,7 +333,7 @@
+     }
+     return groups.flatMap(({ id, label, members, state }) => {
+       const idle = state === "idle";
+-      const open = idle ? this.idleOpen : !this.folded.has(id);
++      const open = idle ? this.idleOpen || wanted === "idle" : !this.folded.has(id);
+       const top = members.reduce((top, { agent }) => urgency(agent.status) > urgency(top) ? agent.status : top, null);
+       const header = h_flex().id(`agent-section-${id}`).mt(4).h(26).px(8).gap(7).flex_none().items_center().text_size(11.5)
+         .text_color(idle ? t.muted : t[state] ?? t.dim).child(div().font_medium().truncate().child(label))
+diff --color -ruN -U0 a/ctx.js b/ctx.js
+--- a/ctx.js	1969-12-31 18:00:00.000000000 -0600
++++ b/ctx.js	2026-12-06 06:58:27.380019206 -0600
+@@ -0,0 +1,91 @@
++// ranch: context size per Claude Code agent, in tokens (exact; the window isn't in the transcript).
++// Reads, read-only: `hc get` (foreground pid), ~/.claude/sessions/<pid>.json (sessionId only), and the
++// tail of ~/.claude/projects/*/<sessionId>.jsonl. Only the last assistant message's token counts are kept;
++// no transcript text is stored, shown or sent anywhere. No network, no writes.
++import { hc, exec, readTextFile, home, setShared } from "herdr";
++
++const SID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
++const TAIL_BYTES = "3000000";
++
++export class ContextPoller {
++  constructor() {
++    this.sessions = new Map(); // "address:pid" -> sessionId | null
++    this.files = new Map();    // sessionId -> transcript path
++    this.seen = new Map();     // sessionId -> { sig, tokens }
++    this.busy = false;
++    this.last = "";
++  }
++
++  async sessionOf(address) {
++    const r = await hc(["get", address, "--json"]);
++    if (r.code !== 0) return null;
++    const fg = JSON.parse(r.stdout).foreground;
++    if (!fg?.pid || !String(fg.argv?.[0] ?? "").split("/").pop().startsWith("claude")) return null;
++    const key = `${address}:${fg.pid}`;
++    if (this.sessions.has(key)) return this.sessions.get(key);
++    let sid = null;
++    try {
++      const raw = await readTextFile(`${home()}/.claude/sessions/${fg.pid}.json`);
++      const id = raw ? JSON.parse(raw).sessionId : null;
++      if (typeof id === "string" && SID.test(id)) sid = id;
++    } catch {}
++    this.sessions.set(key, sid);
++    return sid;
++  }
++
++  async tokensOf(sid) {
++    let path = this.files.get(sid);
++    if (!path) {
++      const f = await exec("find", [`${home()}/.claude/projects`, "-maxdepth", "2", "-name", `${sid}.jsonl`], { timeout: 10000 });
++      path = f.stdout.split("\n")[0].trim();
++      if (!path) return null;
++      this.files.set(sid, path);
++    }
++    const st = await exec("stat", ["-f", "%z:%m", path], { timeout: 5000 });
++    const sig = st.stdout.trim();
++    const had = this.seen.get(sid);
++    if (had?.sig === sig) return had.tokens;
++    const tail = await exec("tail", ["-c", TAIL_BYTES, path], { timeout: 20000 });
++    const lines = tail.stdout.split("\n");
++    let tokens = had?.tokens ?? null;
++    for (let i = lines.length - 1; i > 0; i--) { // [0] may be cut mid-line
++      const l = lines[i];
++      if (!l.includes('"usage"') || !l.includes('"assistant"')) continue;
++      try {
++        const o = JSON.parse(l);
++        const u = o.type === "assistant" && !o.isSidechain ? o.message?.usage : null;
++        if (!u) continue;
++        tokens = (u.input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0);
++        break;
++      } catch {}
++    }
++    this.seen.set(sid, { sig, tokens });
++    return tokens;
++  }
++
++  // One agent at a time, so a long list never runs many processes at once.
++  refresh(cx, list) {
++    if (this.busy) return;
++    this.busy = true;
++    cx.spawn(async cx => {
++      const out = {};
++      try {
++        for (const a of list) {
++          if (a.address.includes("/")) continue; // another machine
++          try {
++            const sid = await this.sessionOf(a.address);
++            const tokens = sid ? await this.tokensOf(sid) : null;
++            if (tokens != null) out[a.address] = tokens;
++          } catch {}
++        }
++        const json = JSON.stringify(out);
++        if (json !== this.last) { this.last = json; setShared("ranch.ctx", out); cx.notify(); }
++      } finally { this.busy = false; }
++    });
++  }
++}
++
++export const fmtTokens = n => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : `${Math.round(n / 1000)}k`);
++// Color by absolute size; adjust to your window. Amber from WARN, red from HOT.
++export const CTX_WARN = 400000;
++export const CTX_HOT = 700000;
+diff --color -ruN -U0 a/main.js b/main.js
+--- a/main.js	2026-12-06 06:58:27.358189593 -0600
++++ b/main.js	2026-12-06 06:58:27.360394025 -0600
+@@ -1,7 +1,7 @@
+ import { View, div, image } from "gpui-kit";
+ import { h_flex, v_flex, ScrollHandle } from "gpui-base";
+-import { agents, checking, keys, layout, openOverlay, props, run, spaces, theme, updates, window } from "herdr";
+-import { AgentList, groupedBySpace } from "./agents.js";
++import { agents, checking, keys, layout, openOverlay, props, run, setShared, spaces, theme, updates, window } from "herdr";
++import { AgentList, groupedBySpace, FILTERS, filterOf } from "./agents.js";
+ import { SidebarMenu, formatShortcut, icon } from "./menus.js";
+ import { SpaceList } from "./spaces.js";
+ import { SIDEBAR, DEFAULT_SIDEBAR_WIDTH, expanded, findNode, sidebarMode, rememberWidth, toggleSidebar } from "./sidebar.js";
+@@ -71,7 +71,7 @@
+   footer(t, narrow) {
+     const machine = spaces().find(s => s.active)?.machine ?? null;
+     const label = machine ?? "This computer";
+-    const openMachines = () => openOverlay({ mod: "sheet-side", kind: "popup", width: 220, height: 320,
++    const openMachines = () => openOverlay({ mod: "sheet-side-ranch", kind: "popup", width: 220, height: 320,
+       props: { menu: "machines" } });
+     const settings = this.button(t, "sheet-settings", "settings", "Settings", () => run("app.settings"))
+       .relative().when(Boolean(updates().app.ready), el => el.child(div().absolute().top(3).right(3).size(5).rounded_full().bg(t.accent)));
+@@ -133,13 +133,28 @@
+     const sort = this.button(t, "sheet-agent-sort", grouped ? "layers" : "clock",
+       `Sort agents: ${grouped ? "Grouped by space" : "Priority"}`,
+       () => openOverlay({ mod: "agents", kind: "popup", width: 200, height: 140, props: { sortMenu: true } }));
++    const rows = this.agents.rows(t, narrow);
++    const on = filterOf();
++    const counts = this.agents.counts ?? {};
++    const chips = h_flex().flex_none().mx(8).mb(2).gap(2).items_center().text_size(11.5)
++      .children(FILTERS.map(f => {
++        const n = counts[f.id] ?? 0;
++        const urgent = f.id === "blocked" && n > 0;
++        return h_flex().id(`agent-filter-${f.id}`).h(22).px(7).gap(4).rounded(6).items_center().cursor_pointer()
++          .when(on === f.id, el => el.bg(t.selected).text_color(t.foreground))
++          .when(on !== f.id, el => el.text_color(urgent ? t.blocked : t.dim).hover(s => s.bg(t.hover).text_color(t.foreground)))
++          .on_click((_e, cx) => { setShared("agents.filter", f.id); cx.notify(); })
++          .child(f.label)
++          .when(f.id !== "all" && n > 0, el => el.child(div().text_color(urgent ? t.blocked : t.dim).child(String(n))));
++      }));
+     return v_flex().size_full().min_h(0).text_size(13)
+       .when(!narrow, el => el.child(this.heading(t, this.agentsTitle(t)).mx(8).mt(6).child(sort)))
++      .when(!narrow, el => el.child(chips))
+       .when(!narrow && agents().length === 0, el => el.child(div().px(16).text_size(12).line_height("18px").text_color(t.dim)
+         .tooltip("Older versions and agents inside tmux may not report it.")
+         .child("Agents show up here once they report their status.")))
+       .child(v_flex().id("sheet-agents").flex_1().min_h(0).px(narrow ? 0 : 8)
+-        .overflow_y_scrollbar().mode("hover").children(this.agents.rows(t, narrow)))
++        .overflow_y_scrollbar().mode("hover").children(rows))
+       .when(narrow, el => el.child(h_flex().h(28).flex_none().items_center().justify_center()
+         .child(div().id("sheet-agents-expand").text_color(t.dim).hover(s => s.text_color(t.foreground)).tooltip("Expand sidebar")
+           .on_click(toggleSidebar).child("»"))));
+diff --color -ruN -U0 a/spaces.js b/spaces.js
+--- a/spaces.js	2026-12-06 06:58:27.375024486 -0600
++++ b/spaces.js	2026-12-06 06:58:27.377321248 -0600
+@@ -350,7 +350,7 @@
+   }
+ 
+   menu(w) {
+-    openOverlay({ mod: "sheet-side", kind: "popup", width: 216, height: 260, props: { menu: "space", space: w.id } });
++    openOverlay({ mod: "sheet-side-ranch", kind: "popup", width: 216, height: 260, props: { menu: "space", space: w.id } });
+   }
+ 
+   orderingDue(now, ms) {

@@ -36,7 +36,34 @@ mods/nvim-panel, mods/nav-* are also stowed from there). Edit files in `~/dotfil
 `cmd-]` / `cmd-[` next/prev agent, `ctrl-1..9` spaces, `cmd-1..9` tabs, `ctrl-hjkl` pane nav (seamless with nvim),
 `cmd-g` nav mode, `cmd-e` nvim panel, `cmd-p` picker, `cmd-shift-p` palette.
 
+## ranch layout (agent views, adapted from herdr-ranch ideas)
+
+Staged as its own layout; `main` is untouched. Switch with `cmd-shift-l`; `ctrl-alt-shift-escape` resets.
+
+- Sidebar (layout `ranch`, mod `sheet-side-ranch`): chips All / Working / Needs you / Done / Idle with counts; the Idle chip lists
+  longest-waiting first. Per-agent context size in tokens (`ctx.js`; amber 400k, red 700k, constants in `ctx.js` and `board-ranch/main.js`).
+- Board, `cmd-shift-b` (mod `board-ranch`): agents as cards in columns by state, repo chips, click jumps to the pane. Jump-only.
+- Pull requests, `cmd-shift-g` (mods `pr-panel`, `pr-diff`, from herdr-ranch, Apache-2.0, see their `NOTICE.md`): reads GitHub through `gh`.
+  Worktrees for Fix CI / Fix comments / Start issue come from `wt switch` (no `-y`). Those buttons are NOT yet tried on a real PR.
+- Shared state: `sheet-side-ranch` writes `ranch.ctx` (address -> tokens) with `setShared`; the board reads it.
+- Decisions: Herdr gives no "waiting for you" signal, so idle agents are not guessed at (a text heuristic was tried and removed).
+  Context is tokens, not %, because the window size is not in the transcript. Skipped from herdr-ranch: usage-bar, accounts,
+  team-launch, requesters, command bar, installer.
+
+Tracked here: `mods/board-ranch`, `mods/pr-panel`, `mods/pr-diff`, `keys.json`. NOT tracked: the clones of Herdr's own files
+(`layouts/ranch.json`, `mods/sheet-side-ranch`): Herdr's redistribution terms are unestablished. Rebuild them with:
+
+```sh
+herdr-app do layout.clone '{"name":"main","as":"ranch"}'
+cp -R ~/.config/herdr-app/mods/sheet-side ~/.config/herdr-app/mods/sheet-side-ranch   # not mod.clone: the patch expects the shipped text
+cd ~/.config/herdr-app/mods/sheet-side-ranch && patch -p1 < ~/dotfiles/herdr/patches/sheet-side-ranch.patch
+sed -i '' 's/"mod": "sheet-side"/"mod": "sheet-side-ranch"/' ~/.config/herdr-app/layouts/ranch.json
+```
+
+The patch was made against Herdr 0.1.20; after an app update, re-clone and re-apply, and expect conflicts.
+
 ## Third-party mods
 
-Audited, not installed (see `~/dotfiles/docs/herdr-coordinator.md`): herdr-ranch (allen-hsu). Candidate to stage in isolation: its
-`pr-panel` + `pr-diff`. Skip `usage-bar`, `accounts`, `space-folders`. Read source before installing anything that execs.
+herdr-ranch (allen-hsu, Apache-2.0): installed only `pr-panel` + `pr-diff` (patched). Audited and skipped: `usage-bar`, `accounts`,
+`space-folders`, the installer. Not audited: `agent-team`, `git-graph`, `agent-toast`, `agent-restore`, `worktrees`.
+See `~/dotfiles/docs/herdr-coordinator.md`. Read source before installing anything that execs.

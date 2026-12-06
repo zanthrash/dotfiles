@@ -1,0 +1,8 @@
+{
+  "place": "none",
+  "title": "Board",
+  "overlay": { "kind": "popup", "at": "top", "offset": 28, "width": 0.94, "height": 760 },
+  "palette": [
+    { "title": "Agent board", "command": "mod.open", "args": { "name": "board-ranch" }, "group": "Views", "words": "board agents kanban needs you working idle done" }
+  ]
+}

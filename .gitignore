@@ -12,3 +12,11 @@ docs/work/
 # archives/backups left by tooling
 karabiner/.config/karabiner/automatic_backups/
 *.pre-[0-9]*.bak
+
+# Herdr rewrites these in each mod folder; the newer mods don't track them
+herdr/.config/herdr-app/mods/board-ranch/gpui-kit.d.ts
+herdr/.config/herdr-app/mods/board-ranch/jsconfig.json
+herdr/.config/herdr-app/mods/pr-panel/gpui-kit.d.ts
+herdr/.config/herdr-app/mods/pr-panel/jsconfig.json
+herdr/.config/herdr-app/mods/pr-diff/gpui-kit.d.ts
+herdr/.config/herdr-app/mods/pr-diff/jsconfig.json

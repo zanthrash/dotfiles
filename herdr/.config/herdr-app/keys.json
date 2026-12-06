@@ -63,7 +63,9 @@
     "ctrl-j": "mod.open:nav-down",
     "ctrl-k": "mod.open:nav-up",
     "ctrl-l": "mod.open:nav-right",
-    "cmd-g": "mod.open:nav-mode"
+    "cmd-g": "mod.open:nav-mode",
+    "cmd-shift-b": "mod.open:board-ranch",
+    "cmd-shift-g": "mod.open:pr-panel"
   },
   "terminal": {
     "cmd-f": "terminal.search",
