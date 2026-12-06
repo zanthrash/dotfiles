@@ -64,6 +64,9 @@ Staged as its own layout; `main` is untouched. Switch with `cmd-shift-l`; `ctrl-
   sessions in 14 days passed 200k, 2 passed 400k), not research on where quality drops. Tune in `ctx.js`, then re-make the patch. Skipped from herdr-ranch: usage-bar, accounts,
   team-launch, requesters, command bar, installer.
 
+Gotcha: edits to the symlinked mods (`agent-inspector`, `board-ranch`, `pr-*`, `inspector-toggle`) are NOT picked up live by an already-mounted block
+(`herdr-app check` passes either way). Switch layout away and back (`cmd-shift-l` twice) to remount; edits to the real folder `sheet-side-ranch` do reload.
+
 Tracked here: `mods/board-ranch`, `mods/pr-panel`, `mods/pr-diff`, `mods/agent-inspector`, `mods/inspector-toggle`, `keys.json`. NOT tracked: the clones of Herdr's own files
 (`layouts/ranch.json`, `mods/sheet-side-ranch`): Herdr's redistribution terms are unestablished. Rebuild them with:
 

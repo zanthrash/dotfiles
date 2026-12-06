@@ -6,7 +6,7 @@
 // Data: ./inspect.py (local transcripts only).
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { exec, appHome, focused, agents, panes, theme, run, home, settings, shared, setShared, layout, window } from "herdr";
+import { exec, appHome, focused, agents, panes, theme, run, home, settings, shared, setShared, layout, window, notify } from "herdr";
 import { TS, SPACE, C, tint, icon, statusMark } from "./ui.js";
 import { agentName } from "./agentname.js";
 
@@ -61,6 +61,7 @@ export default class AgentInspector extends View {
     if (!next) delete all[this.addr];
     else all[this.addr] = { hours: next, until: Date.now() / 1000 + next * 3600, left: Math.min(12, Math.ceil((next * 3600) / (d.cache_ttl || 300))) };
     setShared("ranch.warm", all);
+    return next ? `Keep warm on for ${next} h (${all[this.addr].left} ping${all[this.addr].left === 1 ? "" : "s"} at most)` : "Keep warm off";
   }
   recentCost(d) {
     const c = (d?.turns ?? []).map((x) => x.sum?.cost).filter((v) => v != null);
@@ -721,7 +722,12 @@ export default class AgentInspector extends View {
               + "Herdr sends the agent a tiny ping shortly before the cache expires, only while it is idle and not red. Each ping is a real turn."
               + (w ? ` On: ${w.left} ping${w.left === 1 ? "" : "s"} left, until ${clock(w.until)}.` : "");
             const el = tile(w ? `Cache · warm ${w.left}` : "Cache", left == null ? null : left > 0 ? dur(left) : "expired", left != null && left <= 0 ? st.working : left != null ? st.done : null, tip);
-            return d?.ok ? el.cursor_pointer().on_click((_e, cx) => { this.warmCycle(d); cx.notify(); }) : el;
+            return d?.ok ? el.cursor_pointer().on_click((_e, cx) => {
+              let msg;
+              try { msg = this.warmCycle(d); } catch (e) { msg = `Keep warm failed: ${String(e?.message ?? e)}`; }
+              notify({ title: msg, level: "info", timeout: 3500 });
+              cx.notify();
+            }) : el;
           })()),
     ];
   }
