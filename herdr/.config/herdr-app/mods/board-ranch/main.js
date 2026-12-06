@@ -100,7 +100,8 @@ export default class Board extends View {
         .child("↔").child(dotOf(partner)).child(div().min_w(0).truncate().child(`${partner.name} · ${partner.status}`))))
       .when(kids.length > 0, el => el.child(h_flex().gap(4).items_center().text_size(12).text_color(t.dim)
         .children(kids.map(dotOf)).child(`${kids.length} agent${kids.length === 1 ? "" : "s"}`)))
-      .when(Boolean(detail) && detail !== a.space_name, el => el.child(div().min_w(0).truncate().text_size(12).text_color(t.dim).child(detail)));
+      .when(Boolean(detail) && detail !== a.space_name && !task, // hcx agents: the pane title only repeats the task
+        el => el.child(div().min_w(0).truncate().text_size(12).text_color(t.dim).child(detail)));
   }
 
   render() {
