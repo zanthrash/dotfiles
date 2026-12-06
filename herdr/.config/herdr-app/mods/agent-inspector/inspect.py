@@ -901,13 +901,39 @@ def prune_cache(days=14):
 
 
 def claude_session(pid):
-    """The Claude Code session record of a process ({"sessionId", "cwd", ...}): ~/.claude/sessions/<pid>.json."""
-    try:
-        with open(os.path.join(HOME, ".claude", "sessions", "%d.json" % int(pid))) as f:
-            s = json.load(f)
-        return s if isinstance(s, dict) else None
-    except Exception:
-        return None
+    """The Claude Code session record of a process ({"sessionId", "cwd", ...}): ~/.claude/sessions/<pid>.json.
+    An agent started through a shell wrapper (`fish -lic ...; exec claude`) has the shell as its foreground process and
+    claude as a child, so look one or two levels down when the process itself has no record."""
+    def rec(n):
+        try:
+            with open(os.path.join(HOME, ".claude", "sessions", "%d.json" % int(n))) as f:
+                s = json.load(f)
+            return s if isinstance(s, dict) else None
+        except Exception:
+            return None
+
+    table = {}
+
+    def kids(n):
+        if not table:  # pid -> children, from one `ps` (pgrep -P missed some wrapped agents)
+            try:
+                r = subprocess.run(["ps", "-axo", "pid=,ppid="], capture_output=True, text=True, timeout=3)
+                for line in r.stdout.splitlines():
+                    f = line.split()
+                    if len(f) >= 2:
+                        table.setdefault(int(f[1]), []).append(int(f[0]))
+            except Exception:
+                pass
+        return table.get(int(n), [])
+
+    s = rec(pid)
+    if s or not pid:
+        return s
+    for k in kids(pid)[:8]:
+        s = rec(k) or next((x for x in (rec(g) for g in kids(k)[:8]) if x), None)
+        if s:
+            return s
+    return None
 
 
 def main():
