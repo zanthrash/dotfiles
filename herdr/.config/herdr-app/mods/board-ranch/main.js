@@ -11,8 +11,10 @@ const COLUMNS = [
   { status: "done", label: "Done" },
   { status: "idle", label: "Idle" },
 ];
-// Context size in tokens (shared by the sidebar's poller); color by absolute size.
-const CTX_WARN = 400000, CTX_HOT = 700000;
+// Context size in tokens and its zone ("green" | "amber" | "red") come from the sidebar's poller via shared state;
+// the limits live in sheet-side-ranch/ctx.js only.
+const zoneColor = (t, z) => (z === "red" ? t.blocked : z === "amber" ? t.working : t.ansi2 ?? t.done);
+const resetNow = (status, z) => (status === "done" || status === "idle") && (z === "amber" || z === "red");
 const fmtTokens = n => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : `${Math.round(n / 1000)}k`);
 const base = p => (p ?? "").replace(/\/+$/, "").split("/").pop();
 
@@ -63,6 +65,7 @@ export default class Board extends View {
       ? (a.program.tint ? svg(a.program.icon).size(15).flex_none().text_color(t.foreground) : image(a.program.icon).size(15).flex_none())
       : null;
     const tokens = shared("ranch.ctx")?.[a.address] ?? 0;
+    const zone = shared("ranch.zone")?.[a.address] ?? "green";
     const color = a.status === "idle" ? t.idle ?? t.dim : t[a.status] ?? t.dim;
     const detail = clean(a.pane_name ?? (a.tab_name && !/^\d+$/.test(a.tab_name) ? a.tab_name : a.title));
     const where = [repo, pane?.branch].filter(Boolean).join(" · ");
@@ -72,9 +75,13 @@ export default class Board extends View {
       .child(h_flex().gap(7).items_center()
         .when(Boolean(pic), el => el.child(pic))
         .child(div().flex_1().min_w(0).truncate().font_medium().text_color(t.foreground).child(a.space_name || a.title))
-        .when(Boolean(tokens), el => el.child(div().flex_none().text_size(11.5).text_color(tokens >= CTX_HOT ? t.blocked : tokens >= CTX_WARN ? t.working : t.dim).tooltip(`Context: ${tokens.toLocaleString()} tokens`).child(fmtTokens(tokens))))
+        .when(Boolean(tokens), el => el.child(h_flex().flex_none().gap(4).items_center()
+          .tooltip(`Context: ${tokens.toLocaleString()} tokens (${zone})`)
+          .child(div().size(7).flex_none().rounded_full().bg(zoneColor(t, zone)))
+          .child(div().text_size(11.5).text_color(zone === "green" ? t.dim : zoneColor(t, zone)).child(fmtTokens(tokens)))))
         .child(div().flex_none().text_size(11.5).text_color(t.dim).child(a.since ? age(Date.now() - a.since) : "")))
       .when(Boolean(where), el => el.child(div().min_w(0).truncate().text_size(12).text_color(t.muted).child(where)))
+      .when(resetNow(a.status, zone), el => el.child(div().text_size(12).text_color(zoneColor(t, zone)).child("Not busy and context is filling: a good moment to /clear or hand off")))
       .when(Boolean(detail) && detail !== a.space_name, el => el.child(div().min_w(0).truncate().text_size(12).text_color(t.dim).child(detail)));
   }
 

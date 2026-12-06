@@ -41,13 +41,17 @@ mods/nvim-panel, mods/nav-* are also stowed from there). Edit files in `~/dotfil
 Staged as its own layout; `main` is untouched. Switch with `cmd-shift-l`; `ctrl-alt-shift-escape` resets.
 
 - Sidebar (layout `ranch`, mod `sheet-side-ranch`): chips All / Working / Needs you / Done / Idle with counts; the Idle chip lists
-  longest-waiting first. Per-agent context size in tokens (`ctx.js`; amber 400k, red 700k, constants in `ctx.js` and `board-ranch/main.js`).
+  longest-waiting first. Per-agent context size in tokens with a green/amber/red dot (`ctx.js`: amber 150k, red 300k, **the only place the limits live**).
+  An agent that is `done`/`idle` and amber/red shows "reset?": the cheap moment to /clear or hand off (uses Herdr's reported status, no guessing).
 - Board, `cmd-shift-b` (mod `board-ranch`): agents as cards in columns by state, repo chips, click jumps to the pane. Jump-only.
 - Pull requests, `cmd-shift-g` (mods `pr-panel`, `pr-diff`, from herdr-ranch, Apache-2.0, see their `NOTICE.md`): reads GitHub through `gh`.
   Worktrees for Fix CI / Fix comments / Start issue come from `wt switch` (no `-y`). Those buttons are NOT yet tried on a real PR.
-- Shared state: `sheet-side-ranch` writes `ranch.ctx` (address -> tokens) with `setShared`; the board reads it.
+- Shared state: `sheet-side-ranch` writes `ranch.ctx` (address -> tokens) and `ranch.zone` (address -> green|amber|red) with
+  `setShared`; the board reads both and holds no limits. The poller reads a 256 KB transcript tail first, 3 MB only if needed.
 - Decisions: Herdr gives no "waiting for you" signal, so idle agents are not guessed at (a text heuristic was tried and removed).
-  Context is tokens, not %, because the window size is not in the transcript. Skipped from herdr-ranch: usage-bar, accounts,
+  Zones are absolute token counts, not % of a window: the window is not in the transcript or session file, and an assumed
+  window makes 1M sessions cry wolf. 150k/300k are PROVISIONAL (this machine: median session peak 64k, p90 209k; 10 of 80
+  sessions in 14 days passed 200k, 2 passed 400k), not research on where quality drops. Tune in `ctx.js`, then re-make the patch. Skipped from herdr-ranch: usage-bar, accounts,
   team-launch, requesters, command bar, installer.
 
 Tracked here: `mods/board-ranch`, `mods/pr-panel`, `mods/pr-diff`, `keys.json`. NOT tracked: the clones of Herdr's own files

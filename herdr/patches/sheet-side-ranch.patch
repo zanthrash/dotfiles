@@ -1,11 +1,11 @@
-diff --color -ruN -U0 a/agents.js b/agents.js
---- a/agents.js	2026-12-06 06:58:27.362501376 -0600
-+++ b/agents.js	2026-12-06 06:58:27.364512563 -0600
+diff --color -ruN a/agents.js b/agents.js
+--- a/agents.js	2026-12-06 08:01:02.378953271 -0600
++++ b/agents.js	2026-12-06 08:01:02.384785611 -0600
 @@ -1,11 +1,21 @@
  import { div, image, svg } from "gpui-kit";
  import { h_flex } from "gpui-base";
 -import { agents, terminals, panes, focused, spaces, hc, run, shared, setAgentOrder, window, layoutOptions } from "herdr";
-+import { ContextPoller, fmtTokens, CTX_WARN, CTX_HOT } from "./ctx.js";
++import { ContextPoller, fmtTokens, zoneColor, resetNow } from "./ctx.js";
 +import { agents, terminals, panes, focused, spaces, hc, run, shared, setShared, setAgentOrder, window, layoutOptions } from "herdr";
  
  const rank = { blocked: 4, done: 3, working: 2, idle: 1 };
@@ -37,23 +37,28 @@ diff --color -ruN -U0 a/agents.js b/agents.js
    }
  
    restorePins(all) {
-@@ -191,6 +207,7 @@
+@@ -191,6 +207,8 @@
        cx.notify();
      };
      const duration = age(now - this.changed[a.address].at);
 +    const tokens = shared("ranch.ctx")?.[a.address] ?? 0;
++    const zone = shared("ranch.zone")?.[a.address] ?? "green";
      const machine = a.address.includes("/") ? a.address.split("/")[0] : null;
      const pic = appIcon(a.program, 15, t);
      const full = byPriority || a.pinned;
-@@ -228,6 +245,7 @@
+@@ -228,6 +246,11 @@
              this.togglePin(a, cx);
            })
            .child(svg(`mods/workspace-chrome/${a.pinned ? "pin-off" : "pin"}.svg`).size(13))))
-+      .when(Boolean(tokens), el => el.child(div().flex_none().text_size(11).text_color(tokens >= CTX_HOT ? t.blocked : tokens >= CTX_WARN ? t.working : t.dim).tooltip(`Context: ${tokens.toLocaleString()} tokens`).child(fmtTokens(tokens))))
++      .when(Boolean(tokens), el => el.child(h_flex().flex_none().gap(4).items_center()
++        .tooltip(`Context: ${tokens.toLocaleString()} tokens (${zone})${resetNow(a.status, zone) ? ". Not busy: a good moment to /clear or hand off." : ""}`)
++        .child(div().size(7).flex_none().rounded_full().bg(zoneColor(t, zone)))
++        .child(div().text_size(11).text_color(zone === "green" ? t.dim : zoneColor(t, zone)).child(fmtTokens(tokens)))
++        .when(resetNow(a.status, zone), e => e.child(div().text_size(10).text_color(zoneColor(t, zone)).child("reset?")))))
        .when(this.hovered !== a.address, el => el.child(div().flex_none().text_size(11.5).text_color(t.dim).child(duration)))
        .child(mark(t, a.status, byPriority && !a.pinned));
    }
-@@ -280,11 +298,19 @@
+@@ -280,11 +303,19 @@
      this.track(list, now);
      const top = list.filter(a => rail || a.pinned || !nested.has(a.address)).map(a => ({ agent: a, state: status(a) }));
      const byPriority = !groupedBySpace();
@@ -76,7 +81,7 @@ diff --color -ruN -U0 a/agents.js b/agents.js
  
      const ordered = [...pinned, ...rest];
      setAgentOrder(ordered.map(({ agent }) => agent.address));
-@@ -307,7 +333,7 @@
+@@ -307,7 +338,7 @@
      }
      return groups.flatMap(({ id, label, members, state }) => {
        const idle = state === "idle";
@@ -85,10 +90,10 @@ diff --color -ruN -U0 a/agents.js b/agents.js
        const top = members.reduce((top, { agent }) => urgency(agent.status) > urgency(top) ? agent.status : top, null);
        const header = h_flex().id(`agent-section-${id}`).mt(4).h(26).px(8).gap(7).flex_none().items_center().text_size(11.5)
          .text_color(idle ? t.muted : t[state] ?? t.dim).child(div().font_medium().truncate().child(label))
-diff --color -ruN -U0 a/ctx.js b/ctx.js
+diff --color -ruN a/ctx.js b/ctx.js
 --- a/ctx.js	1969-12-31 18:00:00.000000000 -0600
-+++ b/ctx.js	2026-12-06 06:58:27.380019206 -0600
-@@ -0,0 +1,91 @@
++++ b/ctx.js	2026-12-06 08:01:02.385829648 -0600
+@@ -0,0 +1,106 @@
 +// ranch: context size per Claude Code agent, in tokens (exact; the window isn't in the transcript).
 +// Reads, read-only: `hc get` (foreground pid), ~/.claude/sessions/<pid>.json (sessionId only), and the
 +// tail of ~/.claude/projects/*/<sessionId>.jsonl. Only the last assistant message's token counts are kept;
@@ -96,7 +101,7 @@ diff --color -ruN -U0 a/ctx.js b/ctx.js
 +import { hc, exec, readTextFile, home, setShared } from "herdr";
 +
 +const SID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
-+const TAIL_BYTES = "3000000";
++const TAIL_BYTES = ["256000", "3000000"]; // small read first; the big one only if no usage record is in it
 +
 +export class ContextPoller {
 +  constructor() {
@@ -136,19 +141,24 @@ diff --color -ruN -U0 a/ctx.js b/ctx.js
 +    const sig = st.stdout.trim();
 +    const had = this.seen.get(sid);
 +    if (had?.sig === sig) return had.tokens;
-+    const tail = await exec("tail", ["-c", TAIL_BYTES, path], { timeout: 20000 });
-+    const lines = tail.stdout.split("\n");
 +    let tokens = had?.tokens ?? null;
-+    for (let i = lines.length - 1; i > 0; i--) { // [0] may be cut mid-line
-+      const l = lines[i];
-+      if (!l.includes('"usage"') || !l.includes('"assistant"')) continue;
-+      try {
-+        const o = JSON.parse(l);
-+        const u = o.type === "assistant" && !o.isSidechain ? o.message?.usage : null;
-+        if (!u) continue;
-+        tokens = (u.input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0);
-+        break;
-+      } catch {}
++    for (const bytes of TAIL_BYTES) {
++      const tail = await exec("tail", ["-c", bytes, path], { timeout: 20000 });
++      const lines = tail.stdout.split("\n");
++      let found = false;
++      for (let i = lines.length - 1; i > 0; i--) { // [0] may be cut mid-line
++        const l = lines[i];
++        if (!l.includes('"usage"') || !l.includes('"assistant"')) continue;
++        try {
++          const o = JSON.parse(l);
++          const u = o.type === "assistant" && !o.isSidechain ? o.message?.usage : null;
++          if (!u) continue;
++          tokens = (u.input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0);
++          found = true;
++          break;
++        } catch {}
++      }
++      if (found || tail.stdout.length < Number(bytes)) break; // found one, or that was the whole file
 +    }
 +    this.seen.set(sid, { sig, tokens });
 +    return tokens;
@@ -169,20 +179,30 @@ diff --color -ruN -U0 a/ctx.js b/ctx.js
 +            if (tokens != null) out[a.address] = tokens;
 +          } catch {}
 +        }
-+        const json = JSON.stringify(out);
-+        if (json !== this.last) { this.last = json; setShared("ranch.ctx", out); cx.notify(); }
++        // One definition of the zones, published for every view (sidebar, board): address -> "green" | "amber" | "red".
++        const zones = {};
++        for (const [addr, n] of Object.entries(out)) zones[addr] = zoneOf(n);
++        const json = JSON.stringify([out, zones]);
++        if (json !== this.last) { this.last = json; setShared("ranch.ctx", out); setShared("ranch.zone", zones); cx.notify(); }
 +      } finally { this.busy = false; }
 +    });
 +  }
 +}
 +
 +export const fmtTokens = n => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : `${Math.round(n / 1000)}k`);
-+// Color by absolute size; adjust to your window. Amber from WARN, red from HOT.
-+export const CTX_WARN = 400000;
-+export const CTX_HOT = 700000;
-diff --color -ruN -U0 a/main.js b/main.js
---- a/main.js	2026-12-06 06:58:27.358189593 -0600
-+++ b/main.js	2026-12-06 06:58:27.360394025 -0600
++// Zones by absolute size, not a share of the window (the window isn't in the transcript, and a fraction of an
++// assumed window cries wolf on 1M sessions). Provisional: from this machine's sessions (median peak 64k, p90 209k).
++// This is the ONLY place the limits live; views read the published `ranch.zone`, never the numbers.
++export const CTX_WARN = 150000;
++export const CTX_HOT = 300000;
++export const zoneOf = n => (n >= CTX_HOT ? "red" : n >= CTX_WARN ? "amber" : "green");
++// Zone -> theme color. Green is ansi2, amber the "working" color, red the "blocked" color.
++export const zoneColor = (t, z) => (z === "red" ? t.blocked : z === "amber" ? t.working : t.ansi2 ?? t.done);
++// A finished or idle agent in amber or red: the cheapest moment to /clear or hand off.
++export const resetNow = (status, z) => (status === "done" || status === "idle") && (z === "amber" || z === "red");
+diff --color -ruN a/main.js b/main.js
+--- a/main.js	2026-12-06 08:01:02.380647469 -0600
++++ b/main.js	2026-12-06 08:01:02.386116054 -0600
 @@ -1,7 +1,7 @@
  import { View, div, image } from "gpui-kit";
  import { h_flex, v_flex, ScrollHandle } from "gpui-base";
@@ -232,9 +252,22 @@ diff --color -ruN -U0 a/main.js b/main.js
        .when(narrow, el => el.child(h_flex().h(28).flex_none().items_center().justify_center()
          .child(div().id("sheet-agents-expand").text_color(t.dim).hover(s => s.text_color(t.foreground)).tooltip("Expand sidebar")
            .on_click(toggleSidebar).child("»"))));
-diff --color -ruN -U0 a/spaces.js b/spaces.js
---- a/spaces.js	2026-12-06 06:58:27.375024486 -0600
-+++ b/spaces.js	2026-12-06 06:58:27.377321248 -0600
+diff --color -ruN a/mod.json b/mod.json
+--- a/mod.json	2026-12-06 08:01:02.379765095 -0600
++++ b/mod.json	2026-12-06 08:01:02.385265972 -0600
+@@ -1 +1,7 @@
+-{ "place": "none" }
++{
++  "place": "none",
++  "cloned_from": {
++    "name": "sheet-side",
++    "version": "0.1.20"
++  }
++}
+\ No newline at end of file
+diff --color -ruN a/spaces.js b/spaces.js
+--- a/spaces.js	2026-12-06 08:01:02.379494334 -0600
++++ b/spaces.js	2026-12-06 08:01:02.385029922 -0600
 @@ -350,7 +350,7 @@
    }
  
