@@ -23,12 +23,15 @@ Do not redesign the loop around the `Workflow` tool yet (see Q1).
    Verified: `zsh -c 'path=/x; echo $PATH'` prints `/x`. The Bash tool here runs zsh. This is the likely cause of the PATH clobber seen in the run, and the skill causes it.
    Fix: rename to `wtpath`, and tell the coordinator to treat `path`, `status`, `pwd` as reserved in zsh.
 2. **The ledger did not hold state.** `.git/herdr-coordinator/readme-and-hwork.md` has two rows, both `state=started`, `round=0`, `last` empty,
-   although both tasks finished and were reviewed. "Update after every event" was not followed. A context reset would have restored a false picture. (Resume after reset is still untested.)
+   although both tasks finished (README section merged as `7e7ab86`; `hwork.fish` is on main). "Update after every event" was not followed.
+   It matters more because `autoCompactEnabled: false` is set: a coordinator on a long list will hit the context limit and stop rather than compact, so recovery from the ledger is the only path, and the ledger was stale. (Resume after reset is untested.)
 3. **Role permissions are prose.** `reviewer` is plain `claude`; "READ-ONLY on project files" is a sentence. `reviewer-codex` runs `-s workspace-write`, which allows writing project files.
    `implementer` says "ask-first permissions" but the worker UI showed auto mode. No `defaultMode`/`permissionMode` appears in `~/.claude/settings.json`; I did not find where auto came from
    (not found in `.claude/` either), so the template description is unverified at best. Enforcement exists: Claude Code evaluates "deny, then ask, then allow", and a denied tool cannot be re-allowed at another level
    (permissions docs). Caveat from the same docs: Bash can still write files, so deny rules for Edit/Write do not make a reviewer truly read-only without a sandbox.
-4. **Global allow `Bash(hc run:*)`** lets any session start any program (`hc run` takes an arbitrary command). It is there so the coordinator does not prompt, but it applies to every Claude session on the machine, not only coordinators.
+4. **Global allow `Bash(hc run:*)` defeats the read-only reviewer.** `hc run` takes an arbitrary command, the allow applies to every Claude session on the machine, and `skipDangerousModePermissionPrompt: true` is set
+   (`~/.claude/settings.json`). A reviewer with Edit/Write denied could still run `hc run claude --dangerously-skip-permissions ...` with no prompt. "Workers and reviewers never start agents" is only a sentence.
+   Fix: each role's settings deny `Bash(hc run:*)`, `hc kill`, `hc rm`, `hc interrupt` (deny beats allow at any level). Prefix rules can be dodged through `sh -c`, so this raises the bar; it is not a sandbox.
 5. **Worker compliance failure** (no report sent) was patched with more prose. Prose already failed once.
 
 ## Q1. Best practices
@@ -62,8 +65,8 @@ Where we fall short (compare petekp/coordinator, which keeps the LLM for judgmen
 
 Two ideas to take from it: (a) **the end-of-turn is the report**. Make completion detectable from state (`hc` status `done` + a report file), not from a message the worker may forget. (b) **Scripts enforce, the LLM judges.**
 
-Should the loop be a `Workflow` script? Not now. From its tool description: it is deterministic and scripted, but needs explicit per-run opt-in, runs in the background, and is sized for ~10 agents per run.
-It would not give you steerable, watchable interactive workers (hc's own guidance says run agents interactively and keep them attachable), and it does not know about worktrees, spaces or `hc` templates. I did not run it or load `workflow-authoring`.
+Should the loop be a `Workflow` script? Not now. From its tool description: it is deterministic and scripted, but needs explicit per-run opt-in and runs in the background (its default size guideline is under 10 agents per run; that is a configurable guideline, not a limit).
+Its workers are Claude Code subagents inside the coordinator session, not `hc` terminals the human can attach to in Herdr, and they end with that session; hc's own guidance says to run agents interactively and keep them attachable. It also does not know about worktrees, spaces or `hc` templates. I did not run it or load `workflow-authoring`.
 Revisit only if a pure batch (e.g. N independent review passes) is wanted. The cheaper determinism is a small driver CLI over `hc` (Target architecture below).
 
 Honest caveat on the research post: it studies read-only research tasks, where parallelism pays. For coding it says parallelism is rarer. That supports the current default (few workers, review loop as the quality lever), and argues against raising the 4-worker cap.
@@ -106,14 +109,14 @@ board (cmd-shift-b) with cards by state, PR panel, inspector. `board-ranch` grou
 | Rank | Change | Value | Effort |
 |---|---|---|---|
 | 1 | Fix `path` variable in the skill; add "reserved zsh names" note | Removes a real PATH-clobber bug | minutes |
-| 2 | Enforce reviewer read-only with flags/settings (`--disallowedTools` Edit/Write, or a reviewer settings file) and drop `workspace-write` for Codex review; verify the actual default permission mode of workers and state it in the template | Turns prose into guarantees | small |
-| 3 | Stop hook for workers: block end-of-turn until a report exists (exit code 2 / `decision: "block"` is documented). Needs care: loop guard (`stop_hook_active` was NOT verified in the docs read; check before relying on it) and scoping, since hooks merge from all settings levels and there is no per-session enable, so put it in a project/worktree `.claude/settings.local.json` written by the driver, or in the template's launch settings | Fixes the one observed compliance failure deterministically | small-medium |
+| 2 | **Per-role settings files**, passed in the template `command`: e.g. `claude --settings ~/.config/herdr-core/roles/reviewer.json`. `claude --help` confirms `--settings <file-or-json>` ("Settings file or JSON string to load more settings from"). Reviewer file: deny Edit/Write/NotebookEdit and `Bash(hc run:*)`, `hc kill`, `hc rm`, `hc interrupt`; implementer file: same hc denies. Drop `workspace-write` for Codex review. Set the permission mode explicitly in the file or flag; the origin of the observed auto mode is unknown | Turns prose into guarantees; closes the `hc run` bypass (defect 4); also replaces the global-allow concern | small |
+| 3 | Stop hook for workers, in the same per-role settings file: block end-of-turn until a report exists (exit 2 or `decision: "block"` is documented). Loop guard: `stop_hook_active` is true when already continuing because of a stop hook, and the docs mention a cap of 8 consecutive continuations (both from a summarized read, not verbatim; the rest of the Stop section was not read). Whether hooks supplied via `--settings` fire alongside user hooks is plausible (settings merge) but untested: test it first. Fallback: a worktree `.claude/settings.local.json` written by the driver | Fixes the one observed compliance failure deterministically | small-medium |
 | 4 | Driver CLI (`hcx`, shell or Python stdlib) for the mechanics: `start <slug>` (wt + space + labeled worker + cap check), `status` (derive from `hc ls` + `git` + `.herdr-review/`), `review <slug>`, `ledger` as generated output, not hand-edited | Cap, state and recovery become code; coordinator keeps judgment | medium |
 | 5 | Report-as-file: worker writes `.herdr-review/report.md` (or REPORT.md) and ends its turn; coordinator wakes on `hc wait` `done` and reads the file. Keep `hc send` as optional | Removes dependence on a message | small |
 | 6 | Per-repo `.herdr-coordinator.toml` (gates, base branch, default mode, conventions paths, reviewer list); read by the driver | Extensibility, less asking | small |
 | 7 | Stuck/lost-worker rules in the driver (no status for N minutes, `gone`, resume once, then escalate) | Matches prior art | small-medium |
 | 8 | Visibility mod: task board from labels + driver state (`herdr.task`, `herdr.mode`, `herdr.round`, `needs=human`), plus a palette entry for approve / send back / open findings | Closes the real gap in Q4; do after the driver exists | medium |
-| 9 | Scope the global `hc run:*` allow (coordinator-only settings) | Safety | small |
+| 9 | Narrow the global `hc run:*` allow to coordinator sessions (role file for the coordinator) | Safety | small |
 | 10 | Task-source adapters, specialist reviewers | Only when a real list needs them | later |
 
 ## Target architecture
@@ -125,7 +128,7 @@ Human ── Herdr mod (task board, palette: start / approve / send back / open 
             │ calls wt, herdr-app, hc; reads .herdr-coordinator.toml per repo
          Coordinator agent + thin skill (judgment only: split tasks, read reports, decide, escalate)
             │ hc run (via driver)
-         Templates: implementer / reviewer(s), permissions by flags, Stop hook ensures a report
+         Templates: implementer / reviewer(s), each launched with its own --settings role file (deny rules + Stop hook ensures a report)
 ```
 
 The skill shrinks to: how to plan, how to read a report, when to escalate. Everything with a number or a state machine moves to the driver.
@@ -141,7 +144,7 @@ The skill shrinks to: how to plan, how to read a report, when to escalate. Every
 ## Not verified / limits of this review
 
 - Not observed: pushback round, `strict` and `auto` modes, workers surviving coordinator exit, real `hwork new|open`, any work repo, remote machines, ledger resume after reset, Codex.
-- `stop_hook_active` and Stop-event loop guidance: docs page sections not reached; confirm before building rank 3.
+- Stop hook details (`stop_hook_active`, 8-continuation cap, exact blocking fields) come from a summarized read; the Stop section was not read verbatim. Hooks added through `--settings` were not tested.
 - `--allowedTools` syntax and the permission-modes page were not read; only `--disallowedTools` and the permissions page.
 - Where workers' auto permission mode came from is unknown (no `defaultMode` in `~/.claude/settings.json`).
 - petekp/coordinator: `delegate_cap.py` and `sweep.py` were not read in full. Nothing was run.
