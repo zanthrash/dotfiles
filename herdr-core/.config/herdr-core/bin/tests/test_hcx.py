@@ -258,7 +258,7 @@ class StartTests(Base):
     def test_worker_never_adopted_warns_and_closes_nothing(self):
         p = self.start_env(FAKE_ADOPT_AFTER="never", HCX_SHELL_POLL_TIMEOUT="0.2")
         self.assertEqual(p.returncode, 0, p.stderr)
-        self.assertIn("WARNING: worker was not adopted", p.stdout)
+        self.assertIn("WARNING: worker and shell terminal were not found together", p.stdout)
         self.assertEqual(self.closes(), [])
         self.assertEqual(self.task()["state"], "started")
 

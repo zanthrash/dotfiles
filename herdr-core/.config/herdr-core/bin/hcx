@@ -476,11 +476,12 @@ def drop_shell(shell_term, worker_addr):
                 mine = [t for t in terms if t.get("terminal") == shell_term]
                 if mine and len(terms) >= 2 and (not worker_addr or any(t.get("terminal") == worker_addr for t in terms)):
                     pane = mine[0].get("pane")
+                    pane = pane if isinstance(pane, str) and pane else None
         if pane or time.monotonic() >= deadline:
             break
         time.sleep(interval)
     if not pane:
-        return (f"WARNING: worker was not adopted into the space tab within {timeout:g}s; shell terminal "
+        return (f"WARNING: worker and shell terminal were not found together in the space tab within {timeout:g}s; shell terminal "
                 f"{shell_term} left open (close it by hand if you do not want it)")
     p = run(["herdr-app", "do", "pane.close", "--pane", pane], check=False)
     if p.returncode != 0:
