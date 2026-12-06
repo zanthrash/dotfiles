@@ -81,6 +81,26 @@ sed -i '' 's/"mod": "sheet-side"/"mod": "sheet-side-ranch"/' ~/.config/herdr-app
 
 The patch was made against Herdr 0.1.20; after an app update, re-clone and re-apply, and expect conflicts.
 
+## Zoom navigation (2026-12-06)
+
+`ctrl-h/j/k/l` (mods `nav-left/down/up/right`): when the focused pane is zoomed, they walk the tab's panes as one line
+(h/k = previous, j/l = next, no wrap) with `pane.focus`, which keeps the zoom. Unzoomed they use `pane.go`; in nvim they
+forward the key as before. Native `pane.go`/`pane.focus` keep zoom (tested); the old unzoom-move-rezoom hack was janky and is gone.
+`cmd-alt-arrows` and nav mode (`cmd-g`) hjkl still use plain `pane.go` (geometric, also keep zoom).
+Order = `panes()` order for the tab (assumed to follow the split tree; unverified on L-shaped layouts).
+
+Indicator: the zoom chip in the pane header reads `Zoomed · 2 of 4  ◀  ▶`. This is `mods/sheet-pane-zoom`, NOT tracked
+(clone of Herdr's `sheet-pane`). Rebuild after an update:
+
+```sh
+herdr-app do mod.clone '{"name":"sheet-pane","as":"sheet-pane-zoom"}'
+# in mods/sheet-pane-zoom/main.js replace the chip text `Zoomed · ${all.filter(o => o.tab === p.tab).length} panes`
+# with: index of this pane among panes() of the same tab ("i of n"), plus ◀ if i>0 and ▶ if i<n-1
+sed -i '' 's/"mod": "sheet-pane"/"mod": "sheet-pane-zoom"/' ~/.config/herdr-app/layouts/ranch.json
+```
+
+`main` layout still uses the stock header (no indicator).
+
 ## Third-party mods
 
 herdr-ranch (allen-hsu, Apache-2.0): installed only `pr-panel` + `pr-diff` (patched). `agent-inspector` is patched and staged (above). Audited and skipped: `usage-bar`, `accounts`,

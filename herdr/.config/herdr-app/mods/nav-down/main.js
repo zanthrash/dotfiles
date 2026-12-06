@@ -6,6 +6,7 @@
 import { View, div } from "gpui-kit";
 import { checking, closeOverlay, focused, panes, props, run, terminals } from "herdr";
 
+const STEP = 1;
 const DIRECTION = "down";
 const KEY = { left: "h", down: "j", up: "k", right: "l" }[DIRECTION];
 
@@ -23,7 +24,14 @@ function navigate() {
     run("terminal.send_key", { keys: "ctrl-" + KEY, terminal: pane.terminal });
     return;
   }
-  if (pane?.zoomed) run("pane.zoom", { pane: f.pane });
+  if (pane?.zoomed) {
+    // Zoomed: the tab's panes form one line; left/up = previous, right/down = next.
+    // pane.focus keeps the zoom. No wrap at the ends.
+    const list = panes().filter((p) => p.tab === pane.tab);
+    const next = list[list.findIndex((p) => p.pane === pane.pane) + STEP];
+    if (next) run("pane.focus", { pane: next.pane });
+    return;
+  }
   run("pane.go", { direction: DIRECTION });
 }
 
