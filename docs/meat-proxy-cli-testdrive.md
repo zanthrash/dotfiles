@@ -242,7 +242,7 @@ Agents never `git push`, merge, or delete worktrees or branches. Do not `hc serv
 Same flow, with these differences. All of it except the config-file rule is already how the tool behaves.
 
 - **Mode:** no default for work repos: the coordinator must ask. First run there: `strict` (you approve each worker's plan), small task, read every diff. `auto` never on work repos.
-- **Config file:** `.herdr-coordinator.toml` in a team repo is also a file you may not want to commit. Same trick: add it to `.git/info/exclude`. Check that `hcx` and `wt` copy it into the worktrees is not needed: `hcx` reads it from the main checkout.
+- **Config file:** `.herdr-coordinator.toml` in a team repo is also a file you may not want to commit. Same trick: add it to `.git/info/exclude`. Workers do not need it: `hcx` reads it from the main checkout.
 - **Conventions:** point `conventions` at the team's existing `CLAUDE.md`/`AGENTS.md`/`CONTRIBUTING.md`; do not add a new committed file to the team repo just for this. If none exist, keep a personal conventions file outside the repo and name its absolute path in the task.
 - **Gates:** the team's real commands (read the Makefile/package scripts/CI). They must pass from a worktree; fix the install step first (Part B step 5).
 - **Nothing pushed:** you push and open the PR yourself, with the Jira key in the branch name and PR title per team rules.
