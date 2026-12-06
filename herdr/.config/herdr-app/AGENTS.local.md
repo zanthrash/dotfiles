@@ -46,6 +46,11 @@ Staged as its own layout; `main` is untouched. Switch with `cmd-shift-l`; `ctrl-
 - Board, `cmd-shift-b` (mod `board-ranch`): agents as cards in columns by state, repo chips, click jumps to the pane. Jump-only.
 - Pull requests, `cmd-shift-g` (mods `pr-panel`, `pr-diff`, from herdr-ranch, Apache-2.0, see their `NOTICE.md`): reads GitHub through `gh`.
   Worktrees for Fix CI / Fix comments / Start issue come from `wt switch` (no `-y`). Those buttons are NOT yet tried on a real PR.
+- Inspector, `cmd-shift-i` (mod `agent-inspector`, from herdr-ranch, Apache-2.0, see its `NOTICE.md`): block `inspector` in the `ranch` layout's `panel-body`
+  stack (the Files/Changes header has no button for it; the key only selects it, so open the panel first). Display only, focused agent only, polls only while shown.
+  Context = tokens + zone read from `ranch.zone` (no limits here). No statusline hook, no window/percent, no session cost ("Recent cost" is estimated from
+  hardcoded, unverified prices). Redaction is one best-effort `redact.py`; memory files open externally only (home folder). Writes redacted summaries
+  to `~/.cache/herdr-agent-inspector/` (0700). Full reparse per change (no pickle). Python runs as plain `python3` (sibling imports need it; not `-I`).
 - Shared state: `sheet-side-ranch` writes `ranch.ctx` (address -> tokens) and `ranch.zone` (address -> green|amber|red) with
   `setShared`; the board reads both and holds no limits. The poller reads a 256 KB transcript tail first, 3 MB only if needed.
 - Decisions: Herdr gives no "waiting for you" signal, so idle agents are not guessed at (a text heuristic was tried and removed).
@@ -54,7 +59,7 @@ Staged as its own layout; `main` is untouched. Switch with `cmd-shift-l`; `ctrl-
   sessions in 14 days passed 200k, 2 passed 400k), not research on where quality drops. Tune in `ctx.js`, then re-make the patch. Skipped from herdr-ranch: usage-bar, accounts,
   team-launch, requesters, command bar, installer.
 
-Tracked here: `mods/board-ranch`, `mods/pr-panel`, `mods/pr-diff`, `keys.json`. NOT tracked: the clones of Herdr's own files
+Tracked here: `mods/board-ranch`, `mods/pr-panel`, `mods/pr-diff`, `mods/agent-inspector`, `keys.json`. NOT tracked: the clones of Herdr's own files
 (`layouts/ranch.json`, `mods/sheet-side-ranch`): Herdr's redistribution terms are unestablished. Rebuild them with:
 
 ```sh
@@ -62,12 +67,14 @@ herdr-app do layout.clone '{"name":"main","as":"ranch"}'
 cp -R ~/.config/herdr-app/mods/sheet-side ~/.config/herdr-app/mods/sheet-side-ranch   # not mod.clone: the patch expects the shipped text
 cd ~/.config/herdr-app/mods/sheet-side-ranch && patch -p1 < ~/dotfiles/herdr/patches/sheet-side-ranch.patch
 sed -i '' 's/"mod": "sheet-side"/"mod": "sheet-side-ranch"/' ~/.config/herdr-app/layouts/ranch.json
+# inspector: add {"id":"inspector","type":"block","content":{"mod":"agent-inspector"}} as the 2nd child of the "panel-body" stack in ranch.json,
+# and symlink: ln -s ../../../dotfiles/herdr/.config/herdr-app/mods/agent-inspector ~/.config/herdr-app/mods/agent-inspector
 ```
 
 The patch was made against Herdr 0.1.20; after an app update, re-clone and re-apply, and expect conflicts.
 
 ## Third-party mods
 
-herdr-ranch (allen-hsu, Apache-2.0): installed only `pr-panel` + `pr-diff` (patched). Audited and skipped: `usage-bar`, `accounts`,
-`space-folders`, the installer, `agent-team`. `agent-inspector`: audited, adopt after patches (not yet staged). Not audited: `git-graph`,
+herdr-ranch (allen-hsu, Apache-2.0): installed only `pr-panel` + `pr-diff` (patched). `agent-inspector` is patched and staged (above). Audited and skipped: `usage-bar`, `accounts`,
+`space-folders`, the installer, `agent-team`. Not audited: `git-graph`,
 `agent-toast`, `agent-restore`, `worktrees`. See `~/dotfiles/docs/herdr-coordinator.md` and `~/dotfiles/docs/herdr-ranch-audit.md`. Read source before installing anything that execs.

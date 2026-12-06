@@ -65,7 +65,8 @@
     "ctrl-l": "mod.open:nav-right",
     "cmd-g": "mod.open:nav-mode",
     "cmd-shift-b": "mod.open:board-ranch",
-    "cmd-shift-g": "mod.open:pr-panel"
+    "cmd-shift-g": "mod.open:pr-panel",
+    "cmd-shift-i": "layout.select:panel-body:inspector"
   },
   "terminal": {
     "cmd-f": "terminal.search",
