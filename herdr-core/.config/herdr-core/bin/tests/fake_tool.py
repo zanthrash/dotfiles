@@ -111,7 +111,33 @@ elif tool == "wt":
     dest = os.path.join(fdir, "wts", branch.replace("/", "_"))
     subprocess.run(["git", "-C", repo, "worktree", "add", "-q", "-b", branch, dest], check=True)
 elif tool == "herdr-app":
-    print(json.dumps({"space": "sp8206c15e7722134701ba431b83519f0d", "tab": "tbc4ad4c68151f4c2719eed718e2987ae8",
-                      "terminal": "t50"}))
+    SP, TB, SHELL = "sp8206c15e7722134701ba431b83519f0d", "tbc4ad4c68151f4c2719eed718e2987ae8", "t50"
+    cfile = os.path.join(fdir, "closed.json")
+    lsfile = os.path.join(fdir, "ls_count")
+    closed = json.load(open(cfile)) if os.path.exists(cfile) else []
+    if args[:2] == ["do", "space.new"]:
+        print(json.dumps({"space": SP, "tab": TB, "terminal": SHELL}))
+    elif args[:1] == ["ls"]:
+        # like herdr: spaces[].tabs[].terminals[] with terminal,pane. hc run adopts the worker ASYNCHRONOUSLY:
+        # it appears only after FAKE_ADOPT_AFTER ls calls (default 0 = on the first ls); "never" = never.
+        n = (int(open(lsfile).read()) if os.path.exists(lsfile) else 0) + 1
+        open(lsfile, "w").write(str(n))
+        after = os.environ.get("FAKE_ADOPT_AFTER", "0")
+        terms = [{"terminal": SHELL, "pane": f"p:{SHELL}"}]
+        if after != "never" and n > int(after):
+            terms += [{"terminal": t["address"], "pane": f"adopt:p:{t['address']}"} for t in load()
+                      if t.get("labels", {}).get("herdr.tab") == TB]
+        terms = [t for t in terms if t["pane"] not in closed]
+        print(json.dumps({"spaces": [{"space": SP, "tabs": [{"tab": TB, "terminals": terms}]}]}))
+    elif args[:2] == ["do", "pane.close"]:
+        if os.environ.get("FAKE_PANE_CLOSE_FAIL"):
+            print("cannot close", file=sys.stderr)
+            sys.exit(1)
+        closed.append(args[args.index("--pane") + 1])
+        json.dump(closed, open(cfile, "w"))
+        print(json.dumps({"ok": True}))
+    else:
+        print("fake herdr-app: unsupported " + " ".join(args), file=sys.stderr)
+        sys.exit(9)
 else:
     sys.exit(9)

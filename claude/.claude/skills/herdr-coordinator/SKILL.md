@@ -90,7 +90,7 @@ herdr-app do space.new --name "<repo>:<slug>" --folder "$wtpath" --focus false  
 
 Never name a shell variable `path`, `status` or `pwd` in zsh: `path` is tied to `PATH` and assigning it clobbers PATH; `status` is read-only.
 
-The space holds a plain shell for the human in that worktree; the worker joins the same tab.
+The space is created with a throwaway shell pane; after the worker is adopted into the tab, `hcx start` closes that shell, so the tab holds just the worker (and later the reviewer). Open a shell in that worktree on demand if the human wants one.
 
 ## 3. Start the worker (template + labels + survive-the-coordinator)
 
