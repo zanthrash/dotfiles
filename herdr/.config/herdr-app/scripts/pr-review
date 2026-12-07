@@ -1,0 +1,52 @@
+#!/bin/sh
+# Herdr PR review: throwaway checkout of a PR + Claude /pr-review, in its own tab of the "reviews" space.
+#   pr-review <repo-path> <pr-number>   from the PR hub: make/focus tab "#<n>" in space "reviews"
+#   pr-review --here <repo> <n>         what that tab runs (checkout -> claude -> cleanup -> close tab)
+# Own launcher, not shared with tmux/TUIOS (~/.config/tmux/scripts/pr-review). Same idea: detached checkout,
+# no branch, deleted when Claude exits. Runs outside wt on purpose (wt manages branch worktrees).
+# PR_REVIEW_CMD: run this instead of claude (testing). PR_REVIEW_SPACE: space name (default reviews).
+set -u
+self=$0
+case $self in /*) ;; *) self=$PWD/$self ;; esac
+space=${PR_REVIEW_SPACE:-reviews}
+
+if [ "${1:-}" = --here ]; then
+  repo=${2%/}; n=$3
+  dir="$repo/../.worktrees/$(basename "$repo").pr-$n"
+  # my tab: the one holding this terminal (HC_TERMINAL_ID is set by herdr-core)
+  tab=$(herdr-app ls | jq -r --arg t "${HC_TERMINAL_ID:-}" '[.spaces[].tabs[] | select(any(.terminals[]?; .terminal == $t))][0].id // empty')
+  [ -d "$dir" ] && git -C "$repo" worktree remove --force "$dir" 2>/dev/null # leftover from a crash
+  if ! { git -C "$repo" fetch -q origin "pull/$n/head" && git -C "$repo" worktree add -q --detach "$dir" FETCH_HEAD; }; then
+    printf 'could not check out PR #%s - press enter ' "$n"; read -r _; exit 1
+  fi
+  # watcher outlives this script (nohup): deletes the checkout however the tab ends (closed by hand, app killed)
+  nohup sh -c 'while kill -0 "$1" 2>/dev/null; do sleep 2; done; git -C "$2" worktree remove --force "$3"; git -C "$2" worktree prune' \
+    _ $$ "$repo" "$dir" >/dev/null 2>&1 &
+  cd "$dir" || exit 1
+  if [ -n "${PR_REVIEW_CMD:-}" ]; then sh -c "$PR_REVIEW_CMD"; else claude --model opus -n "review #$n" "/pr-review $n"; fi
+  # Claude exited: clean up now, then close the tab (that ends this process; the watcher is the backstop)
+  cd "$repo" && git -C "$repo" worktree remove --force "$dir" 2>/dev/null; git -C "$repo" worktree prune
+  [ -n "$tab" ] && herdr-app do tab.close --id "$tab" --confirmed true >/dev/null
+  exit 0
+fi
+
+repo=${1:-}; n=${2:-}; repo=${repo%/}
+[ -d "$repo/.git" ] && [ -n "$n" ] || { echo "usage: pr-review <repo-path> <pr-number>" >&2; exit 1; }
+
+# the reviews space: made once, not focused
+sid=$(herdr-app ls | jq -r --arg s "$space" '[.spaces[] | select(.name == $s)][0].id // empty')
+if [ -z "$sid" ]; then
+  sid=$(herdr-app do space.new --name "$space" --folder "$HOME" --focus false | jq -r '.space // empty')
+  [ -n "$sid" ] || { echo "could not make space $space" >&2; exit 1; }
+fi
+
+# already reviewing this PR: just show it
+tid=$(herdr-app ls | jq -r --arg s "$sid" --arg n "#$n" '[.spaces[] | select(.id == $s) | .tabs[] | select(.name == $n)][0].id // empty')
+if [ -n "$tid" ]; then
+  herdr-app do space.select --id "$sid" >/dev/null; herdr-app do tab.select --id "$tid" >/dev/null; exit 0
+fi
+
+argv=$(jq -cn --arg self "$self" --arg repo "$repo" --arg n "$n" --arg cmd "${PR_REVIEW_CMD:-}" \
+  '(if $cmd == "" then [] else ["env", "PR_REVIEW_CMD=" + $cmd] end) + ["sh", $self, "--here", $repo, $n]')
+# PR_REVIEW_NOFOCUS=1: add the tab without switching to it (testing)
+herdr-app do tab.new --space "$sid" --name "#$n" --folder "$repo" --argv "$argv" ${PR_REVIEW_NOFOCUS:+--focus false}
