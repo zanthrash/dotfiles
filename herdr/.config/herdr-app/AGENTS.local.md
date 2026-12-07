@@ -104,8 +104,11 @@ Badge "New commits since your review" = `viewerLatestReview.commit.oid != headRe
 `gh search` over the account's scope, any state. Row buttons: Review / Open / Worktree (`wt switch --no-cd`, same-repo PRs only).
 Review runs `mods/pr-hub/pr-review <repo> <n> <login>`: throwaway detached checkout + `claude --model opus "/pr-review n"` in tab `#n` of
 space `reviews`; exiting Claude deletes the checkout and closes the tab, a nohup watcher deletes it if the tab is closed by hand.
-Not cloned: button says Clone… (folder picker, `gh repo clone`, path remembered in localStorage). Not yet: orphan sweep of old
-`~/work/.worktrees/*.pr-*`, Review from a real Claude run.
+Not cloned: button says Clone… (folder picker, `gh repo clone`, path remembered in localStorage). Real review tried on #4302 (work account):
+Claude ran with no trust prompt, drafted, `/exit` closed the tab and deleted the checkout. NB `/pr-review` adds its comments to an existing pending
+review of yours on that PR (it did: 2 comments added to the draft on #4302).
+`mods/pr-hub/pr-sweep` (run by pr-hub at mount; test: `test-sweep.sh`) removes only clean, detached, unlocked `<repo>.pr-<n>` checkouts that no process
+is using. The 6 `experience-marketplace.pr-*` dirs in `~/work/.worktrees` are NOT ours: 5 are locked by Supacode, 1 (4230) is in use; it keeps them.
 `cmd-shift-g` runs `mods/pr-hub-go`: jumps to tab `PRs` (mod pr-hub, first tab) in space `reviews`, making either if missing; the `#n`
 review tabs live in the same space. Plain `mod.open:pr-hub` (palette: "Pull requests (PR hub)") still opens it as a dialog. As a tab the hub
 takes the keyboard on show and on the `focus` command (`pane.go`).
