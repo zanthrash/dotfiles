@@ -111,5 +111,8 @@ review of yours on that PR (it did: 2 comments added to the draft on #4302).
 is using. The 6 `experience-marketplace.pr-*` dirs in `~/work/.worktrees` are NOT ours: 5 are locked by Supacode, 1 (4230) is in use; it keeps them.
 `cmd-shift-g` runs `mods/pr-hub-go`: jumps to tab `PRs` (mod pr-hub, first tab) in space `reviews`, making either if missing; the `#n`
 review tabs live in the same space. Plain `mod.open:pr-hub` (palette: "Pull requests (PR hub)") still opens it as a dialog. As a tab the hub
-takes the keyboard on show and on the `focus` command (`pane.go`).
+takes the keyboard on show and on the `focus` command (`pane.go`). `herdr-app do pr-hub.key:<name>` (j k w / escape r o e t enter) runs the
+key handler on the shown copy: how the keys were tested, because osascript is denied keystrokes (Accessibility not granted to the terminal app).
+Verified that way: j/k, w both ways, `/` focus, j ignored while the box is focused, Esc back to the list. NOT verified: typing + Enter in the box,
+r/o/e/t from the keys, and real key events into the mod (on_key_down).
 Live copy is a symlink `~/.config/herdr-app/mods/pr-hub` into the worktree; re-stow after merging.

@@ -35,7 +35,14 @@ export default class PRHub extends View {
     // as a tab (not a dialog): take the keyboard when shown, and again when pane.go / the tab gives it
     if (!props()?.overlay) {
       cx.timer.after(400, () => this.handle.focus());
-      cx.spawn(async (cx) => { for (;;) { const c = await nextCommand(); if (c === "focus") this.handle.focus(); } });
+      // commands: "focus", and "key:<name>" = the same handler a key press runs (herdr-app do pr-hub.key:j; also for keys.json)
+      cx.spawn(async (cx) => {
+        for (;;) {
+          const c = await nextCommand();
+          if (c === "focus") this.handle.focus();
+          else if (c.startsWith("key:")) { this.onKey({ key: c.slice(4) }, cx); cx.notify(); }
+        }
+      });
     }
     this.refresh(cx);
     cx.timer.every(120000, (cx) => { if (win()?.visible !== false) this.refresh(cx); });
