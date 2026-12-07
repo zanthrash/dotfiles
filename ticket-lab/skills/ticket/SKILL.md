@@ -53,5 +53,6 @@ Run in the main checkout of a repo with a `.scratch` map; for a repo that uses `
    - `new-worktree create <repo> --base <ref> --name <slug> --open claude --prompt-file <file>`.
    - When Herdr is unavailable (`open-failed`), print the worktree path for the user.
 5. Report one line per ticket: branch, worktree path, space opened or not.
+6. Run `ready <repo> --next N` again and tell the user what the new in-flight tickets unlock: `stackable` tickets can start now with `/ticket next N`, and `waiting` ones need a merge into the default branch first. Without a remote, a local merge of the branch into the default branch counts as merged.
 
-Done when every approved ticket has a worktree and a running space, or a stated reason it does not. Never push, open a PR, or write to a ticket system. Claude's folder-trust prompt belongs to the user.
+Done when every approved ticket has a worktree and a running space, or a stated reason it does not, and the user has the updated ready set. When `ready` returns fewer than N tickets, say how many it returned and what the rest wait on. Never push, open a PR, or write to a ticket system. Claude's folder-trust prompt belongs to the user.
