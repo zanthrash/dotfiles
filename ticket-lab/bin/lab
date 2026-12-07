@@ -1,0 +1,9 @@
+#!/bin/sh
+# Run one lab's eval suite. Usage: bin/lab <name> [extra claude plugin eval args]
+set -eu
+root=$(cd "$(dirname "$0")/.." && pwd)
+name=${1:?usage: lab <name>}; shift
+[ -d "$root/labs/$name/evals" ] || { echo "no lab: $name" >&2; exit 2; }
+cd "$root"
+exec claude plugin eval . --eval-dir "labs/$name/evals" --ablation none --trust-plugin --no-publish \
+  --allow-tools Agent --threshold 0.8 "$@"
