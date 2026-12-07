@@ -30,9 +30,10 @@ export async function worktree(pr, acct, repoPath) {
   const branch = pr.headRefName;
   const ok = await exec("git", ["check-ref-format", "--branch", branch], { timeout: 5000 });
   if (pr.isCrossRepository || ok.code !== 0) return fail("Worktree", "Fork or unusual branch name: use Review or the browser");
+  notify({ title: "Creating worktree", body: `${branch}: copying env files and node_modules can take a few minutes`, level: "info" });
   const f = await asAcct(acct, "git", ["-C", repoPath, "fetch", "origin", "--", branch], { timeout: 60000 });
   if (f.code !== 0) return fail("git fetch failed", f.stderr);
-  const w = await asAcct(acct, "wt", ["-C", repoPath, "switch", "--no-cd", branch], { timeout: 180000 }); // no -y: repo hooks needing approval fail, not run
+  const w = await asAcct(acct, "wt", ["-C", repoPath, "switch", "--no-cd", branch], { timeout: 600000 }); // no -y: repo hooks needing approval fail, not run
   if (w.code !== 0) return fail("wt switch failed", (w.stderr || w.stdout).trim().split("\n").pop());
   const l = await exec("git", ["-C", repoPath, "worktree", "list", "--porcelain"], { timeout: 10000 });
   let path = null, cur = null;

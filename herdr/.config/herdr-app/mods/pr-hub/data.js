@@ -59,7 +59,8 @@ export async function loadAll(acct) {
 
 // Live search across the account's scope, any state (merged and closed too).
 export async function searchPRs(acct, text) {
-  const q = `${base(acct)} ${text} sort:updated-desc`;
+  // no scope (personal): limit to PRs I'm part of, or free text would search all public GitHub
+  const q = `is:pr archived:false ${acct.scope || "involves:@me"} ${text} sort:updated-desc`;
   const data = await graphql(acct, `query($q: String!) { search(query: $q, type: ISSUE, first: 40) { nodes { ${PR} } } }`, { q });
   return (data.search?.nodes ?? []).filter((n) => n?.number);
 }
