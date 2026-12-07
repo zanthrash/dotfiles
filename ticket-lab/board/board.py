@@ -1,0 +1,170 @@
+#!/usr/bin/env python3
+"""Board: what is in flight across repos, computed live from git, gh and worktrees. Read-only.
+
+Usage: board [--roots DIR,...] [--no-pr] [--json] [--all]
+"""
+import argparse, json, os, re, subprocess, sys, time
+from concurrent.futures import ThreadPoolExecutor
+
+STALE_DAYS = 30
+TICKET_RE = re.compile(r"^([A-Z][A-Z0-9]+-\d+|ticket-\d+)")
+
+
+def run(args, cwd=None, timeout=30):
+    try:
+        r = subprocess.run(args, cwd=cwd, capture_output=True, text=True, timeout=timeout)
+        return r.returncode, r.stdout.strip()
+    except (OSError, subprocess.TimeoutExpired):
+        return 1, ""
+
+
+def ticket_key(branch):
+    m = TICKET_RE.match(branch or "")
+    return m.group(1) if m else "-"
+
+
+def stage(wt):
+    """One word for where a worktree is. Pure function of the facts gathered."""
+    pr = wt.get("pr")
+    clean = not wt["dirty"] and wt["unpushed"] in (0, None)
+    if pr:
+        if pr["state"] == "MERGED":
+            return "merged: safe to remove" if clean else "merged: has local work"
+        if pr["state"] == "CLOSED":
+            return "closed"
+        if pr["isDraft"]:
+            return "draft PR"
+        if pr["checks"] == "FAILING":
+            return "PR: CI failing"
+        if pr["review"] == "CHANGES_REQUESTED":
+            return "PR: changes requested"
+        if pr["review"] == "APPROVED":
+            return "PR: approved"
+        return "PR: in review"
+    if wt["age_days"] is not None and wt["age_days"] > STALE_DAYS:
+        return "stale"
+    if wt["dirty"] or wt["ahead"]:
+        return "building"
+    return "empty"
+
+
+def repos_under(roots):
+    for root in roots:
+        root = os.path.expanduser(root)
+        if not os.path.isdir(root):
+            continue
+        for name in sorted(os.listdir(root)):
+            p = os.path.join(root, name)
+            if not name.startswith(".") and os.path.isdir(os.path.join(p, ".git")):
+                yield p
+
+
+def default_branch(repo):
+    rc, out = run(["git", "-C", repo, "symbolic-ref", "--short", "refs/remotes/origin/HEAD"])
+    return out.split("/", 1)[1] if rc == 0 and "/" in out else "main"
+
+
+def worktrees(repo):
+    rc, out = run(["git", "-C", repo, "worktree", "list", "--porcelain"])
+    cur, items = {}, []
+    for line in (out + "\n").split("\n"):
+        if not line:
+            if cur:
+                items.append(cur)
+            cur = {}
+        elif line.startswith("worktree "):
+            cur["path"] = line[9:]
+        elif line.startswith("branch refs/heads/"):
+            cur["branch"] = line[18:]
+        elif line == "detached":
+            cur["branch"] = None
+    return items
+
+
+def facts(repo, wt, base):
+    path, branch = wt["path"], wt.get("branch")
+    _, st = run(["git", "-C", path, "status", "--porcelain"])
+    _, ct = run(["git", "-C", path, "log", "-1", "--format=%ct"])
+    rc, ahead = run(["git", "-C", path, "rev-list", "--count", f"origin/{base}..HEAD"])
+    rc2, unp = run(["git", "-C", path, "rev-list", "--count", "@{u}..HEAD"])
+    return {
+        "repo": os.path.basename(repo), "path": path, "branch": branch,
+        "ticket": ticket_key(branch), "dirty": bool(st),
+        "ahead": int(ahead) if rc == 0 and ahead.isdigit() else 0,
+        "unpushed": int(unp) if rc2 == 0 and unp.isdigit() else None,  # None: no upstream
+        "age_days": int((time.time() - int(ct)) / 86400) if ct.isdigit() else None,
+        "pr": None,
+    }
+
+
+def pr_for(repo, branch):
+    rc, out = run(["gh", "pr", "list", "--state", "all", "--head", branch, "--limit", "1", "--json",
+                   "number,state,isDraft,url,reviewDecision,statusCheckRollup"], cwd=repo, timeout=40)
+    if rc != 0 or not out:
+        return None
+    try:
+        prs = json.loads(out)
+    except ValueError:
+        return None
+    if not prs:
+        return None
+    p = prs[0]
+    states = [c.get("conclusion") or c.get("state") or "" for c in p.get("statusCheckRollup") or []]
+    checks = ("FAILING" if any(s in ("FAILURE", "ERROR", "TIMED_OUT", "CANCELLED") for s in states)
+              else "PENDING" if any(s in ("", "PENDING", "IN_PROGRESS", "QUEUED") for s in states)
+              else "PASSING" if states else "NONE")
+    return {"number": p["number"], "state": p["state"], "isDraft": p["isDraft"], "url": p["url"],
+            "review": p.get("reviewDecision") or "", "checks": checks}
+
+
+def collect(roots, want_pr=True, show_all=False):
+    jobs = []
+    for repo in repos_under(roots):
+        base = default_branch(repo)
+        for wt in worktrees(repo):
+            if os.path.realpath(wt["path"]) == os.path.realpath(repo) and not show_all:
+                continue  # the main checkout is not in-flight work
+            jobs.append((repo, wt, base))
+
+    def one(j):
+        repo, wt, base = j
+        f = facts(repo, wt, base)
+        if want_pr and f["branch"] and f["branch"] != base:
+            f["pr"] = pr_for(repo, f["branch"])
+        f["stage"] = stage(f)
+        return f
+
+    with ThreadPoolExecutor(max_workers=8) as ex:
+        return sorted(ex.map(one, jobs), key=lambda f: (f["repo"], f["age_days"] or 0))
+
+
+def render(rows):
+    if not rows:
+        return "nothing in flight"
+    cols = ["repo", "ticket", "branch", "stage", "PR", "CI", "age", "flags"]
+    table = []
+    for r in rows:
+        pr = r["pr"]
+        flags = ",".join(x for x in ["dirty" if r["dirty"] else "", "unpushed" if r["unpushed"] else "",
+                                     "no-upstream" if r["unpushed"] is None and r["ahead"] else ""] if x)
+        table.append([r["repo"], r["ticket"], r["branch"] or "(detached)", r["stage"],
+                      f"#{pr['number']}" if pr else "-", pr["checks"].lower() if pr else "-",
+                      f"{r['age_days']}d" if r["age_days"] is not None else "?", flags or "-"])
+    w = [max(len(c), *(len(t[i]) for t in table)) for i, c in enumerate(cols)]
+    line = lambda row: "  ".join(v.ljust(w[i]) for i, v in enumerate(row)).rstrip()
+    return "\n".join([line(cols)] + [line(t) for t in table])
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(prog="board")
+    ap.add_argument("--roots", default=os.environ.get("BOARD_ROOTS", "~/work"))
+    ap.add_argument("--no-pr", action="store_true", help="skip GitHub lookups (offline, fast)")
+    ap.add_argument("--json", action="store_true")
+    ap.add_argument("--all", action="store_true", help="include main checkouts")
+    a = ap.parse_args(argv)
+    rows = collect(a.roots.split(","), want_pr=not a.no_pr, show_all=a.all)
+    print(json.dumps(rows, indent=2) if a.json else render(rows))
+
+
+if __name__ == "__main__":
+    main()
