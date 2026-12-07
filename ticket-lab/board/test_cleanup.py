@@ -1,0 +1,69 @@
+import os, subprocess, sys, tempfile, unittest
+sys.path.insert(0, os.path.dirname(__file__))
+import cleanup
+
+PR = {"state": "MERGED", "head": "abc", "number": 1}
+
+
+def row(**kw):
+    base = {"pr": dict(PR), "dirty": False, "unpushed": 0, "head": "abc", "path": "/w/x", "branch": "b"}
+    base.update(kw)
+    return base
+
+
+class Verdict(unittest.TestCase):
+    def ok(self, r, busy=frozenset(), stacked=False):
+        return cleanup.verdict(r, busy, stacked)
+
+    def test_clean_merged_is_ok(self):
+        self.assertEqual(self.ok(row()), (True, "merged and clean"))
+
+    def test_each_blocker(self):
+        self.assertFalse(self.ok(row(pr=None))[0])
+        self.assertFalse(self.ok(row(pr={**PR, "state": "OPEN"}))[0])
+        self.assertFalse(self.ok(row(dirty=True))[0])
+        self.assertFalse(self.ok(row(unpushed=None))[0])      # no upstream: cannot prove it is pushed
+        self.assertFalse(self.ok(row(unpushed=2))[0])
+        self.assertFalse(self.ok(row(head="zzz"))[0])         # commits added after the PR head
+        self.assertFalse(self.ok(row(), stacked=True)[0])
+        self.assertFalse(self.ok(row(), stacked=None)[0])     # unknown means unsafe
+        self.assertFalse(self.ok(row(), busy=None)[0])
+        self.assertFalse(self.ok(row(), busy={"/w/x/sub"})[0])
+
+    def test_busy_elsewhere_is_fine(self):
+        self.assertTrue(self.ok(row(), busy={"/w/other"})[0])
+
+
+class Remove(unittest.TestCase):
+    def setUp(self):
+        self.d = tempfile.TemporaryDirectory()
+        env = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t", GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@t")
+        self.repo = os.path.join(self.d.name, "r"); os.makedirs(self.repo)
+        self.g = lambda *a, cwd=None: subprocess.run(["git", *a], cwd=cwd or self.repo, check=True, capture_output=True, text=True, env=env)
+        self.g("init", "-q", "-b", "main"); self.g("commit", "-q", "--allow-empty", "-m", "i")
+        self.wt = os.path.join(self.d.name, "wt")
+        self.g("worktree", "add", "-q", "-b", "T-1-x", self.wt)
+
+    def tearDown(self):
+        self.d.cleanup()
+
+    def r(self):
+        return {"repo_path": self.repo, "path": self.wt, "branch": "T-1-x"}
+
+    def test_removes_worktree_and_branch(self):
+        steps = cleanup.remove(self.r(), remote=False)
+        self.assertTrue(all(ok for _, ok, _ in steps), steps)
+        self.assertFalse(os.path.exists(self.wt))
+        self.assertNotIn("T-1-x", self.g("branch").stdout)
+
+    def test_refuses_dirty_worktree(self):
+        open(os.path.join(self.wt, "f"), "w").write("x")
+        subprocess.run(["git", "-C", self.wt, "add", "f"], check=True)
+        steps = cleanup.remove(self.r(), remote=False)
+        self.assertEqual([(w, ok) for w, ok, _ in steps], [("worktree", False)])
+        self.assertTrue(os.path.exists(self.wt))
+        self.assertIn("T-1-x", self.g("branch").stdout)       # branch kept when worktree was kept
+
+
+if __name__ == "__main__":
+    unittest.main()

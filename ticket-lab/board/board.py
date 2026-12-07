@@ -88,7 +88,8 @@ def facts(repo, wt, base):
     rc, ahead = run(["git", "-C", path, "rev-list", "--count", f"origin/{base}..HEAD"])
     rc2, unp = run(["git", "-C", path, "rev-list", "--count", "@{u}..HEAD"])
     return {
-        "repo": os.path.basename(repo), "path": path, "branch": branch,
+        "repo": os.path.basename(repo), "repo_path": repo, "path": path,
+        "head": run(["git", "-C", path, "rev-parse", "HEAD"])[1], "branch": branch,
         "ticket": ticket_key(branch), "dirty": bool(st),
         "ahead": int(ahead) if rc == 0 and ahead.isdigit() else 0,
         "unpushed": int(unp) if rc2 == 0 and unp.isdigit() else None,  # None: no upstream
@@ -99,7 +100,7 @@ def facts(repo, wt, base):
 
 def pr_for(repo, branch):
     rc, out = run(["gh", "pr", "list", "--state", "all", "--head", branch, "--limit", "1", "--json",
-                   "number,state,isDraft,url,reviewDecision,statusCheckRollup"], cwd=repo, timeout=40)
+                   "number,state,isDraft,url,reviewDecision,statusCheckRollup,headRefOid"], cwd=repo, timeout=40)
     if rc != 0 or not out:
         return None
     try:
@@ -114,7 +115,8 @@ def pr_for(repo, branch):
               else "PENDING" if any(s in ("", "PENDING", "IN_PROGRESS", "QUEUED") for s in states)
               else "PASSING" if states else "NONE")
     return {"number": p["number"], "state": p["state"], "isDraft": p["isDraft"], "url": p["url"],
-            "review": p.get("reviewDecision") or "", "checks": checks}
+            "review": p.get("reviewDecision") or "", "checks": checks,
+            "head": p.get("headRefOid")}
 
 
 def collect(roots, want_pr=True, show_all=False):
