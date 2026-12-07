@@ -4,7 +4,7 @@
 // Keys: j/k move, e review, o open, t worktree, r refresh, w switch account, / search, enter in search = live GitHub search.
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
-import { theme, props, closeOverlay, checking, window as win } from "herdr";
+import { theme, props, closeOverlay, checking, nextCommand, window as win } from "herdr";
 import { ACCOUNTS, SECTIONS, loadAll, searchPRs, derive, findClone, age } from "./data.js";
 import { openWeb, review, cloneRepo, worktree } from "./actions.js";
 
@@ -31,6 +31,11 @@ export default class PRHub extends View {
     this.input.on("submit", (_e, cx) => this.runSearch(cx));
     this.handle = cx.focus_handle();
     if (checking()) return;
+    // as a tab (not a dialog): take the keyboard when shown, and again when pane.go / the tab gives it
+    if (!props()?.overlay) {
+      cx.timer.after(400, () => this.handle.focus());
+      cx.spawn(async (cx) => { for (;;) { const c = await nextCommand(); if (c === "focus") this.handle.focus(); } });
+    }
     this.refresh(cx);
     cx.timer.every(120000, (cx) => { if (win()?.visible !== false) this.refresh(cx); });
   }

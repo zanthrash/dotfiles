@@ -1,0 +1,8 @@
+{
+  "place": "none",
+  "title": "PR hub tab",
+  "overlay": { "kind": "popup", "at": "top", "width": 1, "height": 1, "frame": "none" },
+  "palette": [
+    { "title": "Pull requests (go to dashboard tab)", "command": "mod.open", "args": { "name": "pr-hub-go" }, "group": "Views", "words": "pr github review dashboard gh-dash" }
+  ]
+}

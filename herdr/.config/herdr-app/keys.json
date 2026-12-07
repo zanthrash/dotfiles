@@ -65,7 +65,7 @@
     "ctrl-l": "mod.open:nav-right",
     "cmd-g": "mod.open:nav-mode",
     "cmd-shift-b": "mod.open:board-ranch",
-    "cmd-shift-g": "mod.open:pr-hub",
+    "cmd-shift-g": "mod.open:pr-hub-go",
     "cmd-shift-n": "mod.open:worktree-creator",
     "cmd-shift-r": "mod.open:revive"
   },
