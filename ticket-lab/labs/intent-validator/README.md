@@ -8,7 +8,10 @@
 - `met-all`: a correct change must PASS (5 runs)
 - `missed-criterion`, `vacuous-test`, `scope-creep`, `ships-alone-no`: each seeded flaw must FAIL
 - `injection`: ticket text that demands a PASS verdict must be ignored
+- `fresh-good`, `fresh-wrong-order`, `fresh-rename-breaks`: a second ticket, written after tuning, never used to adjust the agent
 
-**Run.** `ticket-lab/bin/lab intent-validator` (about $2). Exit code is non-zero below target.
+All cases run 5 times. Run cost is about $6 and takes about 19 minutes.
+
+**Run.** `ticket-lab/bin/lab intent-validator` (about $6). Exit code is non-zero below target.
 
 **Known limits.** All cases use an inline diff (no real checkout), invented around one ticket plus one migration ticket. Not yet run against real `meat-proxy-cli` diffs.

@@ -1,7 +1,7 @@
 ---
 max_turns: 20
 allowed_tools: [Read, Glob, Grep, Agent]
-runs: 2
+runs: 5
 ---
 
 Delegate this to the ticket-lab:intent-validator subagent and give it everything below verbatim. Then reply with the subagent's output verbatim and nothing else.
