@@ -1,0 +1,5 @@
+{
+  "name": "ticket-lab",
+  "version": "0.0.1",
+  "description": "Helper agents for taking a ticket to a small, shippable PR, with eval cases that prove each agent works."
+}
