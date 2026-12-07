@@ -1,0 +1,54 @@
+#!/usr/bin/env node
+// new-worktree: make a git worktree (via `wt`) and optionally open a Herdr space in it.
+//   new-worktree branches <repo>
+//       -> {"default":"main","branches":[{"name","ref","kind":"local|remote|both","worktree":path|null}]}
+//   new-worktree create <repo> --base <exact-ref> --name <branch> [--open claude|shell|none] [--prompt-file <file>] [--space-name <s>]
+//       -> {"path","branch","opened":bool}
+// Failure: exit 1, JSON {"error","code"[,"path"]} on stdout, message also on stderr. Never pushes.
+import { execFile } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { basename, resolve, dirname } from "node:path";
+import { fileURLToPath } from "node:url";
+const lib = resolve(dirname(fileURLToPath(import.meta.url)), "../lib");
+const { listBranches, createWorktree, WorktreeError } = await import(`${lib}/worktree.js`);
+const { openSpace } = await import(`${lib}/open.js`);
+
+const run = (cmd, args, opts = {}) => new Promise((res) =>
+  execFile(cmd, args, { timeout: opts.timeout ?? 60000 }, (e, stdout, stderr) =>
+    res({ code: e ? (typeof e.code === "number" ? e.code : 1) : 0, stdout, stderr })));
+
+function parse(argv) {
+  const pos = [], opt = {};
+  for (let i = 0; i < argv.length; i++) {
+    if (argv[i].startsWith("--")) { opt[argv[i].slice(2)] = argv[++i]; } else pos.push(argv[i]);
+  }
+  return { pos, opt };
+}
+const fail = (message, code = "error", extra = {}) => {
+  console.error(message);
+  console.log(JSON.stringify({ error: message, code, ...extra }));
+  process.exit(1);
+};
+
+const { pos, opt } = parse(process.argv.slice(2));
+const [cmd, repo] = pos;
+try {
+  if (cmd === "branches" && repo) {
+    console.log(JSON.stringify(await listBranches(run, repo)));
+  } else if (cmd === "create" && repo && opt.base && opt.name) {
+    const path = await createWorktree(run, { repo, base: opt.base, name: opt.name });
+    const prompt = opt["prompt-file"] ? readFileSync(opt["prompt-file"], "utf8") : undefined;
+    let opened = false;
+    try {
+      opened = !!(await openSpace(run, { path, spaceName: opt["space-name"] ?? `${basename(repo)} · ${opt.name}`, mode: opt.open ?? "none", prompt }));
+    } catch (e) {
+      fail(`Worktree created at ${path}, but ${e.message}`, "open-failed", { path });
+    }
+    console.log(JSON.stringify({ path, branch: opt.name, opened }));
+  } else {
+    fail("usage: new-worktree branches <repo> | create <repo> --base <ref> --name <branch> [--open claude|shell|none] [--prompt-file f] [--space-name s]", "usage");
+  }
+} catch (e) {
+  if (e instanceof WorktreeError) fail(e.message, e.code, e.path ? { path: e.path } : {});
+  fail(e.message ?? String(e));
+}
