@@ -86,3 +86,11 @@ Order = `panes()` order for the tab (assumed to follow the split tree; unverifie
 
 Indicator: the zoom chip in the pane header reads `Zoomed · 2 of 4  ◀  ▶`. This is `mods/sheet-pane-zoom`, NOT tracked
 (a patched clone of Herdr's `sheet-pane`: `herdr-setup/patches/sheet-pane-zoom.patch`, built by `herdr-setup/setup`).
+
+## revive (2026-12-07)
+
+`cmd-shift-r` opens mod `revive` (dmazlum/herdr-revive v0.14.4, MIT): resume agents lost to restart/reboot, fork a live session.
+Installed as a real folder `~/.config/herdr-app/mods/revive` (NOT tracked; re-copy `mods/revive` from the repo). Audited: one
+public GitHub release check (`api.github.com`), runs `node revive.mjs`, reads agents' session dirs. Nothing is written to agent
+configs until **Install** is clicked in the dialog (then it edits `~/.claude/settings.json` hooks, other agents' hook files and the
+zsh/bash rc). Not yet clicked. `revive.mjs uninstall` reverts.

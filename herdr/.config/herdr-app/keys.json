@@ -66,7 +66,8 @@
     "cmd-g": "mod.open:nav-mode",
     "cmd-shift-b": "mod.open:board-ranch",
     "cmd-shift-g": "mod.open:pr-panel",
-    "cmd-shift-n": "mod.open:worktree-creator"
+    "cmd-shift-n": "mod.open:worktree-creator",
+    "cmd-shift-r": "mod.open:revive"
   },
   "terminal": {
     "cmd-f": "terminal.search",
