@@ -1,7 +1,7 @@
 {
   "place": "none",
   "title": "New worktree",
-  "overlay": { "kind": "popup", "at": "top", "offset": 60, "width": 560, "height": 520 },
+  "overlay": { "kind": "popup", "at": "top", "offset": 60, "width": 560, "height": 560 },
   "palette": [
     { "title": "New worktree", "command": "mod.open", "args": { "name": "worktree-creator" }, "group": "Views", "words": "worktree branch new create wt repo" }
   ]
