@@ -1,8 +1,0 @@
-{
-  "place": "none",
-  "title": "New ticket worktree",
-  "overlay": { "kind": "popup", "at": "top", "offset": 60, "width": 560, "height": 520 },
-  "palette": [
-    { "title": "New ticket worktree", "command": "mod.open", "args": { "name": "ticket-launcher" }, "group": "Views", "words": "ticket worktree branch new start agent wt" }
-  ]
-}
