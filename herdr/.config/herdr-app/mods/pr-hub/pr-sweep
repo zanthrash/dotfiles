@@ -1,0 +1,32 @@
+#!/bin/sh
+# Remove orphaned throwaway review checkouts (<root>/.worktrees/<repo>.pr-<n>) that pr-review leaves behind after a crash.
+#   pr-sweep [--dry-run]       roots: PR_SWEEP_ROOTS (space separated, default ~/work)
+# Removes a checkout only if ALL hold: it is a git worktree of a repo under a root, named <repo>.pr-<digits>, HEAD detached
+# (never a branch), no tracked changes, and no process has its cwd inside it (a live review). Anything else is kept and said so.
+# Untracked files do not block (a review checkout is thrown away anyway) but are counted in the output.
+dry=0; [ "${1:-}" = --dry-run ] && dry=1
+roots=${PR_SWEEP_ROOTS:-$HOME/work}
+cwds=$(lsof -a -d cwd -Fn 2>/dev/null | sed -n 's/^n//p')
+removed=0; kept=0
+for root in $roots; do
+  for repo in "$root"/*/; do
+    repo=${repo%/}
+    [ -d "$repo/.git" ] || continue
+    git -C "$repo" worktree list --porcelain 2>/dev/null | awk '/^worktree /{p=substr($0,10)} /^branch /{b[p]=1} /^detached/{d[p]=1} /^locked/{l[p]=1} END{for(p in d) if(!(p in b)) print (p in l ? "L " : "- ") p}' |
+    while IFS= read -r line; do
+      wt=${line#? }
+      case $wt in */.worktrees/"$(basename "$repo")".pr-[0-9]*) ;; *) continue ;; esac
+      # locked = another tool (e.g. Supacode) owns it: never ours to remove
+      if [ "${line%% *}" = L ]; then echo "keep   $wt (locked by another tool)"; continue; fi
+      case $wt in */.worktrees/"$(basename "$repo")".pr-[0-9]*) ;; *) continue ;; esac
+      case ${wt##*.pr-} in *[!0-9]*) continue ;; esac
+      if printf '%s\n' "$cwds" | grep -q -F -e "$wt"; then echo "keep   $wt (in use)"; continue; fi
+      if [ -n "$(git -C "$wt" status --porcelain --untracked-files=no 2>/dev/null)" ]; then echo "keep   $wt (tracked changes)"; continue; fi
+      untracked=$(git -C "$wt" status --porcelain 2>/dev/null | grep -c '^??')
+      if [ "$dry" = 1 ]; then echo "would remove $wt (untracked: $untracked)"
+      else git -C "$repo" worktree remove --force "$wt" && echo "removed $wt (untracked: $untracked)" || echo "keep   $wt (remove failed)"; fi
+    done
+    [ "$dry" = 1 ] || git -C "$repo" worktree prune 2>/dev/null
+  done
+done
+exit 0
