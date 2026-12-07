@@ -94,3 +94,16 @@ Installed as a real folder `~/.config/herdr-app/mods/revive` (NOT tracked; re-co
 public GitHub release check (`api.github.com`), runs `node revive.mjs`, reads agents' session dirs. Nothing is written to agent
 configs until **Install** is clicked in the dialog (then it edits `~/.claude/settings.json` hooks, other agents' hook files and the
 zsh/bash rc). Not yet clicked. `revive.mjs uninstall` reverts.
+
+## pr-hub (2026-12-07, replaces pr-panel on `cmd-shift-g`)
+
+Own mod `mods/pr-hub` (tracked): gh-dash's four lists as one dialog. Work | Personal toggle (`w`); accounts, scope and clone roots
+are the `ACCOUNTS` array at the top of `data.js`. Each query runs as that login: `asAcct` puts `gh auth token --user <login>` in
+GH_TOKEN for that one process, and fails (exit 3) if the login is missing instead of falling back. One GraphQL call per account load.
+Badge "New commits since your review" = `viewerLatestReview.commit.oid != headRefOid`. Search: typing filters; Enter = live
+`gh search` over the account's scope, any state. Row buttons: Review / Open / Worktree (`wt switch --no-cd`, same-repo PRs only).
+Review runs `mods/pr-hub/pr-review <repo> <n> <login>`: throwaway detached checkout + `claude --model opus "/pr-review n"` in tab `#n` of
+space `reviews`; exiting Claude deletes the checkout and closes the tab, a nohup watcher deletes it if the tab is closed by hand.
+Not cloned: button says Clone… (folder picker, `gh repo clone`, path remembered in localStorage). Not yet: orphan sweep of old
+`~/work/.worktrees/*.pr-*`, the always-on dashboard tab (`cmd-shift-g` is a dialog for now), Review from a real Claude run.
+Live copy is a symlink `~/.config/herdr-app/mods/pr-hub` into the worktree; re-stow after merging.
