@@ -41,6 +41,13 @@ class Classify(unittest.TestCase):
         rows = ready.classify(ts, merged=set(), inflight={"ticket-09"})
         self.assertEqual((state(rows, 10), rows[1]["on"]), ("stackable", "ticket-09"))
 
+    def test_at_most_three_siblings_per_parent(self):
+        ts = [T(9)] + [T(n, blocked=[9]) for n in range(10, 16)]
+        rows = ready.classify(ts, merged=set(), inflight={"ticket-09"})
+        self.assertEqual([state(rows, n) for n in range(10, 16)], ["stackable"] * 3 + ["waiting"] * 3)
+        rows = ready.classify(ts, merged=set(), inflight={"ticket-09", "ticket-10"})   # one already stacked: two places left
+        self.assertEqual([state(rows, n) for n in range(10, 16)], ["in-flight", "stackable", "stackable", "waiting", "waiting", "waiting"])
+
     def test_stack_depth_is_capped_at_two(self):
         ts = [T(1), T(2, blocked=[1]), T(3, blocked=[2]), T(4, blocked=[3])]
         rows = ready.classify(ts, merged=set(), inflight={"ticket-1".replace("-1", "-01"), "ticket-02", "ticket-03"})

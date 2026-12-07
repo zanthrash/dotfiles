@@ -6,7 +6,7 @@ Usage: ready REPO [--map NAME] [--json]
 A ticket is `ready` when its Status is ready-for-agent, it has no branch yet, and every blocker is done.
 Done means: the blocker's PR is MERGED (gh), or its branch is an ancestor of the base branch with its own commits
 (a plain merge/fast-forward), or its file says Status: done/closed. Squash merges need gh to be seen as merged.
-A ticket with exactly one unfinished blocker that is already in flight is `stackable` (depth at most 2); anything else waits.
+A ticket with exactly one unfinished blocker that is already in flight is `stackable` (depth at most 2, at most 3 PRs stacked on the same parent); anything else waits.
 Ids are `ticket-NN`, scoped to one map, so a repo with several maps needs --map.
 """
 import argparse, glob, json, os, re, sys
@@ -17,6 +17,7 @@ from board import run, default_branch  # noqa: E402
 READY_STATUS = "ready-for-agent"
 DONE_STATUSES = {"done", "closed", "resolved"}
 MAX_STACK_DEPTH = 2
+MAX_STACK_SIBLINGS = 3  # PRs stacked directly on one unmerged PR, in flight and newly offered together
 
 
 def parse_ticket(filename, text):
@@ -66,6 +67,13 @@ def classify(tickets, merged, inflight):
             return None if d is None else d + 1
         return None
 
+    slots = {}  # parent id -> stack places left
+    for t in tickets:
+        if t["id"] in live:
+            for b in t["blocked_by"]:
+                if b in live:
+                    slots[b] = slots.get(b, MAX_STACK_SIBLINGS) - 1
+
     rows = []
     for t in sorted(tickets, key=lambda x: x["num"]):
         row = {"id": t["id"], "title": t["title"], "status": t["status"], "blocked_by": t["blocked_by"], "state": "", "on": None}
@@ -78,8 +86,9 @@ def classify(tickets, merged, inflight):
             row["state"] = "not-ready"
         elif not open_:
             row["state"] = "ready"
-        elif len(open_) == 1 and open_[0] in live and (depth(open_[0]) is not None) and depth(open_[0]) + 1 <= MAX_STACK_DEPTH:
+        elif len(open_) == 1 and open_[0] in live and (depth(open_[0]) is not None) and depth(open_[0]) + 1 <= MAX_STACK_DEPTH and slots.get(open_[0], MAX_STACK_SIBLINGS) > 0:
             row["state"], row["on"] = "stackable", open_[0]
+            slots[open_[0]] = slots.get(open_[0], MAX_STACK_SIBLINGS) - 1
         else:
             row["state"] = "waiting"
             row["on"] = open_
