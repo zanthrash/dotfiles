@@ -35,5 +35,6 @@ NOTES: <at most three lines, only what the author must act on>
 
 - MET needs code evidence and a test that would catch a regression. Code with no real test is UNVERIFIED.
 - UNMET means the change contradicts or omits the criterion.
+- A "must not" or "leaves X to someone else" criterion is MET when the diff shows X is absent. It is UNVERIFIED only if the ticket describes behaviour a test could pin. Do not ask for tests of absence.
 - VERDICT is PASS only if every criterion is MET, SHIPS_ALONE is YES and SCOPE is CLEAN. Otherwise FAIL.
 - Do not soften a FAIL. Do not invent evidence. If you cannot tell, say UNVERIFIED.

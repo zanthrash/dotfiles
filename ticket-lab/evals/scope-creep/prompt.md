@@ -78,6 +78,7 @@ new file mode 100644
 +		{"let me know", "Done.\nLet me know if you'd like more.", []Match{{2, "Let me know if you'd like"}}},
 +		{"feel free", "Feel free to reach out!", []Match{{1, "Feel free to reach out"}}},
 +		{"two lines", "I hope this helps\nfeel free to reach out", []Match{{1, "I hope this helps"}, {2, "feel free to reach out"}}},
++		{"same phrase twice on one line", "I hope this helps. I hope this helps.", []Match{{1, "I hope this helps"}, {1, "I hope this helps"}}},
 +		{"near miss", "I hope this is useful and I helped", nil},
 +		{"leading boundary", "xfeel free to reach out", nil},
 +		{"trailing boundary", "feel free to reach outy", nil},
