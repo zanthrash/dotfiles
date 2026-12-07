@@ -44,8 +44,7 @@ Staged as its own layout; `main` is untouched. Switch with `cmd-shift-l`; `ctrl-
   longest-waiting first. Per-agent context size in tokens with a green/amber/red dot (`ctx.js`: amber 150k, red 300k, **the only place the limits live**).
   The dot and count color are the only cue (a "reset?" label was tried and removed as clutter).
 - Board, `cmd-shift-b` (mod `board-ranch`): agents as cards in columns by state, repo chips, click jumps to the pane. Jump-only.
-- Pull requests, `cmd-shift-g` (mods `pr-panel`, `pr-diff`, from herdr-ranch, Apache-2.0, see their `NOTICE.md`): reads GitHub through `gh`.
-  Worktrees for Fix CI / Fix comments / Start issue come from `wt switch` (no `-y`). Those buttons are NOT yet tried on a real PR.
+- Pull requests, `cmd-shift-g`: now mods `pr-hub` + `pr-hub-go` (own code, see "pr-hub" below). herdr-ranch's `pr-panel` and `pr-diff` were removed 2026-12-07.
 - Inspector, `cmd-shift-i` (mod `agent-inspector`, from herdr-ranch, Apache-2.0, see its `NOTICE.md`): block `inspector` in the `ranch` layout's `panel-body`
   stack (the Files/Changes header has no button for it; `cmd-shift-i`, bound in `layout:ranch`, runs mod `inspector-toggle`: select + show, or hide if already showing). Display only, focused agent only, polls only while shown.
   Context = tokens + zone read from `ranch.zone` (no limits here). No statusline hook, no window/percent, no session cost ("Recent cost" is estimated from
@@ -67,7 +66,7 @@ Staged as its own layout; `main` is untouched. Switch with `cmd-shift-l`; `ctrl-
 Gotcha: edits to the symlinked mods (`agent-inspector`, `board-ranch`, `pr-*`, `inspector-toggle`) are NOT picked up live by an already-mounted block
 (`herdr-app check` passes either way). Switch layout away and back (`cmd-shift-l` twice) to remount; edits to the real folder `sheet-side-ranch` do reload.
 
-Tracked here: `mods/board-ranch`, `mods/pr-panel`, `mods/pr-diff`, `mods/agent-inspector`, `mods/inspector-toggle`, `mods/worktree-creator`, `keys.json`, `settings.json`. NOT tracked
+Tracked here: `mods/board-ranch`, `mods/pr-hub`, `mods/pr-hub-go`, `mods/agent-inspector`, `mods/inspector-toggle`, `mods/worktree-creator`, `keys.json`, `settings.json`. NOT tracked
 (Herdr's redistribution terms are unestablished): the clones of Herdr's own files (`layouts/ranch.json`, `mods/sheet-side-ranch`, `mods/sheet-pane-zoom`).
 Syncing between machines (work + personal): `herdr-setup/sync`, `herdr-setup/sync push`, see `~/dotfiles/docs/herdr-sync.md`.
 They are rebuilt from small patches by one idempotent script, **`~/dotfiles/herdr-setup/setup`** (`--check` only reports). It links this package's files and mods
@@ -87,6 +86,12 @@ Order = `panes()` order for the tab (assumed to follow the split tree; unverifie
 Indicator: the zoom chip in the pane header reads `Zoomed · 2 of 4  ◀  ▶`. This is `mods/sheet-pane-zoom`, NOT tracked
 (a patched clone of Herdr's `sheet-pane`: `herdr-setup/patches/sheet-pane-zoom.patch`, built by `herdr-setup/setup`).
 
+## Third-party mods
+
+herdr-ranch (allen-hsu, Apache-2.0): installed only `agent-inspector` (patched, staged above); `pr-panel` + `pr-diff` were removed. Audited and skipped: `usage-bar`, `accounts`,
+`space-folders`, the installer, `agent-team`. Not audited: `git-graph`,
+`agent-toast`, `agent-restore`, `worktrees`. See `~/dotfiles/docs/herdr-coordinator.md` and `~/dotfiles/docs/herdr-ranch-audit.md`. Read source before installing anything that execs.
+
 ## revive (2026-12-07)
 
 `cmd-shift-r` opens mod `revive` (dmazlum/herdr-revive v0.14.4, MIT): resume agents lost to restart/reboot, fork a live session.
@@ -95,7 +100,7 @@ public GitHub release check (`api.github.com`), runs `node revive.mjs`, reads ag
 configs until **Install** is clicked in the dialog (then it edits `~/.claude/settings.json` hooks, other agents' hook files and the
 zsh/bash rc). Not yet clicked. `revive.mjs uninstall` reverts.
 
-## pr-hub (2026-12-07, replaces pr-panel on `cmd-shift-g`)
+## pr-hub (2026-12-07, replaced pr-panel/pr-diff on `cmd-shift-g`)
 
 Own mod `mods/pr-hub` (tracked): gh-dash's four lists as one dialog. Work | Personal toggle (`w`); accounts, scope and clone roots
 are the `ACCOUNTS` array at the top of `data.js`. Each query runs as that login: `asAcct` puts `gh auth token --user <login>` in

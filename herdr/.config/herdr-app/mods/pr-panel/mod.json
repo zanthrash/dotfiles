@@ -1,8 +1,0 @@
-{
-  "place": "none",
-  "title": "Pull requests",
-  "overlay": { "kind": "popup", "at": "top", "offset": 28, "width": 680, "height": 800 },
-  "palette": [
-    { "title": "Pull requests", "command": "mod.open", "args": { "name": "pr-panel" }, "group": "Views", "words": "pr github review ci checks issues" }
-  ]
-}
