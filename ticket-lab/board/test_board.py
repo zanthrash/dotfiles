@@ -23,6 +23,30 @@ class TicketKey(unittest.TestCase):
         self.assertEqual(board.ticket_key(None), "-")
 
 
+class TicketParts(unittest.TestCase):
+    def test_both_keys(self):
+        self.assertEqual(board.ticket_parts("PROJ-123-ticket-10-stock-vocab"), ("PROJ-123", "ticket-10"))
+        self.assertEqual(board.ticket_key("PROJ-123-ticket-10-stock-vocab"), "ticket-10")
+
+    def test_one_key_or_none(self):
+        self.assertEqual(board.ticket_parts("ticket-10-stock-vocab"), (None, "ticket-10"))
+        self.assertEqual(board.ticket_parts("PROJ-123-add-thing"), ("PROJ-123", None))
+        self.assertEqual(board.ticket_parts("scratch-idea"), (None, None))
+        self.assertEqual(board.ticket_parts(None), (None, None))
+
+    def test_no_false_matches(self):
+        self.assertEqual(board.ticket_parts("ticket-10x-a"), (None, None))
+        self.assertEqual(board.ticket_parts("PROJ-123abc-a"), (None, None))
+        self.assertEqual(board.ticket_parts("feature/PROJ-1-a"), (None, None))
+
+    def test_pr_title_fills_a_missing_jira_key(self):
+        self.assertEqual(board.ticket_parts("ticket-10-x", "PROJ-7 stock vocabulary Tell"), ("PROJ-7", "ticket-10"))
+        self.assertEqual(board.ticket_parts("ticket-10-x", "[PROJ-7] thing"), ("PROJ-7", "ticket-10"))
+        self.assertEqual(board.ticket_parts("ticket-10-x", "no key here"), (None, "ticket-10"))
+        # the branch wins when both have a key
+        self.assertEqual(board.ticket_parts("PROJ-1-ticket-10-x", "PROJ-7 t"), ("PROJ-1", "ticket-10"))
+
+
 class Stage(unittest.TestCase):
     def test_no_pr(self):
         self.assertEqual(board.stage(wt()), "building")
@@ -60,6 +84,7 @@ class RealGit(unittest.TestCase):
             self.assertEqual(len(rows), 1)
             r = rows[0]
             self.assertEqual((r["repo"], r["ticket"], r["dirty"], r["stage"]), ("r", "PROJ-9", True, "building"))
+            self.assertEqual(r["jira"], "PROJ-9")
 
 
 if __name__ == "__main__":

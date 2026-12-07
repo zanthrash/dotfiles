@@ -75,7 +75,7 @@ def remove(row, remote):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="cleanup")
-    ap.add_argument("--roots", default=os.environ.get("BOARD_ROOTS", "~/work"))
+    ap.add_argument("--roots", default=os.environ.get("BOARD_ROOTS", "~/work,~/play,~/spike"))
     ap.add_argument("--apply", action="store_true", help="actually remove (default: dry run)")
     ap.add_argument("--remote", action="store_true", help="also delete the remote branch (a push)")
     ap.add_argument("--only", default="", help="limit to repos whose name contains this")

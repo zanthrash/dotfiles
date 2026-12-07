@@ -7,7 +7,11 @@ import argparse, json, os, re, subprocess, sys, time
 from concurrent.futures import ThreadPoolExecutor
 
 STALE_DAYS = 30
-TICKET_RE = re.compile(r"^([A-Z][A-Z0-9]+-\d+|ticket-\d+)")
+# Branch names: [JIRA-KEY-][ticket-NN-]slug. The Jira key (PROJ-123) is for product tracking and may be shared by
+# many PRs; the local id (ticket-NN, from .scratch) is the unit for dependency and done checks. Either may be absent.
+JIRA_RE = re.compile(r"^([A-Z][A-Z0-9]+-\d+)(?![0-9A-Za-z])")
+LOCAL_RE = re.compile(r"^(ticket-\d+)(?![0-9A-Za-z])")
+TITLE_JIRA_RE = re.compile(r"^\s*\[?([A-Z][A-Z0-9]+-\d+)\b")
 
 
 def run(args, cwd=None, timeout=30):
@@ -18,9 +22,25 @@ def run(args, cwd=None, timeout=30):
         return 1, ""
 
 
+def ticket_parts(branch, pr_title=None):
+    """(jira, local) from a branch name; the PR title's leading key fills in a missing Jira key (key added after the push)."""
+    rest = branch or ""
+    m = JIRA_RE.match(rest)
+    jira = m.group(1) if m else None
+    if m:
+        rest = rest[m.end():].lstrip("-")
+    m = LOCAL_RE.match(rest)
+    local = m.group(1) if m else None
+    if jira is None and pr_title:
+        t = TITLE_JIRA_RE.match(pr_title)
+        jira = t.group(1) if t else None
+    return jira, local
+
+
 def ticket_key(branch):
-    m = TICKET_RE.match(branch or "")
-    return m.group(1) if m else "-"
+    """The unit a row is about: the local ticket if there is one, else the Jira key, else '-'."""
+    jira, local = ticket_parts(branch)
+    return local or jira or "-"
 
 
 def stage(wt):
@@ -90,7 +110,7 @@ def facts(repo, wt, base):
     return {
         "repo": os.path.basename(repo), "repo_path": repo, "path": path,
         "head": run(["git", "-C", path, "rev-parse", "HEAD"])[1], "branch": branch,
-        "ticket": ticket_key(branch), "dirty": bool(st),
+        "jira": ticket_parts(branch)[0], "ticket": ticket_key(branch), "dirty": bool(st),
         "ahead": int(ahead) if rc == 0 and ahead.isdigit() else 0,
         "unpushed": int(unp) if rc2 == 0 and unp.isdigit() else None,  # None: no upstream
         "age_days": int((time.time() - int(ct)) / 86400) if ct.isdigit() else None,
@@ -100,7 +120,7 @@ def facts(repo, wt, base):
 
 def pr_for(repo, branch):
     rc, out = run(["gh", "pr", "list", "--state", "all", "--head", branch, "--limit", "1", "--json",
-                   "number,state,isDraft,url,reviewDecision,statusCheckRollup,headRefOid"], cwd=repo, timeout=40)
+                   "number,state,isDraft,url,title,reviewDecision,statusCheckRollup,headRefOid"], cwd=repo, timeout=40)
     if rc != 0 or not out:
         return None
     try:
@@ -115,7 +135,7 @@ def pr_for(repo, branch):
               else "PENDING" if any(s in ("", "PENDING", "IN_PROGRESS", "QUEUED") for s in states)
               else "PASSING" if states else "NONE")
     return {"number": p["number"], "state": p["state"], "isDraft": p["isDraft"], "url": p["url"],
-            "review": p.get("reviewDecision") or "", "checks": checks,
+            "title": p.get("title") or "", "review": p.get("reviewDecision") or "", "checks": checks,
             "head": p.get("headRefOid")}
 
 
@@ -133,23 +153,27 @@ def collect(roots, want_pr=True, show_all=False):
         f = facts(repo, wt, base)
         if want_pr and f["branch"] and f["branch"] != base:
             f["pr"] = pr_for(repo, f["branch"])
+        if f["pr"]:  # a key added to the PR title after the branch was pushed
+            f["jira"] = ticket_parts(f["branch"], f["pr"].get("title"))[0]
+            if f["ticket"] == "-":
+                f["ticket"] = f["jira"] or "-"
         f["stage"] = stage(f)
         return f
 
     with ThreadPoolExecutor(max_workers=8) as ex:
-        return sorted(ex.map(one, jobs), key=lambda f: (f["repo"], f["age_days"] or 0))
+        return sorted(ex.map(one, jobs), key=lambda f: (f["jira"] is None, f["jira"] or "", f["repo"], f["ticket"], f["age_days"] or 0))
 
 
 def render(rows):
     if not rows:
         return "nothing in flight"
-    cols = ["repo", "ticket", "branch", "stage", "PR", "CI", "age", "flags"]
+    cols = ["jira", "repo", "ticket", "branch", "stage", "PR", "CI", "age", "flags"]
     table = []
     for r in rows:
         pr = r["pr"]
         flags = ",".join(x for x in ["dirty" if r["dirty"] else "", "unpushed" if r["unpushed"] else "",
                                      "no-upstream" if r["unpushed"] is None and r["ahead"] else ""] if x)
-        table.append([r["repo"], r["ticket"], r["branch"] or "(detached)", r["stage"],
+        table.append([r["jira"] or "-", r["repo"], r["ticket"], r["branch"] or "(detached)", r["stage"],
                       f"#{pr['number']}" if pr else "-", pr["checks"].lower() if pr else "-",
                       f"{r['age_days']}d" if r["age_days"] is not None else "?", flags or "-"])
     w = [max(len(c), *(len(t[i]) for t in table)) for i, c in enumerate(cols)]
@@ -159,7 +183,7 @@ def render(rows):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="board")
-    ap.add_argument("--roots", default=os.environ.get("BOARD_ROOTS", "~/work"))
+    ap.add_argument("--roots", default=os.environ.get("BOARD_ROOTS", "~/work,~/play,~/spike"))
     ap.add_argument("--no-pr", action="store_true", help="skip GitHub lookups (offline, fast)")
     ap.add_argument("--json", action="store_true")
     ap.add_argument("--all", action="store_true", help="include main checkouts")
