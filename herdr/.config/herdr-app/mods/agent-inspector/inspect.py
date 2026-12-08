@@ -452,7 +452,7 @@ def _parse(path, offset, g, turns, cur, first_ctx, last_ctx, out_tok, cache_read
                 for name, block in zip(a.get("addedNames") or [], a.get("addedBlocks") or []):
                     g.srv(mcp_key(name), name)["instr_tok"] = tok(block)
             elif at_ == "deferred_tools_delta":
-                g.mcp_failed |= set(a.get("failedMcpServers") or [])
+                g.mcp_failed |= {(x.get("name") if isinstance(x, dict) else x) for x in (a.get("failedMcpServers") or [])}  # Claude Code >= 2.1.339 writes objects
                 g.mcp_pending |= set(a.get("pendingMcpServers") or [])
                 g.deferred += len(a.get("addedNames") or []) - len(a.get("removedNames") or [])
                 for n in a.get("addedNames") or []:
