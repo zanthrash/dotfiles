@@ -244,7 +244,7 @@ export default class TicketBoard extends View {
       .when(!on, (el) => el.text_color(t.dim).hover((s) => s.bg(t.hover).text_color(t.foreground)))
       .on_click((_e, cx) => { this.repo = set; this.sel = 0; cx.notify(); }).child(label).child(div().text_size(FONT.sub).text_color(t.dim).child(String(n)));
 
-    const COL = { stage: 190, pr: 250, age: 64, space: 96 };
+    const COL = { stage: 250, pr: 250, age: 64, space: 96 };
     const colHead = h_flex().flex_none().px(14).gap(14).items_center().h(28).text_size(FONT.sub).text_color(t.dim)
       .child(div().w(COL.stage + 18).flex_none().child("STAGE"))
       .child(div().flex_1().child("TICKET"))
