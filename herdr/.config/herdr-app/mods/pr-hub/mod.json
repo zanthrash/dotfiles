@@ -2,7 +2,7 @@
   "place": "none",
   "title": "Pull requests",
   "focusable": true,
-  "overlay": { "kind": "dialog", "width": 860, "height": 760 },
+  "overlay": { "kind": "dialog", "width": 1180, "height": 820 },
   "palette": [
     { "title": "Pull requests (PR hub)", "command": "mod.open", "args": { "name": "pr-hub" }, "group": "Views", "words": "pr github review ci checks gh-dash" }
   ]

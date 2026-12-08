@@ -1,12 +1,17 @@
 // PR hub: your pull requests across the work org or your personal account, like gh-dash, inside Herdr.
-// Lists: needs my review / reviewed by me (badge when it got new commits) / mine / involved.
-// Row actions: Review (Claude /pr-review in a throwaway checkout, "reviews" space), Open (browser), Worktree (the branch).
-// Keys: j/k move, e review, o open, t worktree, r refresh, w switch account, / search, enter in search = live GitHub search.
+// Tabs: Needs you (review requested + new commits since my review) | Reviewed | My PRs | Involved | Search.
+// Selected row shows its actions: Review (Claude /pr-review in a throwaway checkout), Open (browser), Worktree (the branch).
+// Keys: j/k move, h/l or 1-4 tabs, e review, o open, t worktree, r refresh, w account, / search (Enter = live GitHub search).
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { theme, props, closeOverlay, checking, nextCommand, exec, appHome, window as win } from "herdr";
-import { ACCOUNTS, SECTIONS, loadAll, searchPRs, derive, findClone, age } from "./data.js";
+import { ACCOUNTS, TABS, loadAll, tabLists, searchPRs, derive, findClone, age } from "./data.js";
 import { openWeb, review, cloneRepo, worktree } from "./actions.js";
+
+// type scale (px): headers 20, body 16, small 14
+const T = { head: 20, body: 16, small: 14 };
+// row columns (px), same on every row so everything lines up
+const COL = { repo: 200, num: 64, age: 52, size: 150, author: 220, review: 168, ci: 120, unresolved: 132 };
 
 const keyOf = (pr) => `${pr.repository.nameWithOwner}#${pr.number}`;
 const tint = (c, a) => (/^#[0-9a-f]{6}$/i.test(String(c)) ? c + a : c);
@@ -15,19 +20,20 @@ export default class PRHub extends View {
   init(_props, cx) {
     this.acctId = localStorage.getItem("acct") ?? ACCOUNTS[0].id;
     if (!ACCOUNTS.some((a) => a.id === this.acctId)) this.acctId = ACCOUNTS[0].id;
+    this.tab = localStorage.getItem("tab") ?? "needs";
+    if (!TABS.some((t) => t.id === this.tab)) this.tab = "needs";
     this.data = {};          // account id -> { sections, error, at, loading }
     this.paths = {};         // repo -> local path | null (not cloned) | undefined (unknown yet)
     this.remembered = JSON.parse(localStorage.getItem("paths") ?? "{}");
-    this.folded = new Set(JSON.parse(localStorage.getItem("folded") ?? "[]"));
     this.selected = null;
     this.filter = "";
     this.search = null;      // { text, results, error, loading } after Enter in the box
     this.flat = [];
     this.inputFocused = false;
-    this.input = InputState.new({ placeholder: "Filter (title, repo, author, branch, #)   Enter: search all of GitHub" });
+    this.input = InputState.new({ placeholder: "Filter this tab (title, repo, author, branch, #)   Enter: search all of GitHub" });
     this.input.on("change", (_e, cx) => { this.filter = this.input.value(); if (!this.filter) this.search = null; cx.notify(); });
-    this.input.on("focus", (_e, cx) => { this.inputFocused = true; });
-    this.input.on("blur", (_e, cx) => { this.inputFocused = false; });
+    this.input.on("focus", () => { this.inputFocused = true; });
+    this.input.on("blur", () => { this.inputFocused = false; });
     this.input.on("submit", (_e, cx) => this.runSearch(cx));
     this.handle = cx.focus_handle();
     if (checking()) return;
@@ -74,7 +80,7 @@ export default class PRHub extends View {
     const text = this.input.value().trim();
     if (!text) { this.search = null; cx.notify(); return; }
     const a = this.acct, s = (this.search = { text, loading: true });
-    cx.notify();
+    this.selected = null; cx.notify();
     cx.spawn(async (cx) => {
       try { s.results = await searchPRs(a, text); } catch (e) { s.error = String(e?.message ?? e); }
       s.loading = false; cx.notify();
@@ -86,9 +92,13 @@ export default class PRHub extends View {
     this.acctId = id; localStorage.setItem("acct", id);
     this.search = null; this.selected = null; this.refresh(cx); cx.notify();
   }
-  toggleFold(id, cx) {
-    this.folded.has(id) ? this.folded.delete(id) : this.folded.add(id);
-    localStorage.setItem("folded", JSON.stringify([...this.folded])); cx.notify();
+  setTab(id, cx) {
+    this.tab = id; localStorage.setItem("tab", id);
+    this.search = null; this.selected = null; cx.notify();
+  }
+  stepTab(n, cx) {
+    const ids = TABS.map((t) => t.id);
+    this.setTab(ids[(ids.indexOf(this.tab) + n + ids.length) % ids.length], cx);
   }
 
   // ---- actions ----
@@ -112,8 +122,7 @@ export default class PRHub extends View {
 
   onKey(e, cx) {
     if (this.inputFocused) {
-      if (e.key === "escape") { this.input.blur(); this.handle.focus(); }
-      else if (e.key === "down") { this.input.blur(); this.handle.focus(); }
+      if (e.key === "escape" || e.key === "down") { this.input.blur(); this.handle.focus(); }
       return;
     }
     const i = this.flat.findIndex((p) => keyOf(p) === this.selected);
@@ -122,116 +131,159 @@ export default class PRHub extends View {
     switch (e.key) {
       case "j": case "down": return move(1);
       case "k": case "up": return move(-1);
+      case "l": case "right": return this.stepTab(1, cx);
+      case "h": case "left": return this.stepTab(-1, cx);
+      case "1": case "2": case "3": case "4": return this.setTab(TABS[Number(e.key) - 1].id, cx);
       case "o": case "enter": if (pr) openWeb(pr); return;
       case "e": if (pr) this.doReview(pr, cx); return;
       case "t": if (pr) this.doWorktree(pr, cx); return;
       case "r": return this.refresh(cx, true);
       case "w": { const n = ACCOUNTS[(ACCOUNTS.findIndex((a) => a.id === this.acctId) + 1) % ACCOUNTS.length]; return this.setAcct(n.id, cx); }
       case "/": this.input.focus(); return;
-      case "escape": if (this.filter || this.search) { this.input.set_value?.(""); this.filter = ""; this.search = null; cx.notify(); } else if (props()?.overlay) closeOverlay(props().overlay); return;
+      case "escape":
+        if (this.search || this.filter) { this.input.set_value(""); this.filter = ""; this.search = null; cx.notify(); }
+        else if (props()?.overlay) closeOverlay(props().overlay);
+        return;
     }
   }
 
   // ---- pieces ----
-  chip(t, text, color, id) {
-    return div().id(id).flex_none().px(5).py(1).rounded(4).text_size(10.5).font_medium().text_color(color).bg(tint(color, "22")).child(text);
+  // A fixed-width cell: every row has the same cells in the same order, so columns line up.
+  cell(w, child, { right = false } = {}) {
+    return h_flex().w(w).flex_none().min_w(0).items_center().when(right, (e) => e.justify_end()).child(child);
   }
-  btn(t, id, label, onClick, { dim = false } = {}) {
-    return div().id(id).flex_none().px(7).py(2).rounded(5).text_size(11).cursor_pointer()
-      .text_color(dim ? t.dim : t.muted).border_1().border_color(t.border)
-      .hover((s) => s.bg(t.hover).text_color(t.foreground))
+  chip(t, text, color, id, { solid = false } = {}) {
+    const c = div().id(id).flex_none().px(8).py(2).rounded(5).text_size(T.small).whitespace_nowrap();
+    return solid ? c.font_bold().text_color(t.background).bg(color).child(text) : c.font_medium().text_color(color).bg(tint(color, "22")).child(text);
+  }
+  btn(t, id, label, onClick, { primary = false } = {}) {
+    return div().id(id).flex_none().px(12).py(4).rounded(6).text_size(T.small).font_medium().cursor_pointer()
+      .text_color(primary ? t.background : t.muted).bg(primary ? t.accent : "#00000000").border_1().border_color(primary ? t.accent : t.border)
+      .hover((s) => s.bg(primary ? t.accent : t.hover).text_color(primary ? t.background : t.foreground))
       .on_click((_e, cx) => onClick(cx)).child(label);
   }
 
   row(t, pr) {
-    const k = keyOf(pr), d = derive(pr), sel = k === this.selected;
-    const tone = { blocked: t.blocked, working: t.working, done: t.ansi2, idle: t.idle }[d.tone];
-    const [owner, name] = pr.repository.nameWithOwner.split("/");
+    const k = keyOf(pr), d = derive(pr, this.acct.login), sel = k === this.selected;
+    const green = t.ansi2;
+    const approved = pr.reviewDecision === "APPROVED";
+    const bad = d.failing || pr.mergeable === "CONFLICTING" || pr.reviewDecision === "CHANGES_REQUESTED";
+    // stripe: red if something blocks it, green if approved, else amber/idle by state
+    const stripe = bad ? t.blocked : approved ? green : ({ blocked: t.blocked, working: t.working, done: green, idle: t.idle }[d.tone]);
+    const repoName = pr.repository.nameWithOwner.split("/")[1];
     const cloned = this.paths[pr.repository.nameWithOwner];
-    const chips = [], others = d.awaiting.filter((x) => x !== this.acct.login);
-    if (pr.state === "MERGED") chips.push(this.chip(t, "Merged", t.ansi2, `${k}-m`));
-    if (pr.state === "CLOSED") chips.push(this.chip(t, "Closed", t.dim, `${k}-c`));
-    if (pr.isDraft) chips.push(this.chip(t, "Draft", t.dim, `${k}-d`));
-    if (d.newCommits) chips.push(this.chip(t, "New commits since your review", t.accent, `${k}-n`));
-    if (pr.reviewDecision === "APPROVED") chips.push(this.chip(t, "Approved", t.ansi2, `${k}-a`));
-    else if (pr.reviewDecision === "CHANGES_REQUESTED") chips.push(this.chip(t, "Changes requested", t.blocked, `${k}-r`));
-    else if (pr.state === "OPEN" && !pr.isDraft && pr.reviewDecision === "REVIEW_REQUIRED") chips.push(this.chip(t, "Review required", t.muted, `${k}-q`));
-    if (d.checks === "SUCCESS") chips.push(this.chip(t, "CI passing", t.ansi2, `${k}-ci`));
-    else if (d.failing) chips.push(this.chip(t, "CI failing", t.blocked, `${k}-ci`));
-    else if (d.checks === "PENDING" || d.checks === "EXPECTED") chips.push(this.chip(t, "CI running", t.working, `${k}-ci`));
-    if (d.unresolved) chips.push(this.chip(t, `${d.unresolved} unresolved`, t.working, `${k}-u`));
-    if (pr.mergeable === "CONFLICTING") chips.push(this.chip(t, "Conflicts", t.blocked, `${k}-x`));
-    if (others.length && pr.viewerLatestReview == null) chips.push(this.chip(t, `waiting on ${others.slice(0, 2).join(", ")}${others.length > 2 ? "…" : ""}`, t.dim, `${k}-w`));
+    const others = d.awaiting.filter((x) => x !== this.acct.login);
+    const mine = pr.author?.login === this.acct.login;
 
-    return v_flex().id(`row-${k}`).px(10).py(6).gap(3).rounded(7).cursor_pointer()
-      .bg(sel ? t.selected : "#00000000").hover((s) => s.bg(sel ? t.selected : t.hover))
+    // review state slot (one fixed place): Approved is loud
+    let review_ = div();
+    if (pr.state === "MERGED") review_ = this.chip(t, "Merged", green, `${k}-st`);
+    else if (pr.state === "CLOSED") review_ = this.chip(t, "Closed", t.dim, `${k}-st`);
+    else if (approved) review_ = this.chip(t, "✓ Approved", green, `${k}-st`, { solid: true });
+    else if (pr.reviewDecision === "CHANGES_REQUESTED") review_ = this.chip(t, "Changes requested", t.blocked, `${k}-st`);
+    else if (pr.isDraft) review_ = this.chip(t, "Draft", t.dim, `${k}-st`);
+    else if (pr.reviewDecision === "REVIEW_REQUIRED") review_ = this.chip(t, "Review required", t.muted, `${k}-st`);
+
+    let ci = div();
+    if (d.checks === "SUCCESS") ci = this.chip(t, "CI passing", green, `${k}-ci`);
+    else if (d.failing) ci = this.chip(t, "CI failing", t.blocked, `${k}-ci`);
+    else if (d.checks === "PENDING" || d.checks === "EXPECTED") ci = this.chip(t, "CI running", t.working, `${k}-ci`);
+
+    const unresolved = d.unresolved ? this.chip(t, `${d.unresolved} unresolved`, t.working, `${k}-u`) : div();
+
+    const flags = [];
+    if (pr.mergeable === "CONFLICTING") flags.push(this.chip(t, "Conflicts", t.blocked, `${k}-x`));
+    if (others.length && pr.viewerLatestReview == null) flags.push(div().id(`${k}-w`).flex_none().text_size(T.small).text_color(t.dim).whitespace_nowrap().child(`waiting on ${others.slice(0, 2).join(", ")}${others.length > 2 ? "…" : ""}`));
+
+    return h_flex().id(`row-${k}`).gap(12).px(12).py(8).rounded(8).cursor_pointer().items_stretch()
+      .bg(sel ? t.selected : approved ? tint(green, "14") : "#00000000")
+      .hover((s) => s.bg(sel ? t.selected : approved ? tint(green, "20") : t.hover))
       .on_click((_e, cx) => { this.selected = k; this.handle.focus(); cx.notify(); })
-      .child(h_flex().gap(8).items_center()
-        .child(div().flex_none().size(8).rounded(4).bg(tone))
-        .child(div().flex_none().text_size(11.5).text_color(t.dim).child(`${name} #${pr.number}`))
-        .child(div().flex_1().min_w(0).truncate().text_size(13).font_medium().text_color(t.foreground).child(pr.title))
-        .child(h_flex().flex_none().gap(4)
-          .child(this.btn(t, `rv-${k}`, cloned === null ? "Clone…" : "Review", (cx) => this.doReview(pr, cx)))
-          .child(this.btn(t, `op-${k}`, "Open", () => openWeb(pr), { dim: true }))
-          .child(this.btn(t, `wt-${k}`, "Worktree", (cx) => this.doWorktree(pr, cx), { dim: true }))))
-      .child(h_flex().gap(6).px(16).items_center().flex_wrap().text_size(11.5).text_color(t.muted)
-        .child(div().child(`${pr.author?.login ?? "?"} · ${age(pr.updatedAt)}`))
-        .child(div().text_color(t.ansi2).child(`+${pr.additions}`))
-        .child(div().text_color(t.blocked).child(`−${pr.deletions}`))
-        .child(div().text_color(t.dim).child(`${pr.changedFiles} file${pr.changedFiles === 1 ? "" : "s"}`))
-        .children(chips));
+      .child(div().flex_none().w(5).rounded(3).bg(stripe))
+      .child(v_flex().flex_1().min_w(0).gap(6)
+        // line 1: where it is, what it is, how old and how big
+        .child(h_flex().gap(12).items_center()
+          .child(this.cell(COL.repo, div().truncate().text_size(T.small).text_color(t.muted).child(repoName)))
+          .child(this.cell(COL.num, div().text_size(T.small).text_color(t.dim).child(`#${pr.number}`)))
+          .child(div().flex_1().min_w(0).truncate().text_size(T.body).font_semibold().text_color(t.foreground).child(pr.title))
+          .when(d.newCommits, (e) => e.child(this.chip(t, "↻ New commits", t.accent, `${k}-n`, { solid: true })))
+          .child(this.cell(COL.age, div().text_size(T.small).text_color(t.muted).child(age(pr.updatedAt)), { right: true }))
+          .child(this.cell(COL.size, h_flex().gap(8).text_size(T.small)
+            .child(div().text_color(green).child(`+${pr.additions}`))
+            .child(div().text_color(t.blocked).child(`−${pr.deletions}`))
+            .child(div().text_color(t.dim).child(`${pr.changedFiles}f`)), { right: true })))
+        // line 2: who, then the same status slots in the same order on every row
+        .child(h_flex().gap(12).items_center()
+          .child(this.cell(COL.repo + COL.num + 12, div().truncate().text_size(T.small).text_color(t.muted).child(pr.author?.login ?? "?")))
+          .child(this.cell(COL.review, review_))
+          .child(this.cell(COL.ci, ci))
+          .child(this.cell(COL.unresolved, unresolved))
+          .child(h_flex().flex_1().min_w(0).gap(10).items_center().children(flags))
+          .when(sel, (e) => e.child(h_flex().flex_none().gap(8)
+            // my own PR: no Review (nothing to review), the branch worktree is the main action
+            .when(!mine, (e) => e.child(this.btn(t, `rv-${k}`, cloned === null ? "Clone…" : "Review", (cx) => this.doReview(pr, cx), { primary: true })))
+            .child(this.btn(t, `op-${k}`, "Open", () => openWeb(pr)))
+            .child(this.btn(t, `wt-${k}`, "Worktree", (cx) => this.doWorktree(pr, cx), { primary: mine }))))));
   }
 
-  section(t, id, label, prs, note) {
-    const open = !this.folded.has(id);
-    return v_flex().gap(2)
-      .child(h_flex().id(`sec-${id}`).h(26).px(10).gap(6).items_center().cursor_pointer().text_size(11.5).font_semibold().text_color(t.dim)
-        .on_click((_e, cx) => this.toggleFold(id, cx))
-        .child(div().w(10).child(open ? "▾" : "▸")).child(div().child(label))
-        .child(div().font_normal().child(String(prs.length))))
-      .when(open && prs.length === 0, (e) => e.child(div().px(26).py(4).text_size(12).text_color(t.dim).child(note ?? "Nothing here")))
-      .when(open, (e) => e.children(prs.map((p) => this.row(t, p))));
+  tabButton(t, tab, count, active, urgent) {
+    return h_flex().id(`tab-${tab.id}`).gap(8).px(14).py(10).items_center().cursor_pointer()
+      .border_b_2().border_color(active ? t.accent : "#00000000")
+      .hover((s) => s.bg(t.hover))
+      .on_click((_e, cx) => this.setTab(tab.id, cx))
+      .child(div().text_size(T.body).font_semibold().text_color(active ? t.foreground : t.muted).child(tab.label))
+      .when(count != null, (e) => e.child(urgent && count > 0
+        ? div().px(8).py(1).rounded(10).text_size(T.small).font_bold().bg(t.accent).text_color(t.background).child(String(count))
+        : div().px(8).py(1).rounded(10).text_size(T.small).bg(t.hover).text_color(t.muted).child(String(count))));
   }
 
   matches(pr, f) {
     return !f || `${pr.title} ${pr.repository.nameWithOwner} ${pr.author?.login} ${pr.headRefName} #${pr.number}`.toLowerCase().includes(f);
   }
-  sorted(prs) { // new commits first, then recently updated
-    return [...prs].sort((a, b) => (derive(b).newCommits - derive(a).newCommits) || (Date.parse(b.updatedAt) - Date.parse(a.updatedAt)));
-  }
 
   render(cx) {
     const t = theme(), a = this.acct, d = this.data[a.id] ?? {};
     const f = this.filter.trim().toLowerCase();
-    const blocks = [];
-    this.flat = [];
-    if (this.search) {
-      const s = this.search;
-      const rows = s.results ?? [];
-      blocks.push(this.section(t, "search", `Search: ${s.text}`, rows, s.loading ? "Searching…" : s.error ? s.error : "No pull requests found"));
-      if (!this.folded.has("search")) this.flat.push(...rows);
-    } else if (d.sections) {
-      for (const sec of SECTIONS) {
-        const rows = this.sorted((d.sections[sec.id] ?? []).filter((p) => this.matches(p, f)));
-        blocks.push(this.section(t, sec.id, sec.label, rows, f ? "No match" : undefined));
-        if (!this.folded.has(sec.id)) this.flat.push(...rows);
-      }
+    const lists = tabLists(d.sections, a.login);
+    const searching = !!this.search;
+    const active = searching ? "search" : this.tab;
+
+    let rows = [], empty = "Nothing here";
+    if (searching) {
+      rows = this.search.results ?? [];
+      empty = this.search.loading ? "Searching…" : this.search.error ?? "No pull requests found";
+    } else {
+      rows = (lists[this.tab] ?? []).filter((p) => this.matches(p, f));
+      empty = !d.sections ? (d.error ?? "Loading…") : f ? "No match in this tab" : this.tab === "needs" ? "Nothing needs you right now" : "Nothing here";
     }
+    this.flat = rows;
+    // always one selected row (it shows its actions): keep the selection if it is still listed, else the first row
+    if (rows.length && !rows.some((p) => keyOf(p) === this.selected)) this.selected = keyOf(rows[0]);
+
     const status = d.error ? d.error : d.loading ? "Loading…" : d.at ? `Updated ${age(new Date(d.at).toISOString())} ago` : "";
     return v_flex().id("pr-hub").track_focus(this.handle).on_key_down((e, cx) => this.onKey(e, cx))
-      .size_full().min_h(0).bg(t.popover).text_size(12)
-      .child(h_flex().h(44).px(14).gap(10).items_center().flex_none()
-        .child(div().text_size(15).font_semibold().text_color(t.foreground).child("Pull requests"))
+      .size_full().min_h(0).bg(t.popover).text_size(T.body)
+      // header: title, account, refresh
+      .child(h_flex().h(56).px(20).gap(16).items_center().flex_none()
+        .child(div().text_size(T.head).font_semibold().text_color(t.foreground).child("Pull requests"))
         .child(h_flex().gap(4).children(ACCOUNTS.map((x) =>
-          div().id(`acct-${x.id}`).px(9).py(3).rounded(6).text_size(12).cursor_pointer()
+          div().id(`acct-${x.id}`).px(12).py(5).rounded(7).text_size(T.body).cursor_pointer()
             .text_color(x.id === a.id ? t.foreground : t.muted).bg(x.id === a.id ? t.selected : "#00000000")
             .hover((s) => s.bg(t.hover)).on_click((_e, cx) => this.setAcct(x.id, cx)).child(x.label))))
-        .child(div().flex_1().min_w(0).truncate().text_size(11.5).text_color(d.error ? t.blocked : t.dim).child(status))
-        .child(this.btn(t, "refresh", "Refresh", (cx) => this.refresh(cx, true), { dim: true })))
-      .child(div().px(14).pb(8).flex_none()
-        .child(Input.new(this.input).h(34).px(10).rounded(8).border_1().border_color(this.inputFocused ? t.accent : t.input).bg(t.background).text_size(12.5).text_color(t.foreground)))
-      .child(v_flex().flex_1().min_h(0).overflow_y_scrollbar().px(6).pb(10).gap(8).children(blocks))
-      .child(h_flex().h(26).px(14).gap(14).items_center().flex_none().text_size(11).text_color(t.dim).border_t_1().border_color(t.border)
-        .child("j/k move").child("e review").child("o open").child("t worktree").child("w account").child("/ search").child("r refresh"));
+        .child(div().flex_1().min_w(0).truncate().text_size(T.small).text_color(d.error ? t.blocked : t.dim).child(status))
+        .child(this.btn(t, "refresh", "Refresh", (cx) => this.refresh(cx, true))))
+      // search
+      .child(div().px(20).pb(10).flex_none()
+        .child(Input.new(this.input).h(40).px(12).rounded(9).border_1().border_color(this.inputFocused ? t.accent : t.input).bg(t.background).text_size(T.body).text_color(t.foreground)))
+      // tabs
+      .child(h_flex().px(12).flex_none().items_center().border_b_1().border_color(t.border)
+        .children(TABS.map((tab) => this.tabButton(t, tab, lists[tab.id].length, active === tab.id, tab.urgent)))
+        .when(searching, (e) => e.child(this.tabButton(t, { id: "search", label: `Search: ${this.search.text}` }, this.search.results?.length ?? null, true, false))))
+      // list
+      .child(v_flex().flex_1().min_h(0).overflow_y_scrollbar().px(12).py(10).gap(6)
+        .when(rows.length === 0, (e) => e.child(div().px(8).py(16).text_size(T.body).text_color(t.dim).child(empty)))
+        .children(rows.map((p) => this.row(t, p))))
+      .child(h_flex().h(36).px(20).gap(20).items_center().flex_none().text_size(T.small).text_color(t.dim).border_t_1().border_color(t.border)
+        .child("j/k move").child("h/l tabs").child("e review").child("o open").child("t worktree").child("w account").child("/ search").child("r refresh"));
   }
 }

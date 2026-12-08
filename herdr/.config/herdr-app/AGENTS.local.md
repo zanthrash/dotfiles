@@ -102,7 +102,10 @@ zsh/bash rc). Not yet clicked. `revive.mjs uninstall` reverts.
 
 ## pr-hub (2026-12-07, replaced pr-panel/pr-diff on `cmd-shift-g`)
 
-Own mod `mods/pr-hub` (tracked): gh-dash's four lists as one dialog. Work | Personal toggle (`w`); accounts, scope and clone roots
+Own mod `mods/pr-hub` (tracked), tabs: **Needs you** (review requested + PRs I reviewed that got new commits; count badge) | Reviewed | My PRs |
+Involved | Search (appears on Enter in the box). Fixed-column two-line rows, type 20/16/14 px (`T` and `COL` at the top of `main.js`), Approved = solid
+green chip + green tint on every tab, one row always selected and only it shows actions (Review primary; on my own PRs Worktree is primary, no
+Review). "New commits" never shows on my own PRs. Keys: j/k, h/l or 1-4 tabs, e o t, r, w, /, Esc. Work | Personal toggle (`w`); accounts, scope and clone roots
 are the `ACCOUNTS` array at the top of `data.js`. Each query runs as that login: `asAcct` puts `gh auth token --user <login>` in
 GH_TOKEN for that one process, and fails (exit 3) if the login is missing instead of falling back. One GraphQL call per account load.
 Badge "New commits since your review" = `viewerLatestReview.commit.oid != headRefOid`. Search: typing filters; Enter = live

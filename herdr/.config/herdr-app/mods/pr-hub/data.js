@@ -65,13 +65,35 @@ export async function searchPRs(acct, text) {
   return (data.search?.nodes ?? []).filter((n) => n?.number);
 }
 
+// ---- tabs ----
+// Needs you = review requested of me + PRs I reviewed that got new commits since (a re-review is owed).
+// Reviewed = the rest of what I reviewed. Order in a tab: new commits first, then most recently updated.
+export const TABS = [
+  { id: "needs", label: "Needs you", urgent: true },
+  { id: "reviewed", label: "Reviewed" },
+  { id: "mine", label: "My PRs" },
+  { id: "involved", label: "Involved" },
+];
+const byUrgency = (me) => (a, b) => (derive(b, me).newCommits - derive(a, me).newCommits) || (Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
+export function tabLists(sections, me) {
+  const s = sections ?? {};
+  const owed = (s.reviewed ?? []).filter((p) => derive(p, me).newCommits);
+  const seen = new Set(), needs = [...(s.needs ?? []), ...owed].filter((p) => !seen.has(p.url) && seen.add(p.url));
+  return {
+    needs: needs.sort(byUrgency(me)),
+    reviewed: (s.reviewed ?? []).filter((p) => !derive(p, me).newCommits).sort(byUrgency(me)),
+    mine: [...(s.mine ?? [])].sort(byUrgency(me)),
+    involved: [...(s.involved ?? [])].sort(byUrgency(me)),
+  };
+}
+
 // ---- what a row says about the PR ----
-export function derive(pr) {
+export function derive(pr, me) {
   const checks = pr.commits?.nodes?.[0]?.commit?.statusCheckRollup?.state ?? null; // SUCCESS FAILURE ERROR PENDING EXPECTED
   const unresolved = (pr.reviewThreads?.nodes ?? []).filter((t) => !t.isResolved).length;
   const mine = pr.viewerLatestReview;
-  // I reviewed an older commit: there are pushes I haven't seen
-  const newCommits = !!(mine?.commit?.oid && pr.headRefOid && mine.commit.oid !== pr.headRefOid);
+  // I reviewed an older commit: there are pushes I haven't seen. Not for my own PRs (my own comment there is no review debt).
+  const newCommits = pr.author?.login !== me && !!(mine?.commit?.oid && pr.headRefOid && mine.commit.oid !== pr.headRefOid);
   const awaiting = (pr.reviewRequests?.nodes ?? []).map((n) => n.requestedReviewer?.login ?? n.requestedReviewer?.name).filter(Boolean);
   const failing = checks === "FAILURE" || checks === "ERROR";
   let tone = "idle"; // dot color: blocked (red) | working (amber) | done (green) | idle
