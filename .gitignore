@@ -30,3 +30,7 @@ herdr/.config/herdr-app/mods/inspector-toggle/jsconfig.json
 
 # Ghostty rewrites a backup next to its config
 ghostty/.config/ghostty/config.*.bak
+
+# Herdr-generated per mod
+herdr/.config/herdr-app/mods/*/gpui-kit.d.ts
+herdr/.config/herdr-app/mods/*/jsconfig.json
