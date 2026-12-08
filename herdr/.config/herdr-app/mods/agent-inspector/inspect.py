@@ -1005,7 +1005,9 @@ def bg_session(addr, fg, pane_state=None):
             if p and p in screen:
                 hit.append(c)
         # the screen only shows a slice: fall back to matching the pane's working/done state with the job's
-        cands = hit if len(hit) == 1 else [c for c in (hit or cands) if pane_state and c.get("state") == pane_state]
+        # the pane's bottom border shows the session's name: tell idle sessions apart by it (their prompt may have scrolled off)
+        named = [c for c in (hit or cands) if c.get("name") and re.sub(r"\s+", "", c["name"]) in screen]
+        cands = hit if len(hit) == 1 else named if len(named) == 1 else [c for c in (hit or cands) if pane_state and c.get("state") == pane_state]
     return cands[0] if len(cands) == 1 else None
 
 
