@@ -13,9 +13,9 @@ A **tracer bullet** PR is safe to deploy alone. Every step below protects that.
 2. Base: `submit-tools base <worktree>` returns `{base, parent}`. `parent` set means this PR stacks on that ticket's branch.
 3. Run the repo's own checks (tests, build, lint, found in `package.json`, `Makefile`, `go.mod` and friends).
 4. Run the `intent-validator` agent with the ticket and that base. When the agent is not available, say so and ask the user whether to go on.
-5. Size: `git diff --shortstat <base>...HEAD`, budget about 300 changed lines.
+5. Size: `git diff --shortstat <base>...HEAD`. The goal is about 300 changed lines, not counting generated files (lockfiles, `go.sum`) and fixtures. It is a goal, not a cap.
 
-Done when every check passes, the validator says PASS with SHIPS_ALONE YES, and size is in budget. Any failure ends the run with the failing evidence and no PR.
+Done when the checks pass and the validator says PASS with SHIPS_ALONE YES. A failing check or validator ends the run with the failing evidence and no PR. Over the size goal, tell the user the count and put a one-line "why this is bigger" in the PR body, then go on.
 
 ## 2. Jira key (optional)
 

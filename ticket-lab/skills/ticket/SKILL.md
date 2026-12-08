@@ -31,9 +31,9 @@ Done when each criterion maps to named files and you can say what is still unkno
 1. Write a plan of concrete steps.
 2. **Ships alone** check. Write one line: what production looks like if only this PR merges. When the answer is "half a feature", resolve it in this order and say which you chose:
    1. Make it additive or dark: a flag that defaults off, or code with no caller yet.
-   2. Pair it with its partner ticket in one PR, only when the pair stays under about 300 changed lines.
+   2. Pair it with its partner ticket in one PR, preferably when the pair stays near 300 changed lines.
    3. Re-split the ticket along a deployable seam and propose the sub-tickets.
-3. Size check against 300 changed lines. Over budget means a split proposal (step 2.3).
+3. Size goal: about 300 changed lines, not counting generated files (lockfiles, `go.sum`) and fixtures. Over the goal, look for a deployable seam and propose the split. When no seam exists, a bigger PR is fine: write one line on why in the plan.
 4. A split is a proposal. After the user approves it, add each sub-ticket to the graph: a new numbered file in the map's `issues/` with `**Blocked by:**` and `**Status:** ready-for-agent`, copying an existing ticket's shape. For `bd`, show the `bd create` commands and let the user run them.
 5. When the branch has no key and the ticket gives one, offer `git branch -m <key>-<slug>`: `ticket-NN-<slug>` for `.scratch`, `PROJ-123-<slug>` for Jira. Offer it only when `git rev-parse @{u}` fails (nothing pushed). Leave GitHub-issue branches as they are.
 

@@ -76,6 +76,14 @@ class LastKey(unittest.TestCase):
         self.assertEqual(submit.last_key(f.repo), "PROJ-2")
 
 
+    def test_a_branch_with_no_commits_of_its_own_is_not_a_key_source(self):
+        f = Fixture()
+        sh(f.repo, "branch", "TEST-123-placeholder")        # same tip as main
+        self.assertIsNone(submit.last_key(f.repo))
+        w = f.wt("PROJ-4-real"); f.commit(w)
+        self.assertEqual(submit.last_key(f.repo), "PROJ-4")
+
+
 class PrBase(unittest.TestCase):
     def test_default_branch_when_nothing_is_stacked(self):
         f = Fixture({9: [], 10: [9]}); w = f.wt("ticket-10-x")

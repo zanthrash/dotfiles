@@ -25,8 +25,14 @@ def common_repo(worktree):
 
 
 def last_key(repo):
-    _, out = git(repo, "for-each-ref", "--sort=-committerdate", "--format=%(refname:short)", "refs/heads", "refs/remotes/origin")
-    for name in out.splitlines():
+    """Most recent real key. A branch whose tip is the default branch's tip has no work of its own (a placeholder), so it is skipped."""
+    default = default_branch(repo)
+    _, base_tip = git(repo, "rev-parse", "--verify", "--quiet", default)
+    _, out = git(repo, "for-each-ref", "--sort=-committerdate", "--format=%(refname:short) %(objectname)", "refs/heads", "refs/remotes/origin")
+    for line in out.splitlines():
+        name, _, sha = line.partition(" ")
+        if sha == base_tip:
+            continue
         jira = ticket_parts(re.sub(r"^origin/", "", name))[0]
         if jira:
             return jira
