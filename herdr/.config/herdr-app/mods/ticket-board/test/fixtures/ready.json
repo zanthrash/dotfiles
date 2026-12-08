@@ -1,0 +1,233 @@
+[
+ {
+  "repo": "meat-proxy-cli",
+  "repo_path": "/Users/zan/work/meat-proxy-cli",
+  "rows": [
+   {
+    "id": "ticket-01",
+    "title": "Kitty graphics inside Bubble Tea",
+    "status": "resolved",
+    "blocked_by": [],
+    "state": "done",
+    "on": null
+   },
+   {
+    "id": "ticket-02",
+    "title": "Detecting terminal graphics support",
+    "status": "resolved",
+    "blocked_by": [],
+    "state": "done",
+    "on": null
+   },
+   {
+    "id": "ticket-03",
+    "title": "Crop the Meat Proxy image",
+    "status": "resolved",
+    "blocked_by": [],
+    "state": "done",
+    "on": null
+   },
+   {
+    "id": "ticket-04",
+    "title": "Tell catalogue and scoring",
+    "status": "resolved",
+    "blocked_by": [],
+    "state": "done",
+    "on": null
+   },
+   {
+    "id": "ticket-05",
+    "title": "TUI layout and feel",
+    "status": "resolved",
+    "blocked_by": [],
+    "state": "done",
+    "on": null
+   },
+   {
+    "id": "ticket-06",
+    "title": "Package layout and seams for parallel work",
+    "status": "resolved",
+    "blocked_by": [],
+    "state": "done",
+    "on": null
+   },
+   {
+    "id": "ticket-07",
+    "title": "Go and Bubble Tea versions",
+    "status": "resolved",
+    "blocked_by": [],
+    "state": "done",
+    "on": null
+   },
+   {
+    "id": "ticket-08",
+    "title": "TUI keys, focus and narrow-terminal behaviour",
+    "status": "resolved",
+    "blocked_by": [],
+    "state": "done",
+    "on": null
+   },
+   {
+    "id": "ticket-09",
+    "title": "Scaffold the module and interfaces",
+    "status": "ready-for-agent",
+    "blocked_by": [],
+    "state": "done",
+    "on": null
+   },
+   {
+    "id": "ticket-10",
+    "title": "Stock vocabulary Tell",
+    "status": "ready-for-agent",
+    "blocked_by": [
+     "ticket-09"
+    ],
+    "state": "done",
+    "on": null
+   },
+   {
+    "id": "ticket-11",
+    "title": "Eager openers Tell",
+    "status": "ready-for-agent",
+    "blocked_by": [
+     "ticket-09"
+    ],
+    "state": "in-flight",
+    "on": null
+   },
+   {
+    "id": "ticket-12",
+    "title": "Assistant closers Tell",
+    "status": "ready-for-agent",
+    "blocked_by": [
+     "ticket-09"
+    ],
+    "state": "in-flight",
+    "on": null
+   },
+   {
+    "id": "ticket-13",
+    "title": "Self-reference Tell",
+    "status": "ready-for-agent",
+    "blocked_by": [
+     "ticket-09"
+    ],
+    "state": "ready",
+    "on": null
+   },
+   {
+    "id": "ticket-14",
+    "title": "Contrast formula Tell",
+    "status": "ready-for-agent",
+    "blocked_by": [
+     "ticket-09"
+    ],
+    "state": "ready",
+    "on": null
+   },
+   {
+    "id": "ticket-15",
+    "title": "Em-dash density Tell",
+    "status": "ready-for-agent",
+    "blocked_by": [
+     "ticket-09"
+    ],
+    "state": "ready",
+    "on": null
+   },
+   {
+    "id": "ticket-16",
+    "title": "Tidy triplets Tell",
+    "status": "ready-for-agent",
+    "blocked_by": [
+     "ticket-09"
+    ],
+    "state": "ready",
+    "on": null
+   },
+   {
+    "id": "ticket-17",
+    "title": "Bold-lead bullets Tell",
+    "status": "ready-for-agent",
+    "blocked_by": [
+     "ticket-09"
+    ],
+    "state": "ready",
+    "on": null
+   },
+   {
+    "id": "ticket-18",
+    "title": "tell.Find: overlaps and code-block skipping",
+    "status": "ready-for-agent",
+    "blocked_by": [
+     "ticket-09"
+    ],
+    "state": "ready",
+    "on": null
+   },
+   {
+    "id": "ticket-19",
+    "title": "gfx: detection and image rendering",
+    "status": "ready-for-agent",
+    "blocked_by": [
+     "ticket-09"
+    ],
+    "state": "ready",
+    "on": null
+   },
+   {
+    "id": "ticket-20",
+    "title": "report: Caption lines, overflow and Tally",
+    "status": "ready-for-agent",
+    "blocked_by": [
+     "ticket-09"
+    ],
+    "state": "ready",
+    "on": null
+   },
+   {
+    "id": "ticket-21",
+    "title": "tui: layout A model",
+    "status": "ready-for-agent",
+    "blocked_by": [
+     "ticket-09"
+    ],
+    "state": "ready",
+    "on": null
+   },
+   {
+    "id": "ticket-22",
+    "title": "Integration: CLI, end-to-end tests and the Ghostty check",
+    "status": "ready-for-agent",
+    "blocked_by": [
+     "ticket-10",
+     "ticket-11",
+     "ticket-12",
+     "ticket-13",
+     "ticket-14",
+     "ticket-15",
+     "ticket-16",
+     "ticket-17",
+     "ticket-18",
+     "ticket-19",
+     "ticket-20",
+     "ticket-21"
+    ],
+    "state": "waiting",
+    "on": [
+     "ticket-11",
+     "ticket-12",
+     "ticket-13",
+     "ticket-14",
+     "ticket-15",
+     "ticket-16",
+     "ticket-17",
+     "ticket-18",
+     "ticket-19",
+     "ticket-20",
+     "ticket-21"
+    ]
+   }
+  ]
+ }
+]
