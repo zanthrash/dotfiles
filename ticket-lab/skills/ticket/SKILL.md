@@ -7,6 +7,18 @@ Tools live in `~/dotfiles/ticket-lab/bin` (`ready`, `new-worktree`, `board`). Ti
 
 Every PR is a **tracer bullet**: the smallest change that is safe to deploy alone, usually one ticket. Production works if only this PR merges.
 
+## Talking to the user
+
+Present results as a short table or card, one line per ticket or criterion, never a paragraph. Every question is a **decision line** a "yes" accepts:
+
+```text
+Decision: start these 3 tickets now?
+Recommend: yes. All three ship alone, touch separate files, branch from main.
+Alternative: start only ticket-10 first.
+```
+
+Recommend from evidence you hold: a split when a ticket fails the ships-alone or size check and has a seam, a bigger PR when it has none, the pairing that stays near the size goal. Put detail behind "details on request".
+
 ## Choose the branch
 
 - `next N` (a number): go to **Fan out**.

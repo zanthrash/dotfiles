@@ -7,6 +7,28 @@ Tools live in `~/dotfiles/ticket-lab/bin` (`submit-tools`, `ready`, `board`). Ti
 
 A **tracer bullet** PR is safe to deploy alone. Every step below protects that.
 
+## Talking to the user
+
+Report in a **card**, never a paragraph: one line per gate, evidence last, at most ten lines in all.
+
+```text
+clean tree     ok
+build/vet/test ok   (go: 3 packages)
+validator      PASS   ships alone: yes
+size           472 lines (goal 300; 366 without fixtures)  over
+base           main
+```
+
+Every question is a **decision line** with a recommendation, so a "yes" accepts it:
+
+```text
+Decision: Jira key for this PR?
+Recommend: skip. No key in this repo's history, and no Jira branch yet.
+Alternative: type a key, or "same" to reuse PROJ-123.
+```
+
+Recommend from the evidence you hold. Keys: `same` when `last-key` returns one and the work belongs to it, `skip` when the repo has no key history. Over the size goal: continue when the validator says SHIPS_ALONE YES and no seam exists, otherwise split. Validator unavailable: stop and say so. Push and PR approval: always ask, recommend yes when every gate is green. Put detail (full diff stats, long evidence) behind one line, "details on request".
+
 ## 1. Gate
 
 1. Working tree clean: show `git status --short`; commit or stash what the user says, nothing else.
