@@ -1,0 +1,8 @@
+{
+  "place": "none",
+  "title": "Ticket board",
+  "overlay": { "kind": "popup", "at": "top", "offset": 28, "width": 0.94, "height": 760 },
+  "palette": [
+    { "title": "Ticket board", "command": "mod.open", "args": { "name": "ticket-board" }, "group": "Views", "words": "ticket board pr worktree ci review merged cleanup ready jira" }
+  ]
+}
