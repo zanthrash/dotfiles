@@ -224,3 +224,34 @@ export function parseCleanup(text) {
   }
   return out;
 }
+
+// ---- contrast (WCAG) ----
+function rgb(hex) {
+  const m = /^#([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i.exec(String(hex ?? "").trim());
+  if (!m) return null;
+  let h = m[1];
+  if (h.length === 3) h = [...h].map((c) => c + c).join("");
+  return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16));
+}
+const lum = ([r, g, b]) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
+export function contrast(a, b) {
+  const x = rgb(a), y = rgb(b);
+  if (!x || !y) return null;
+  const [hi, lo] = [lum(x), lum(y)].sort((p, q) => q - p);
+  return (hi + 0.05) / (lo + 0.05);
+}
+const hex2 = (c) => "#" + c.map((v) => Math.round(v).toString(16).padStart(2, "0")).join("");
+
+// The colour closest to `color` that reads at `min`:1 on every background in `bgs`, by blending toward `toward`
+// (the theme's foreground). Returns `color` unchanged when it already passes or any input is not a hex colour.
+export function readable(color, bgs, toward, min = 4.5) {
+  const c = rgb(color), t = rgb(toward);
+  if (!c || !t || !bgs.length || bgs.some((b) => !rgb(b))) return color;
+  const worst = (col) => Math.min(...bgs.map((b) => contrast(hex2(col), b)));
+  if (worst(c) >= min) return color;
+  for (let i = 1; i <= 20; i++) {
+    const col = c.map((v, k) => v + (t[k] - v) * (i / 20));
+    if (worst(col) >= min) return hex2(col);
+  }
+  return toward;
+}

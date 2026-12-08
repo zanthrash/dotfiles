@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { stageInfo, spaceFor, buildRows, attentionCount, repoChips, pickRepo, filterRepo, prLabel, actionsFor, agoLabel, ageLabel, sectionOf, withSections, keyCommand, moveSel, cycleRepo, ticketSlug, baseFor, parseCleanup } from "../logic.js";
+import { stageInfo, spaceFor, buildRows, attentionCount, repoChips, pickRepo, filterRepo, prLabel, actionsFor, agoLabel, ageLabel, sectionOf, withSections, keyCommand, moveSel, cycleRepo, ticketSlug, baseFor, parseCleanup, contrast, readable } from "../logic.js";
 
 const fx = (n) => JSON.parse(readFileSync(new URL(`./fixtures/${n}.json`, import.meta.url)));
 const wt = (o) => ({ repo: "r", repo_path: "/w/r", path: "/w/wt/" + (o.ticket ?? "x"), branch: "b", jira: null, ticket: "ticket-01", dirty: false, ahead: 0, unpushed: 0, age_days: 1, pr: null, stage: "building", ...o });
@@ -216,4 +216,21 @@ Re-run with --apply to remove the lines marked 'remove'.`;
   assert.deepEqual(p.remove, [{ repo: "meat-proxy-cli", branch: "ticket-09-scaffold-module-and-interfaces", pr: "#1", path: "/Users/zan/work/.worktrees/a" }]);
   assert.deepEqual(p.skip, [{ repo: "software-factory", branch: "claude/pin-be1685f", why: "a running process is using it" }]);
   assert.deepEqual(parseCleanup(""), { remove: [], skip: [] });
+});
+
+test("contrast: black on white is 21, same colour is 1, non-hex is null", () => {
+  assert.equal(Math.round(contrast("#000000", "#ffffff")), 21);
+  assert.equal(contrast("#336699", "#336699"), 1);
+  assert.equal(contrast("red", "#fff"), null);
+});
+
+test("readable: lifts a dim colour until it reads on every background, leaves a good one alone", () => {
+  const bgs = ["#11161d", "#262b33", "#323843"];
+  const dim = "#6b7078";
+  assert.ok(Math.min(...bgs.map((b) => contrast(dim, b))) < 4.5);
+  const fixed = readable(dim, bgs, "#e6e9ee");
+  for (const b of bgs) assert.ok(contrast(fixed, b) >= 4.5, `${fixed} on ${b}`);
+  assert.equal(readable("#e6e9ee", bgs, "#ffffff"), "#e6e9ee");
+  assert.equal(readable("rgba(1,2,3,.5)", bgs, "#fff"), "rgba(1,2,3,.5)");
+  assert.equal(readable(dim, [], "#fff"), dim);
 });

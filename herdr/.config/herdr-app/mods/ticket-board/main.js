@@ -7,7 +7,7 @@ import { v_flex, h_flex, ScrollHandle } from "gpui-base";
 import { exec, theme, home, spaces, panes, run, closeOverlay, props, checking, notify } from "herdr";
 import {
   buildRows, attentionCount, repoChips, pickRepo, filterRepo, prLabel, actionsFor, agoLabel, ageLabel,
-  withSections, keyCommand, moveSel, cycleRepo, ticketSlug, baseFor, parseCleanup,
+  withSections, readable, keyCommand, moveSel, cycleRepo, ticketSlug, baseFor, parseCleanup,
 } from "./logic.js";
 
 const HOME = home();
@@ -229,7 +229,10 @@ export default class TicketBoard extends View {
 
   // ---- drawing ----
   render(cx) {
-    const t = theme();
+    const t0 = theme();
+    // t.dim is too faint on the raised panels; lift it (and muted) until it reads at 4.5:1 on every background drawn here.
+    const bgs = [t0.surface, t0.raised, t0.selected, t0.hover].filter(Boolean);
+    const t = { ...t0, dim: readable(t0.dim, bgs, t0.foreground), muted: readable(t0.muted ?? t0.dim, bgs, t0.foreground) };
     const { all, repo, rows, items, chips } = this.view();
     if (this.sel >= rows.length) this.sel = Math.max(0, rows.length - 1);
     const tone = { bad: t.blocked, good: t.ansi2 ?? t.done, warn: t.working, info: t.accent, dim: t.dim };
