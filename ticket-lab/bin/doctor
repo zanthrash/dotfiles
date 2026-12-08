@@ -1,0 +1,33 @@
+#!/bin/sh
+# doctor: check this machine can run the ticket-lab tools. Prints one line per check; exits 1 if a required one fails.
+# Required: dotfiles at ~/dotfiles, git, python3, node (new-worktree), wt (worktrunk).
+# Optional: gh (PRs, merge detection), acli (Jira), bd (beads), herdr-app (the worktree-creator mod).
+here="$(cd "$(dirname "$0")/.." && pwd)"
+fail=0
+ok()   { printf 'ok       %s\n' "$1"; }
+miss() { printf 'MISSING  %s\n         fix: %s\n' "$1" "$2"; fail=1; }
+opt()  { printf 'optional %s\n' "$1"; }
+have() { command -v "$1" >/dev/null 2>&1; }
+# node as the Herdr mod will find it (its PATH is not your shell's)
+node_bin="$(PATH="/opt/homebrew/bin:/usr/local/bin:$HOME/.local/share/fnm/aliases/default/bin:$PATH" command -v node)"
+
+[ "$here" = "$HOME/dotfiles/ticket-lab" ] && ok "ticket-lab is at ~/dotfiles/ticket-lab (the skills and the mod expect that path)" \
+  || miss "ticket-lab is at $here, not ~/dotfiles/ticket-lab" "clone dotfiles to ~/dotfiles"
+for t in git python3; do have $t && ok "$t" || miss "$t" "install $t"; done
+[ -n "$node_bin" ] && ok "node ($node_bin)" || miss "node" "install node; for another location set \"node\" in ~/.config/herdr-app/worktree-creator.json"
+have wt && ok "wt (worktrunk)" || miss "wt (worktrunk)" "brew install worktrunk"
+have gh && ok "gh" || opt "gh not found: PR checks, merge detection and /submit's PR creation need it"
+have acli && ok "acli" || opt "acli not found: Jira lookups fail soft (you paste the ticket), PR-link comments are printed instead of posted"
+have bd && ok "bd" || opt "bd not found: .beads repos are not supported yet anyway"
+
+for l in skills/ticket skills/submit agents/intent-validator.md; do
+  p="$HOME/.claude/$l"
+  [ -e "$p" ] && ok "~/.claude/$l resolves" || miss "~/.claude/$l" "cd ~/dotfiles && stow claude"
+done
+if have herdr-app; then
+  [ -e "$HOME/.config/herdr-app/mods/worktree-creator/mod.json" ] && ok "herdr mod worktree-creator is linked" \
+    || miss "herdr mod worktree-creator" "ln -s ../../../dotfiles/herdr/.config/herdr-app/mods/worktree-creator ~/.config/herdr-app/mods/worktree-creator"
+else
+  opt "herdr-app not found: the worktree-creator mod is skipped; bin/new-worktree works without it"
+fi
+exit $fail

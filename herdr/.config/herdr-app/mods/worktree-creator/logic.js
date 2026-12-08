@@ -12,6 +12,11 @@ export function parseRoots(text) {
   return DEFAULT_ROOTS;
 }
 
+// Optional "node": "/path/to/node" in the same file, for machines where node is not in a standard place.
+export function parseNode(text) {
+  try { const n = JSON.parse(text)?.node; return typeof n === "string" && n ? n : null; } catch { return null; }
+}
+
 export const expandHome = (p, home) => (p === "~" ? home : p.startsWith("~/") ? home + p.slice(1) : p);
 export const abbreviateHome = (p, home) => (p === home ? "~" : p.startsWith(home + "/") ? "~" + p.slice(home.length) : p);
 

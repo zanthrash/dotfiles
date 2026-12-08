@@ -6,23 +6,29 @@
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, Input, InputState } from "gpui-base";
 import { exec, theme, home, notify, props, closeOverlay, pickFolder } from "herdr";
-import { parseRoots, expandHome, abbreviateHome, rankRepos, baseRows, quickNameProblem, spaceName } from "./logic.js";
+import { parseRoots, parseNode, expandHome, abbreviateHome, rankRepos, baseRows, quickNameProblem, spaceName } from "./logic.js";
 
 const HOME = home();
 const CLI = props()?.cli ?? `${HOME}/dotfiles/ticket-lab/bin/new-worktree`;
 // Herdr's exec may not see node (fnm paths are per-shell), so add the usual install dirs.
-const node = (args, opts) => exec("sh", ["-c", 'PATH="/opt/homebrew/bin:/usr/local/bin:$HOME/.local/share/fnm/aliases/default/bin:$PATH" exec node "$@"', "sh", CLI, ...args], opts);
+// Set "node" in ~/.config/herdr-app/worktree-creator.json to use a specific node.
+let NODE = null;
+const node = (args, opts) => NODE ? exec(NODE, [CLI, ...args], opts)
+  : exec("sh", ["-c", 'PATH="/opt/homebrew/bin:/usr/local/bin:$HOME/.local/share/fnm/aliases/default/bin:$PATH" exec node "$@"', "sh", CLI, ...args], opts);
 const cli = async (args, opts) => {
   const r = await node(args, opts);
   let d = null;
   try { d = JSON.parse(r.stdout.trim().split("\n").pop()); } catch { /* not json */ }
+  if (r.code === 127 || (!d && /not found/i.test(r.stderr))) throw new Error('node not found. Set "node": "/path/to/node" in ~/.config/herdr-app/worktree-creator.json');
   if (r.code !== 0 || !d || d.error) { const e = new Error(d?.error ?? (r.stderr || "new-worktree failed").trim().split("\n").pop()); e.code = d?.code; e.path = d?.path; throw e; }
   return d;
 };
 
 async function loadRoots() {
   const r = await exec("cat", [`${HOME}/.config/herdr-app/worktree-creator.json`], { timeout: 3000 });
-  return parseRoots(r.code === 0 ? r.stdout : "").map((p) => expandHome(p, HOME));
+  const text = r.code === 0 ? r.stdout : "";
+  NODE = parseNode(text);
+  return parseRoots(text).map((p) => expandHome(p, HOME));
 }
 
 // Main checkouts one level under each root (a `.git` directory, so linked worktrees are not listed).

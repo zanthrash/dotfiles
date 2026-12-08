@@ -1,11 +1,16 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseRoots, DEFAULT_ROOTS, expandHome, abbreviateHome, fuzzyScore, rankRepos, baseRows, quickNameProblem } from "../logic.js";
+import { parseNode, parseRoots, DEFAULT_ROOTS, expandHome, abbreviateHome, fuzzyScore, rankRepos, baseRows, quickNameProblem } from "../logic.js";
 
 test("parseRoots: file content or defaults when missing/broken", () => {
   assert.deepEqual(parseRoots('{"roots":["~/a","~/b"]}'), ["~/a", "~/b"]);
   assert.deepEqual(parseRoots('["~/a"]'), ["~/a"]);
   for (const bad of ["", "nope", "{}", '{"roots":[]}', '{"roots":[1]}']) assert.deepEqual(parseRoots(bad), DEFAULT_ROOTS);
+});
+
+test("parseNode: optional node path", () => {
+  assert.equal(parseNode('{"node":"/opt/n/bin/node"}'), "/opt/n/bin/node");
+  for (const none of ["", "x", "{}", '{"node":3}', '["~/a"]']) assert.equal(parseNode(none), null);
 });
 
 test("home expansion and abbreviation", () => {
