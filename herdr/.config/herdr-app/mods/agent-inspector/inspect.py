@@ -937,6 +937,78 @@ def claude_session(pid):
     return None
 
 
+def last_prompt(path):
+    """Whitespace-free start of the last typed user prompt in a transcript (tail only), or ""."""
+    try:
+        with open(path, "rb") as f:
+            f.seek(0, 2)
+            f.seek(max(0, f.tell() - 262144))
+            lines = f.read().decode("utf-8", "replace").splitlines()
+    except Exception:
+        return ""
+    for line in reversed(lines):
+        if '"type":"user"' not in line:
+            continue
+        try:
+            c = json.loads(line).get("message", {}).get("content")
+        except Exception:
+            continue
+        if isinstance(c, list):
+            c = "".join(b.get("text", "") for b in c if isinstance(b, dict) and b.get("type") == "text")
+        if isinstance(c, str) and c.strip():
+            return re.sub(r"\s+", "", c)[:40]
+    return ""
+
+
+def bg_session(addr, fg, pane_state=None):
+    """Session record for a background (daemon) Claude session. The pane runs only an attach client with no
+    ~/.claude/sessions/<pid>.json, and nothing on disk links it to its session, so match the daemon roster by cwd
+    and, when several sessions share it, by whose last prompt is on the pane's screen.
+    ponytail: heuristic; two sessions in one cwd showing the same prompt text stay ambiguous (reported, not guessed)."""
+    try:
+        with open(os.path.join(HOME, ".claude", "daemon", "roster.json")) as f:
+            workers = list((json.load(f).get("workers") or {}).values())
+    except Exception:
+        return None
+    cwd = os.path.realpath(fg.get("cwd") or "")
+    cands = []
+    for w in workers:
+        try:
+            os.kill(int(w["pid"]), 0)  # skip dead workers
+            sid = w["sessionId"]
+            short = (w.get("dispatch") or {}).get("short") or sid[:8]
+            wt = ""
+            try:
+                with open(os.path.join(HOME, ".claude", "jobs", short, "state.json")) as f:
+                    st = json.load(f)
+                wt = st.get("worktreePath") or ""
+                name = st.get("name")
+                jstate = st.get("state")
+            except Exception:
+                name = jstate = None
+        except Exception:
+            continue
+        if cwd and cwd in (os.path.realpath(w.get("cwd") or ""), os.path.realpath(wt) if wt else ""):
+            cands.append({"sessionId": sid, "cwd": w.get("cwd"), "name": name, "state": jstate,
+                          "transcript": ((w.get("dispatch") or {}).get("launch") or {}).get("transcriptPath")})
+    if len(cands) > 1:
+        try:
+            r = subprocess.run(["hc", "read", addr, "--lines", "200"], capture_output=True, text=True, timeout=5)
+            screen = re.sub(r"\s+", "", r.stdout)
+        except Exception:
+            screen = ""
+        hit = []
+        for c in cands:
+            # newest copy by id: a session that moved into a worktree continues in another project folder
+            paths = sorted(glob.glob(os.path.join(HOME, ".claude", "projects", "*", c["sessionId"] + ".jsonl")), key=os.path.getmtime)
+            p = last_prompt(paths[-1]) if paths else ""
+            if p and p in screen:
+                hit.append(c)
+        # the screen only shows a slice: fall back to matching the pane's working/done state with the job's
+        cands = hit if len(hit) == 1 else [c for c in (hit or cands) if pane_state and c.get("state") == pane_state]
+    return cands[0] if len(cands) == 1 else None
+
+
 def main():
     if len(sys.argv) < 2 or not re.fullmatch(r"[A-Za-z0-9_-]+", sys.argv[1]):
         out(ok=False, error="usage")
@@ -948,6 +1020,9 @@ def main():
         out(ok=False, error="terminal unavailable")
     pid = fg.get("pid")
     sess = claude_session(pid)
+    pane = json.loads(r.stdout).get("status") or {}
+    if sess is None and (pane.get("app") == "claude-code" or "claude" in " ".join(fg.get("argv") or [])):
+        sess = bg_session(addr, fg, pane.get("state"))
     if sess is None:
         import codexlog
         if not codexlog.is_codex(fg):
