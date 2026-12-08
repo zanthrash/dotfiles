@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# Keep the Herdr setup in step between machines through the dotfiles repo.
+#   herdr-setup/sync              get the other machine's changes: git pull --rebase, then herdr-setup/setup
+#   herdr-setup/sync push [msg]   send mine: save the patches, commit the Herdr files, pull --rebase, push
+#   herdr-setup/sync status       what differs, both ways (changed files, unpushed/unpulled commits, setup --check)
+set -euo pipefail
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+DOT="$(dirname "$HERE")"
+cd "$DOT"
+# Only these paths are ever committed by `push`; unrelated work in the repo is left alone.
+PATHS=(herdr herdr-setup herdr-core claude docs/herdr-sync.md docs/herdr-playbook.md docs/herdr-coordinator.md ticket-lab)
+
+case "${1:-pull}" in
+pull)
+  git pull --rebase --autostash
+  "$HERE/setup"
+  ;;
+status)
+  git fetch -q
+  echo "== uncommitted Herdr files"; git status --short -- "${PATHS[@]}" || true
+  echo "== commits: ahead $(git rev-list --count '@{u}..HEAD')  behind $(git rev-list --count 'HEAD..@{u}')"
+  echo "== setup --check"; "$HERE/setup" --check || true
+  ;;
+push)
+  shift || true
+  "$HERE/save"
+  if [ -z "$(git status --porcelain -- "${PATHS[@]}")" ]; then echo "nothing to commit in the Herdr files"
+  else
+    git add -A -- "${PATHS[@]}"
+    git status --short -- "${PATHS[@]}"
+    git commit -q -m "${1:-herdr: update from $(hostname -s)}"
+  fi
+  git pull --rebase --autostash
+  git push
+  "$HERE/setup" --check || true
+  ;;
+*) echo "usage: sync [pull|push [message]|status]" >&2; exit 2;;
+esac

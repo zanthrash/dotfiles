@@ -1,6 +1,6 @@
-diff --color '--color=never' -ruN a/agents.js b/agents.js
---- a/agents.js	2026-12-06 10:35:41.579640547 -0600
-+++ b/agents.js	2026-12-06 10:35:41.584122181 -0600
+diff '--color=never' -ruN a/agents.js b/agents.js
+--- a/agents.js
++++ b/agents.js
 @@ -1,11 +1,22 @@
  import { div, image, svg } from "gpui-kit";
  import { h_flex } from "gpui-base";
@@ -99,9 +99,9 @@ diff --color '--color=never' -ruN a/agents.js b/agents.js
        const top = members.reduce((top, { agent }) => urgency(agent.status) > urgency(top) ? agent.status : top, null);
        const header = h_flex().id(`agent-section-${id}`).mt(4).h(26).px(8).gap(7).flex_none().items_center().text_size(11.5)
          .text_color(idle ? t.muted : t[state] ?? t.dim).child(div().font_medium().truncate().child(label))
-diff --color '--color=never' -ruN a/ctx.js b/ctx.js
---- a/ctx.js	1969-12-31 18:00:00.000000000 -0600
-+++ b/ctx.js	2026-12-06 10:35:41.585233724 -0600
+diff '--color=never' -ruN a/ctx.js b/ctx.js
+--- a/ctx.js
++++ b/ctx.js
 @@ -0,0 +1,125 @@
 +// ranch: context size per Claude Code agent, in tokens (exact; the window isn't in the transcript).
 +// Reads, read-only: `hc get` (foreground pid), ~/.claude/sessions/<pid>.json (sessionId only), and the
@@ -228,9 +228,9 @@ diff --color '--color=never' -ruN a/ctx.js b/ctx.js
 +export const zoneOf = n => (n >= CTX_HOT ? "red" : n >= CTX_WARN ? "amber" : "green");
 +// Zone -> theme color. Green is ansi2, amber the "working" color, red the "blocked" color.
 +export const zoneColor = (t, z) => (z === "red" ? t.blocked : z === "amber" ? t.working : t.ansi2 ?? t.done);
-diff --color '--color=never' -ruN a/main.js b/main.js
---- a/main.js	2026-12-06 10:35:41.580645007 -0600
-+++ b/main.js	2026-12-06 10:35:41.585475642 -0600
+diff '--color=never' -ruN a/main.js b/main.js
+--- a/main.js
++++ b/main.js
 @@ -1,7 +1,7 @@
  import { View, div, image } from "gpui-kit";
  import { h_flex, v_flex, ScrollHandle } from "gpui-base";
@@ -280,9 +280,9 @@ diff --color '--color=never' -ruN a/main.js b/main.js
        .when(narrow, el => el.child(h_flex().h(28).flex_none().items_center().justify_center()
          .child(div().id("sheet-agents-expand").text_color(t.dim).hover(s => s.text_color(t.foreground)).tooltip("Expand sidebar")
            .on_click(toggleSidebar).child("»"))));
-diff --color '--color=never' -ruN a/mod.json b/mod.json
---- a/mod.json	2026-12-06 10:35:41.580120756 -0600
-+++ b/mod.json	2026-12-06 10:35:41.584741640 -0600
+diff '--color=never' -ruN a/mod.json b/mod.json
+--- a/mod.json
++++ b/mod.json
 @@ -1 +1,7 @@
 -{ "place": "none" }
 +{
@@ -293,9 +293,9 @@ diff --color '--color=never' -ruN a/mod.json b/mod.json
 +  }
 +}
 \ No newline at end of file
-diff --color '--color=never' -ruN a/spaces.js b/spaces.js
---- a/spaces.js	2026-12-06 10:35:41.579891839 -0600
-+++ b/spaces.js	2026-12-06 10:35:41.584502223 -0600
+diff '--color=never' -ruN a/spaces.js b/spaces.js
+--- a/spaces.js
++++ b/spaces.js
 @@ -350,7 +350,7 @@
    }
  
@@ -305,9 +305,9 @@ diff --color '--color=never' -ruN a/spaces.js b/spaces.js
    }
  
    orderingDue(now, ms) {
-diff --color '--color=never' -ruN a/warm.js b/warm.js
---- a/warm.js	1969-12-31 18:00:00.000000000 -0600
-+++ b/warm.js	2026-12-06 10:35:41.586316310 -0600
+diff '--color=never' -ruN a/warm.js b/warm.js
+--- a/warm.js
++++ b/warm.js
 @@ -0,0 +1,45 @@
 +// ranch: keep-warm. Opt-in per agent, set from the Inspector's Cache tile (shared key `ranch.warm`:
 +// { [address]: { until: epoch s, left: pings remaining } }). It SENDS A MESSAGE to the agent, so it is deliberately narrow:

@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Re-make the patches from the live patched mods (sheet-side-ranch, sheet-pane-zoom). Run after editing one of them.
+# Only rewrites a patch whose content really changed (timestamps are stripped, so a no-op save leaves git clean).
+set -euo pipefail
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+APP="${HERDR_APP_DIR:-$HOME/.config/herdr-app}"
+tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
+changed=0
+save() { # save <base mod> <new mod> <patch file>
+  local base="$1" new="$2" pf="$HERE/patches/$3"
+  [ -d "$APP/mods/$new" ] || { echo "  skip  $new (not built here)"; return; }
+  rm -rf "$tmp/a" "$tmp/b"; cp -R "$APP/mods/$base" "$tmp/a"; cp -R "$APP/mods/$new" "$tmp/b"
+  # drop the file times from the ---/+++ lines: patch does not need them, git does not need the noise
+  ( cd "$tmp" && command diff --color=never -ruN a b | sed -E 's/^((---|\+\+\+) [^	]*)	.*/\1/' ) > "$tmp/new.patch" || true
+  if cmp -s "$tmp/new.patch" "$pf"; then echo "  same  $3"
+  else cp "$tmp/new.patch" "$pf"; echo "  SAVED $3"; changed=1; fi
+}
+save sheet-side sheet-side-ranch sheet-side-ranch.patch
+save sheet-pane sheet-pane-zoom  sheet-pane-zoom.patch
+[ $changed = 1 ] && echo "now: herdr-setup/sync push" || true

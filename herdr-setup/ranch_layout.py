@@ -2,6 +2,7 @@
 """Turn a copy of Herdr's shipped `main` layout into the `ranch` layout.
 
 usage: ranch_layout.py <base-layout.json> <out.json>
+       ranch_layout.py --same <a.json> <b.json>   exit 0 if equal (key order, float noise and `cloned_from` ignored)
 
 Edits (the same ones the hand-made ranch.json has, so no shipped layout text is stored in git):
   - sidebar mod  sheet-side -> sheet-side-ranch   (context size, keep-warm)
@@ -40,7 +41,17 @@ def main(src, dst):
         f.write("\n")
 
 
+def same(a, b):
+    def norm(p):
+        d = json.load(open(p), parse_float=lambda x: round(float(x), 4))
+        d.pop("cloned_from", None)
+        return d
+    return norm(a) == norm(b)
+
+
 if __name__ == "__main__":
+    if len(sys.argv) == 4 and sys.argv[1] == "--same":
+        sys.exit(0 if same(*sys.argv[2:]) else 1)
     if len(sys.argv) != 3:
         sys.exit(__doc__)
     main(*sys.argv[1:])

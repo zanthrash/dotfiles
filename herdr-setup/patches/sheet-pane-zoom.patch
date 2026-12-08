@@ -1,6 +1,6 @@
-diff --color '--color=never' -ruN a/main.js b/main.js
---- a/main.js	2026-12-08 05:41:32.724286405 -0600
-+++ b/main.js	2026-12-08 05:41:32.728332961 -0600
+diff '--color=never' -ruN a/main.js b/main.js
+--- a/main.js
++++ b/main.js
 @@ -80,7 +80,11 @@
          .hover(s => s.bg(t.accent + "38")).tooltip("Show all panes")
          .on_click((_e, cx) => { cx.stop_propagation(); run("pane.zoom", { pane }); })
@@ -14,9 +14,9 @@ diff --color '--color=never' -ruN a/main.js b/main.js
        .child(div().flex_1().truncate().text_color(t.dim).child(p.branch ? `${folder(p.cwd)} · ${p.branch}` : folder(p.cwd)))
        .when(st === "working", el => el.child(svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(900)))
        .when(st === "blocked", el => el.child(div().flex_none().px(6).h(18).flex().items_center().rounded(5).bg(t.blocked + "26").text_size(10.5).font_semibold().text_color(t.blocked).child("Needs you")))
-diff --color '--color=never' -ruN a/mod.json b/mod.json
---- a/mod.json	2026-12-08 05:41:32.723866946 -0600
-+++ b/mod.json	2026-12-08 05:41:32.727958835 -0600
+diff '--color=never' -ruN a/mod.json b/mod.json
+--- a/mod.json
++++ b/mod.json
 @@ -1 +1,8 @@
 -{ "place": "none", "title": "Sheet pane header" }
 +{

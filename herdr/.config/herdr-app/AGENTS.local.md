@@ -69,6 +69,7 @@ Gotcha: edits to the symlinked mods (`agent-inspector`, `board-ranch`, `pr-*`, `
 
 Tracked here: `mods/board-ranch`, `mods/pr-panel`, `mods/pr-diff`, `mods/agent-inspector`, `mods/inspector-toggle`, `mods/worktree-creator`, `keys.json`, `settings.json`. NOT tracked
 (Herdr's redistribution terms are unestablished): the clones of Herdr's own files (`layouts/ranch.json`, `mods/sheet-side-ranch`, `mods/sheet-pane-zoom`).
+Syncing between machines (work + personal): `herdr-setup/sync`, `herdr-setup/sync push`, see `~/dotfiles/docs/herdr-sync.md`.
 They are rebuilt from small patches by one idempotent script, **`~/dotfiles/herdr-setup/setup`** (`--check` only reports). It links this package's files and mods
 into `~/.config/herdr-app` (we do NOT `stow herdr`: stow would fold the whole app folder into the repo), copies + patches the two mods
 (`herdr-setup/patches/*.patch`), and builds `ranch.json` from `main.json` with `herdr-setup/ranch_layout.py` (renames the two mods, adds the inspector block).
