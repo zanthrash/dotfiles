@@ -87,6 +87,12 @@ fi
 echo "4. other tools"
 for c in hc herdr-app wt node; do command -v "$c" >/dev/null && ok "$c" || todo "$c not on PATH"; done
 [ -x "$HOME/.config/herdr-core/bin/hcx" ] && ok "hcx (stow herdr-core)" || todo "hcx: cd $DOT && stow herdr-core"
+# The Inspector (and board) find an agent through ~/.claude/sessions/<pid>.json. With Claude's agents dashboard on, the terminal's
+# `claude` is only a client and has no such file, so the Inspector stays empty. Per machine, not synced; we only report it.
+CJ="$HOME/.claude.json"
+if [ -f "$CJ" ] && python3 -I -c 'import json,sys; sys.exit(0 if json.load(open(sys.argv[1])).get("defaultToAgentsView") is False else 1)' "$CJ" 2>/dev/null
+then ok "claude defaultToAgentsView=false (Inspector needs it)"
+else todo "claude: run /config defaultToAgentsView=false in a claude session (else the Inspector stays empty); then restart open claude panes"; fi
 
 echo
 if [ $bad = 0 ]; then echo "done. Switch to the layout with cmd-shift-l; if a mod looks stale, switch away and back."

@@ -29,7 +29,8 @@ the patch. The other machine gets a rebuilt copy from `sync` (it is reported as 
 To change the layout's structure, edit that script, then `setup --rebuild`. Changes made through the app's layout editor are not
 captured; if you want one kept, port it into `ranch_layout.py`. Panel sizes and active tabs live in `layouts/.state/` and are per machine on purpose.
 
-Per machine, never synced: Herdr's `data/`, `layouts/.state`, `view.json`, `window.json`, `~/.config/herdr-app/worktree-creator.json`
+Per machine, never synced: Claude's `defaultToAgentsView` (`~/.claude.json`): it must be `false` or the Inspector stays empty (the terminal's `claude`
+is then only a dashboard client with no `~/.claude/sessions/<pid>.json`; `setup --check` reports it; fix: `/config defaultToAgentsView=false`, then restart open claude panes), Herdr's `data/`, `layouts/.state`, `view.json`, `window.json`, `~/.config/herdr-app/worktree-creator.json`
 (repo roots, node path), per-repo `.herdr-coordinator.toml`, `~/.claude/settings.json`.
 
 ## Daily loop
@@ -62,7 +63,7 @@ script says so. Fix: `setup --rebuild` fails -> make the change by hand on the n
 **Set up a new Mac.**
 1. Install Herdr, launch it once, quit it. `brew install worktrunk` (`wt`), have `node` and `python3`.
 2. `git clone https://github.com/zanthrash/dotfiles ~/dotfiles && cd ~/dotfiles && stow herdr-core claude` (plus the other packages in the README).
-3. `~/dotfiles/herdr-setup/setup`. Fix any TODO lines, re-run until it ends with `done`.
+3. In a `claude` session run `/config defaultToAgentsView=false` (the Inspector needs it). Then `~/dotfiles/herdr-setup/setup`. Fix any TODO lines, re-run until it ends with `done`.
 4. Open Herdr, `cmd-shift-l` to the `ranch` layout.
 
 **Re-making a patch from scratch** (after a Herdr update broke one): copy the new shipped mod (`mods/sheet-side`) to `mods/sheet-side-ranch`,
