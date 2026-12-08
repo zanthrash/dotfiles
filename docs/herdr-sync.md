@@ -19,7 +19,7 @@ There are three kinds of Herdr config, and each syncs differently.
 **1. Tracked files and mods (the common case).** `keys.json`, `settings.json`, `AGENTS.local.md` and every mod folder in
 `herdr/.config/herdr-app/mods/` are symlinks from `~/.config/herdr-app` into the repo. Edit them in place (or from the repo, same file);
 there is nothing to "save". Just `sync push`. Mods: `agent-inspector`, `board-ranch`, `inspector-toggle`, `nav-*`, `nvim-panel`,
-`pr-panel`, `pr-diff`, `worktree-creator`.
+`pr-hub`, `pr-hub-go`, `worktree-creator`.
 
 **2. Patched copies of Herdr's own mods** (`sheet-side-ranch`, `sheet-pane-zoom`). Herdr's shipped text is not stored in git, only a patch
 (`herdr-setup/patches/*.patch`). Edit the live copy in `~/.config/herdr-app/mods/<name>/`, then `sync push` runs `save`, which re-makes

@@ -123,4 +123,5 @@ takes the keyboard on show and on the `focus` command (`pane.go`). `herdr-app do
 key handler on the shown copy: how the keys were tested, because osascript is denied keystrokes (Accessibility not granted to the terminal app).
 Verified that way: j/k, w both ways, `/` focus, j ignored while the box is focused, Esc back to the list. NOT verified: typing + Enter in the box,
 r/o/e/t from the keys, and real key events into the mod (on_key_down).
-Live copy is a symlink `~/.config/herdr-app/mods/pr-hub` into the worktree; re-stow after merging.
+Live copy is a symlink `~/.config/herdr-app/mods/pr-hub` into the main checkout (`herdr-setup/setup` makes it). A mounted block shows old code until remounted (`cmd-shift-l` twice).
+Redesign (tabs, columns, loud Approved) was once lost: left on a worktree branch, then main was rebased. Merge worktree branches before deleting/rebasing.
