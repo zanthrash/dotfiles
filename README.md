@@ -55,6 +55,7 @@ Herdr is the desktop app I use for terminals and agents alongside the tmux setup
 `herdr` package but is linked by a script, not stow (stow would fold the whole app folder into this repo). On a new Mac:
 install Herdr, launch it once, quit it, then `~/dotfiles/herdr-setup/setup` (add `--check` to only report; safe to re-run).
 It links keys/settings/mods and rebuilds the `ranch` layout and its two patched mods from `herdr-setup/patches/`.
+After that, `herdr-setup/sync` (pull) and `herdr-setup/sync push` keep two machines in step: [docs/herdr-sync.md](docs/herdr-sync.md).
 
 **One space per git worktree.** Worktrees are made by `wt` at `<repo parent>/.worktrees/<repo>.<branch>` (e.g. `~/work/.worktrees/...`; `~/.worktrees/` for this repo), not by Herdr's
 "New worktree" dialog. `hwork new|open <branch>` (`fish/.config/fish/functions/hwork.fish`) creates or reuses the worktree and
