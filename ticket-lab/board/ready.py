@@ -76,7 +76,7 @@ def classify(tickets, merged, inflight):
 
     rows = []
     for t in sorted(tickets, key=lambda x: x["num"]):
-        row = {"id": t["id"], "title": t["title"], "status": t["status"], "blocked_by": t["blocked_by"], "state": "", "on": None}
+        row = {"id": t["id"], "title": t["title"], "file": os.path.basename(t["file"]), "status": t["status"], "blocked_by": t["blocked_by"], "state": "", "on": None}
         open_ = [b for b in t["blocked_by"] if b not in done]
         if t["id"] in done:
             row["state"] = "done"

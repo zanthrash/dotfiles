@@ -6,6 +6,7 @@
    {
     "id": "ticket-01",
     "title": "Kitty graphics inside Bubble Tea",
+    "file": "01-kitty-graphics-in-bubbletea.md",
     "status": "resolved",
     "blocked_by": [],
     "state": "done",
@@ -14,6 +15,7 @@
    {
     "id": "ticket-02",
     "title": "Detecting terminal graphics support",
+    "file": "02-graphics-capability-detection.md",
     "status": "resolved",
     "blocked_by": [],
     "state": "done",
@@ -22,6 +24,7 @@
    {
     "id": "ticket-03",
     "title": "Crop the Meat Proxy image",
+    "file": "03-crop-meat-proxy-asset.md",
     "status": "resolved",
     "blocked_by": [],
     "state": "done",
@@ -30,6 +33,7 @@
    {
     "id": "ticket-04",
     "title": "Tell catalogue and scoring",
+    "file": "04-tell-catalogue.md",
     "status": "resolved",
     "blocked_by": [],
     "state": "done",
@@ -38,6 +42,7 @@
    {
     "id": "ticket-05",
     "title": "TUI layout and feel",
+    "file": "05-tui-layout.md",
     "status": "resolved",
     "blocked_by": [],
     "state": "done",
@@ -46,6 +51,7 @@
    {
     "id": "ticket-06",
     "title": "Package layout and seams for parallel work",
+    "file": "06-package-layout-and-seams.md",
     "status": "resolved",
     "blocked_by": [],
     "state": "done",
@@ -54,6 +60,7 @@
    {
     "id": "ticket-07",
     "title": "Go and Bubble Tea versions",
+    "file": "07-go-and-bubbletea-versions.md",
     "status": "resolved",
     "blocked_by": [],
     "state": "done",
@@ -62,6 +69,7 @@
    {
     "id": "ticket-08",
     "title": "TUI keys, focus and narrow-terminal behaviour",
+    "file": "08-tui-keys-and-narrow-terminal.md",
     "status": "resolved",
     "blocked_by": [],
     "state": "done",
@@ -70,6 +78,7 @@
    {
     "id": "ticket-09",
     "title": "Scaffold the module and interfaces",
+    "file": "09-scaffold-module-and-interfaces.md",
     "status": "ready-for-agent",
     "blocked_by": [],
     "state": "done",
@@ -78,6 +87,7 @@
    {
     "id": "ticket-10",
     "title": "Stock vocabulary Tell",
+    "file": "10-stock-vocabulary-tell.md",
     "status": "ready-for-agent",
     "blocked_by": [
      "ticket-09"
@@ -88,6 +98,7 @@
    {
     "id": "ticket-11",
     "title": "Eager openers Tell",
+    "file": "11-eager-openers-tell.md",
     "status": "ready-for-agent",
     "blocked_by": [
      "ticket-09"
@@ -98,6 +109,7 @@
    {
     "id": "ticket-12",
     "title": "Assistant closers Tell",
+    "file": "12-assistant-closers-tell.md",
     "status": "ready-for-agent",
     "blocked_by": [
      "ticket-09"
@@ -108,6 +120,7 @@
    {
     "id": "ticket-13",
     "title": "Self-reference Tell",
+    "file": "13-self-reference-tell.md",
     "status": "ready-for-agent",
     "blocked_by": [
      "ticket-09"
@@ -118,6 +131,7 @@
    {
     "id": "ticket-14",
     "title": "Contrast formula Tell",
+    "file": "14-contrast-formula-tell.md",
     "status": "ready-for-agent",
     "blocked_by": [
      "ticket-09"
@@ -128,6 +142,7 @@
    {
     "id": "ticket-15",
     "title": "Em-dash density Tell",
+    "file": "15-em-dash-density-tell.md",
     "status": "ready-for-agent",
     "blocked_by": [
      "ticket-09"
@@ -138,6 +153,7 @@
    {
     "id": "ticket-16",
     "title": "Tidy triplets Tell",
+    "file": "16-tidy-triplets-tell.md",
     "status": "ready-for-agent",
     "blocked_by": [
      "ticket-09"
@@ -148,6 +164,7 @@
    {
     "id": "ticket-17",
     "title": "Bold-lead bullets Tell",
+    "file": "17-bold-lead-bullets-tell.md",
     "status": "ready-for-agent",
     "blocked_by": [
      "ticket-09"
@@ -158,6 +175,7 @@
    {
     "id": "ticket-18",
     "title": "tell.Find: overlaps and code-block skipping",
+    "file": "18-tell-find-overlaps-and-code-blocks.md",
     "status": "ready-for-agent",
     "blocked_by": [
      "ticket-09"
@@ -168,6 +186,7 @@
    {
     "id": "ticket-19",
     "title": "gfx: detection and image rendering",
+    "file": "19-gfx-detection-and-rendering.md",
     "status": "ready-for-agent",
     "blocked_by": [
      "ticket-09"
@@ -178,6 +197,7 @@
    {
     "id": "ticket-20",
     "title": "report: Caption lines, overflow and Tally",
+    "file": "20-report-lines-and-tally.md",
     "status": "ready-for-agent",
     "blocked_by": [
      "ticket-09"
@@ -188,6 +208,7 @@
    {
     "id": "ticket-21",
     "title": "tui: layout A model",
+    "file": "21-tui-layout-a-model.md",
     "status": "ready-for-agent",
     "blocked_by": [
      "ticket-09"
@@ -198,6 +219,7 @@
    {
     "id": "ticket-22",
     "title": "Integration: CLI, end-to-end tests and the Ghostty check",
+    "file": "22-integration-cli-end-to-end-and-ghostty-check.md",
     "status": "ready-for-agent",
     "blocked_by": [
      "ticket-10",

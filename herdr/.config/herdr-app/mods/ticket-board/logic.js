@@ -54,7 +54,7 @@ export function buildRows({ board = [], ready = [], panes = [] }) {
       const info = stageInfo(t.state);
       rows.push({
         kind: "ready", key: `ready:${set.repo_path}:${t.id}`, repo: set.repo, repoPath: set.repo_path, jira: null,
-        ticket: t.id, title: t.title ?? null, branch: null, path: null, stage: t.state, tone: info.tone,
+        ticket: t.id, file: t.file ?? null, title: t.title ?? null, branch: null, path: null, stage: t.state, tone: info.tone,
         rank: info.rank, attention: false, pr: null, dirty: false, unpushed: null, ahead: 0, ageDays: null,
         space: null, on: t.on ?? null,
       });
@@ -91,16 +91,16 @@ export function actionsFor(row) {
   if (row.kind === "ready") {
     return [
       { id: "start", key: "enter", label: row.stage === "stackable" ? `Start (stacked on ${row.on})` : "Start ticket" },
-      { id: "start-next", key: "n", label: "Start next N ready tickets", prompt: "count" },
+      { id: "start-next", key: "n", label: "Start next N", prompt: "count" },
     ];
   }
   const out = [{ id: row.space ? "focus-space" : "open-space", key: "enter", label: row.space ? "Go to space" : "Open space" }];
   if (row.pr?.url) out.push({ id: "open-pr", key: "o", label: "Open PR in browser" });
-  if (!row.pr && row.stage === "building") out.push({ id: "submit", key: "s", label: "Start /submit (you press Enter)" });
+  if (!row.pr && row.stage === "building") out.push({ id: "submit", key: "s", label: "Type /submit" });
   if (row.stage === "merged: safe to remove") {
     out.push(row.space
-      ? { id: "close-then-clean", key: "c", label: "Close space, then clean up", needsConfirm: true }
-      : { id: "clean", key: "c", label: "Clean up (dry run first)", needsConfirm: true });
+      ? { id: "close-then-clean", key: "c", label: "Close space, clean up merged", needsConfirm: true }
+      : { id: "clean", key: "c", label: "Clean up merged", needsConfirm: true });
   }
   return out;
 }
@@ -116,3 +116,111 @@ export function agoLabel(ms) {
 
 // Age of a worktree for the row: "<1d" for 0.
 export const ageLabel = (days) => (days == null ? "" : days < 1 ? "<1d" : `${days}d`);
+
+// ---- sections: the list is one urgency order, cut into four labelled chunks ----
+export const sectionOf = (rank) => (rank === 0 ? "Needs you" : rank <= 2 ? "Finished: merge or clean up" : rank <= 6 ? "In flight" : "Ready to start");
+
+// rows -> [{type:"section",label,count} | {type:"row",row,index}], where index is the row's position in `rows`.
+export function withSections(rows) {
+  const counts = new Map();
+  for (const r of rows) counts.set(sectionOf(r.rank), (counts.get(sectionOf(r.rank)) ?? 0) + 1);
+  const out = []; let last = null;
+  rows.forEach((row, index) => {
+    const label = sectionOf(row.rank);
+    if (label !== last) { out.push({ type: "section", label, count: counts.get(label) }); last = label; }
+    out.push({ type: "row", row, index });
+  });
+  return out;
+}
+
+// ---- vim keys ----
+// state: { mode: "normal" | "count" | "confirm", pending: "" | "g" }. Returns { cmd, n?, pending }; cmd null = ignore.
+export function keyCommand(e, state = {}) {
+  const mode = state.mode ?? "normal";
+  const m = e.modifiers ?? {};
+  const k = e.key_char && e.key_char.length === 1 ? e.key_char : e.key;
+  const done = (cmd, extra = {}) => ({ cmd, pending: "", ...extra });
+  if (mode === "count") {
+    if (k === "escape" || k === "q") return done("cancel");
+    return /^[1-9]$/.test(k) && !m.control ? done("start-next", { n: Number(k) }) : done(null);
+  }
+  if (mode === "confirm") {
+    if (k === "y" || k === "enter") return done("confirm");
+    if (k === "n" || k === "q" || k === "escape") return done("cancel");
+    return done(null);
+  }
+  if (m.control) {
+    if (k === "d") return done("half-down");
+    if (k === "u") return done("half-up");
+    if (k === "n") return done("down");
+    if (k === "p") return done("up");
+    return done(null);
+  }
+  if (m.alt || m.platform || m.cmd) return done(null);
+  if (k === "g") return state.pending === "g" ? done("top") : { cmd: null, pending: "g" };
+  switch (k) {
+    case "j": case "down": return done("down");
+    case "k": case "up": return done("up");
+    case "G": return done("bottom");
+    case "h": case "left": return done("repo-prev");
+    case "l": case "right": return done("repo-next");
+    case "enter": return done("enter");
+    case "o": return done("open-pr");
+    case "s": return done("submit");
+    case "c": return done("clean");
+    case "n": return done("count");
+    case "r": return done("refresh");
+    case "?": return done("help");
+    case "q": case "escape": return done("close");
+    default: return done(null);
+  }
+}
+
+// New selection for a movement command. `page` is how many rows half a screen holds.
+export function moveSel(sel, len, cmd, page = 5) {
+  if (len <= 0) return 0;
+  const clamp = (n) => Math.max(0, Math.min(len - 1, n));
+  switch (cmd) {
+    case "down": return clamp(sel + 1);
+    case "up": return clamp(sel - 1);
+    case "top": return 0;
+    case "bottom": return len - 1;
+    case "half-down": return clamp(sel + page);
+    case "half-up": return clamp(sel - page);
+    default: return clamp(sel);
+  }
+}
+
+// h / l: previous or next repo chip, with "all" (null) at the left end. Stops at the ends instead of wrapping.
+export function cycleRepo(chips, current, dir) {
+  const order = [null, ...chips.map((c) => c.name)];
+  const i = Math.max(0, order.indexOf(current));
+  return order[Math.max(0, Math.min(order.length - 1, i + dir))];
+}
+
+// ---- starting a ready ticket ----
+// "10-stock-vocabulary-tell.md" + ticket-10 -> "ticket-10-stock-vocabulary-tell"
+export function ticketSlug(id, file) {
+  const name = (file ?? "").replace(/\.md$/i, "").replace(/^\d+-/, "");
+  return name ? `${id}-${name}` : id;
+}
+
+// The ref a ready ticket's worktree branches from: the default branch, or its one in-flight blocker's branch.
+export function baseFor(row, rows, defaultRef) {
+  if (row.stage !== "stackable") return defaultRef ?? null;
+  return rows.find((r) => r.kind === "worktree" && r.repo === row.repo && r.ticket === row.on)?.branch ?? null;
+}
+
+// ---- cleanup dry run ----
+// `bin/cleanup` output -> what it would remove and skip.
+export function parseCleanup(text) {
+  const out = { remove: [], skip: [] };
+  for (const line of (text ?? "").split("\n")) {
+    const m = /^\s+(remove|skip)\s+(\S+)\s+(\S+)\s+(.*)$/.exec(line);
+    if (!m) continue;
+    const [, verb, repo, branch, rest] = m;
+    if (verb === "remove") { const pr = /(#\d+)\s+(\/\S+)\s*$/.exec(rest); out.remove.push({ repo, branch, pr: pr?.[1] ?? "", path: pr?.[2] ?? "" }); }
+    else out.skip.push({ repo, branch, why: rest.trim() });
+  }
+  return out;
+}

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { stageInfo, spaceFor, buildRows, attentionCount, repoChips, pickRepo, filterRepo, prLabel, actionsFor, agoLabel, ageLabel } from "../logic.js";
+import { stageInfo, spaceFor, buildRows, attentionCount, repoChips, pickRepo, filterRepo, prLabel, actionsFor, agoLabel, ageLabel, sectionOf, withSections, keyCommand, moveSel, cycleRepo, ticketSlug, baseFor, parseCleanup } from "../logic.js";
 
 const fx = (n) => JSON.parse(readFileSync(new URL(`./fixtures/${n}.json`, import.meta.url)));
 const wt = (o) => ({ repo: "r", repo_path: "/w/r", path: "/w/wt/" + (o.ticket ?? "x"), branch: "b", jira: null, ticket: "ticket-01", dirty: false, ahead: 0, unpushed: 0, age_days: 1, pr: null, stage: "building", ...o });
@@ -117,4 +117,103 @@ test("agoLabel / ageLabel", () => {
   assert.equal(agoLabel(5 * 60_000), "5m ago");
   assert.equal(agoLabel(2 * 3600_000), "2h ago");
   assert.equal(ageLabel(0), "<1d"); assert.equal(ageLabel(3), "3d"); assert.equal(ageLabel(null), "");
+});
+
+test("withSections: four chunks in urgency order, each with a count; row index points back into the rows", () => {
+  const stages = ["PR: CI failing", "merged: safe to remove", "PR: in review", "building"];
+  const ready = [{ repo: "r", repo_path: "/w/r", rows: [{ id: "ticket-20", title: "x", state: "ready" }] }];
+  const rows = buildRows({ board: stages.map((s, i) => wt({ stage: s, path: "/p/" + i, ticket: "ticket-" + i })), ready });
+  const items = withSections(rows);
+  assert.deepEqual(items.filter((i) => i.type === "section").map((i) => [i.label, i.count]),
+    [["Needs you", 1], ["Finished: merge or clean up", 1], ["In flight", 2], ["Ready to start", 1]]);
+  assert.deepEqual(items.filter((i) => i.type === "row").map((i) => i.index), [0, 1, 2, 3, 4]);
+  assert.equal(items[0].type, "section");
+  assert.equal(sectionOf(7), "Ready to start");
+  assert.deepEqual(withSections([]), []);
+});
+
+const key = (k, mods = {}) => ({ key: k, key_char: k.length === 1 ? k : undefined, modifiers: mods });
+test("keyCommand: vim movement, gg needs two presses, G goes to the end", () => {
+  assert.equal(keyCommand(key("j")).cmd, "down");
+  assert.equal(keyCommand(key("down")).cmd, "down");
+  assert.equal(keyCommand(key("k")).cmd, "up");
+  const first = keyCommand(key("g"));
+  assert.equal(first.cmd, null); assert.equal(first.pending, "g");
+  assert.equal(keyCommand(key("g"), { pending: "g" }).cmd, "top");
+  assert.equal(keyCommand(key("j"), { pending: "g" }).cmd, "down");
+  assert.equal(keyCommand(key("G")).cmd, "bottom");
+  assert.equal(keyCommand(key("d", { control: true })).cmd, "half-down");
+  assert.equal(keyCommand(key("u", { control: true })).cmd, "half-up");
+  assert.equal(keyCommand(key("h")).cmd, "repo-prev");
+  assert.equal(keyCommand(key("l")).cmd, "repo-next");
+});
+
+test("keyCommand: action keys, close keys, and chords with cmd/alt are ignored", () => {
+  for (const [k, cmd] of [["enter", "enter"], ["o", "open-pr"], ["s", "submit"], ["c", "clean"], ["n", "count"], ["r", "refresh"], ["?", "help"], ["q", "close"], ["escape", "close"]])
+    assert.equal(keyCommand(key(k)).cmd, cmd, k);
+  assert.equal(keyCommand(key("j", { alt: true })).cmd, null);
+  assert.equal(keyCommand(key("j", { platform: true })).cmd, null);
+  assert.equal(keyCommand(key("x")).cmd, null);
+});
+
+test("keyCommand: count mode takes 1-9 only; confirm mode takes y / n; Esc backs out of both", () => {
+  assert.deepEqual(keyCommand(key("3"), { mode: "count" }), { cmd: "start-next", n: 3, pending: "" });
+  assert.equal(keyCommand(key("0"), { mode: "count" }).cmd, null);
+  assert.equal(keyCommand(key("j"), { mode: "count" }).cmd, null);
+  assert.equal(keyCommand(key("escape"), { mode: "count" }).cmd, "cancel");
+  assert.equal(keyCommand(key("y"), { mode: "confirm" }).cmd, "confirm");
+  assert.equal(keyCommand(key("enter"), { mode: "confirm" }).cmd, "confirm");
+  assert.equal(keyCommand(key("n"), { mode: "confirm" }).cmd, "cancel");
+  assert.equal(keyCommand(key("escape"), { mode: "confirm" }).cmd, "cancel");
+  assert.equal(keyCommand(key("j"), { mode: "confirm" }).cmd, null);
+});
+
+test("moveSel clamps at both ends; empty list stays 0", () => {
+  assert.equal(moveSel(0, 5, "up"), 0);
+  assert.equal(moveSel(4, 5, "down"), 4);
+  assert.equal(moveSel(2, 5, "top"), 0);
+  assert.equal(moveSel(2, 5, "bottom"), 4);
+  assert.equal(moveSel(1, 20, "half-down", 6), 7);
+  assert.equal(moveSel(3, 20, "half-up", 6), 0);
+  assert.equal(moveSel(3, 0, "down"), 0);
+});
+
+test("cycleRepo: all, then repos by chip order; stops at both ends", () => {
+  const chips = [{ name: "a", count: 2 }, { name: "b", count: 1 }];
+  assert.equal(cycleRepo(chips, null, 1), "a");
+  assert.equal(cycleRepo(chips, "a", 1), "b");
+  assert.equal(cycleRepo(chips, "b", 1), "b");
+  assert.equal(cycleRepo(chips, "a", -1), null);
+  assert.equal(cycleRepo(chips, null, -1), null);
+  assert.equal(cycleRepo(chips, "gone", 1), "a");
+});
+
+test("ticketSlug and baseFor", () => {
+  assert.equal(ticketSlug("ticket-10", "10-stock-vocabulary-tell.md"), "ticket-10-stock-vocabulary-tell");
+  assert.equal(ticketSlug("ticket-10", null), "ticket-10");
+  const board = [wt({ ticket: "ticket-11", branch: "ticket-11-eager", path: "/p/11" })];
+  const ready = [{ repo: "r", repo_path: "/w/r", rows: [{ id: "ticket-13", title: "x", state: "stackable", on: "ticket-11" }, { id: "ticket-14", title: "y", state: "ready" }, { id: "ticket-15", title: "z", state: "stackable", on: "ticket-99" }] }];
+  const rows = buildRows({ board, ready });
+  const by = (id) => rows.find((r) => r.ticket === id);
+  assert.equal(baseFor(by("ticket-14"), rows, "main"), "main");
+  assert.equal(baseFor(by("ticket-13"), rows, "main"), "ticket-11-eager");
+  assert.equal(baseFor(by("ticket-15"), rows, "main"), null);
+});
+
+test("fixtures: every ready row has a slug", () => {
+  const rows = buildRows({ board: [], ready: fx("ready") }).filter((r) => r.kind === "ready");
+  assert.ok(rows.length > 0);
+  for (const r of rows) assert.match(ticketSlug(r.ticket, r.file), /^ticket-\d+-.+/);
+});
+
+test("parseCleanup: remove and skip lines from a dry run", () => {
+  const text = `DRY RUN (nothing will change): 2 of 3 merged worktrees are safe to remove
+  remove  meat-proxy-cli     ticket-09-scaffold-module-and-interfaces #1  /Users/zan/work/.worktrees/a
+  skip    software-factory   claude/pin-be1685f                       a running process is using it
+
+Re-run with --apply to remove the lines marked 'remove'.`;
+  const p = parseCleanup(text);
+  assert.deepEqual(p.remove, [{ repo: "meat-proxy-cli", branch: "ticket-09-scaffold-module-and-interfaces", pr: "#1", path: "/Users/zan/work/.worktrees/a" }]);
+  assert.deepEqual(p.skip, [{ repo: "software-factory", branch: "claude/pin-be1685f", why: "a running process is using it" }]);
+  assert.deepEqual(parseCleanup(""), { remove: [], skip: [] });
 });

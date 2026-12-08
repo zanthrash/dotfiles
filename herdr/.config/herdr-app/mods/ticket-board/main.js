@@ -1,28 +1,40 @@
-// Ticket board: every ticket / worktree / Herdr space / PR in flight, most urgent first.
-// Data comes from ticket-lab `bin/board --json` and `bin/ready --json` (polled, cached; never on render).
-// This slice is read-and-jump: Enter/click goes to a row's space (or opens one), `o` opens its PR, `r` refreshes.
-// Starting, submitting and cleaning up are not wired yet.
+// Ticket board: every ticket / worktree / Herdr space / PR in flight, most urgent first, driven by vim keys.
+// Data comes from ticket-lab `bin/board --json` and `bin/ready --json` (polled and cached, never read on render).
+// Nothing here pushes, merges or writes to Jira. Anything that creates or removes a worktree asks y / n first.
+// Keys: j/k move, gg/G ends, ctrl-d/u half page, h/l repo, Enter go, o PR, s /submit, c clean, n start next N, r refresh, ? help, q close.
 import { View, div } from "gpui-kit";
-import { v_flex, h_flex } from "gpui-base";
+import { v_flex, h_flex, ScrollHandle } from "gpui-base";
 import { exec, theme, home, spaces, panes, run, closeOverlay, props, checking, notify } from "herdr";
-import { buildRows, attentionCount, repoChips, pickRepo, filterRepo, prLabel, actionsFor, agoLabel, ageLabel } from "./logic.js";
+import {
+  buildRows, attentionCount, repoChips, pickRepo, filterRepo, prLabel, actionsFor, agoLabel, ageLabel,
+  withSections, keyCommand, moveSel, cycleRepo, ticketSlug, baseFor, parseCleanup,
+} from "./logic.js";
 
 const HOME = home();
 const LAB = props()?.lab ?? `${HOME}/dotfiles/ticket-lab`;
-const PATH = '/opt/homebrew/bin:/usr/local/bin:$HOME/.local/bin:$PATH';
-const sh = (script, ...args) => exec("sh", ["-c", `PATH="${PATH}"; ${script}`, "sh", ...args], { timeout: 90000 });
+const PATH = '/opt/homebrew/bin:/usr/local/bin:$HOME/.local/bin:$HOME/.local/share/fnm/aliases/default/bin:$PATH';
+const sh = (script, ...args) => exec("sh", ["-c", `PATH="${PATH}"; ${script}`, "sh", ...args], { timeout: 120000 });
 const json = (r) => { try { return JSON.parse(r.stdout); } catch { return null; } };
+const FONT = { head: 20, body: 16, sub: 14 };
 
 // Panes with the space they live in, for matching worktree paths to spaces.
 const panesBySpace = () => {
   const spaceOfTab = new Map(spaces().flatMap((s) => (s.tabs ?? []).map((t) => [t.id, s.id])));
   return panes().filter((p) => p.cwd && spaceOfTab.has(p.tab)).map((p) => ({ space: spaceOfTab.get(p.tab), cwd: p.cwd }));
 };
+const nodeCli = (args) => sh('L="$1"; shift; exec node "$L/bin/new-worktree" "$@"', LAB, ...args);
 
 export default class TicketBoard extends View {
   init(_props, cx) {
     this.board = []; this.ready = []; this.at = 0; this.err = null; this.loading = false;
-    this.sel = 0; this.repo = null;
+    this.sel = 0; this.repo = null; this.mode = "normal"; this.pending = ""; this.help = false;
+    this.confirm = null;   // { title, lines[], yes: async () => string }
+    this.note = null;      // { text, bad } one line under the list
+    this.working = false;
+    this.scroll = ScrollHandle.new();
+    this.handle = cx.focus_handle();
+    this.handle.focus();
+    cx.spawn(async (cx) => { await cx.sleep(60); this.handle.focus(); });
     if (checking()) return;
     this.refresh(cx);
     cx.timer.every(60000, (cx) => this.refresh(cx));
@@ -47,57 +59,262 @@ export default class TicketBoard extends View {
     });
   }
 
-  act(row, id, cx) {
-    if (id === "open-pr" && /^https:\/\//.test(String(row.pr?.url))) exec("open", [row.pr.url]);
-    else if (id === "focus-space") { closeOverlay(props()?.overlay); run("space.select", { id: row.space }); }
-    else if (id === "open-space") {
-      exec("herdr-app", ["do", "space.new", JSON.stringify({ name: `${row.repo} ${row.ticket ?? row.branch ?? ""}`.trim(), folder: row.path, argv: ["claude"] })], { timeout: 15000 })
-        .then((r) => { if (r.code === 0) closeOverlay(props()?.overlay); else notify({ title: "Could not open a space", body: row.path, level: "error" }); });
-    } else notify({ title: "Not wired yet", body: id, level: "info" });
-  }
-
-  render(cx) {
-    const t = theme();
+  // ---- the list as currently shown ----
+  view() {
     const all = buildRows({ board: this.board, ready: this.ready, panes: panesBySpace() });
     const repo = pickRepo(all, this.repo);
     const rows = filterRepo(all, repo);
-    if (this.sel >= rows.length) this.sel = Math.max(0, rows.length - 1);
-    const tone = { bad: t.blocked, good: t.done, warn: t.working, info: t.accent, dim: t.dim };
-    const attn = attentionCount(all);
+    return { all, repo, rows, items: withSections(rows), chips: repoChips(all) };
+  }
 
-    const chip = (id, label, n, on, set) => h_flex().id(`chip-${id}`).h(24).px(9).gap(5).rounded(6).items_center().cursor_pointer().text_size(12)
-      .when(on, (el) => el.bg(t.selected).text_color(t.foreground))
+  say(text, bad = false) { this.note = { text, bad }; }
+  leave() { closeOverlay(props()?.overlay); }
+
+  // ---- keys ----
+  key(e, cx) {
+    const v = this.view();
+    const r = keyCommand(e, { mode: this.mode, pending: this.pending });
+    this.pending = r.pending;
+    if (this.working) return cx.notify();
+    const cmd = r.cmd;
+    if (!cmd) return cx.notify();
+    if (this.help && cmd !== "help") { this.help = false; if (cmd === "close") return cx.notify(); }
+    const row = v.rows[this.sel];
+    if (["down", "up", "top", "bottom", "half-down", "half-up"].includes(cmd)) {
+      this.sel = moveSel(this.sel, v.rows.length, cmd, 8);
+      const at = v.items.findIndex((i) => i.type === "row" && i.index === this.sel);
+      if (at >= 0) this.scroll.scroll_to_item(cmd === "top" ? 0 : at);
+      this.note = null;
+    } else if (cmd === "repo-prev" || cmd === "repo-next") {
+      this.repo = cycleRepo(v.chips, v.repo, cmd === "repo-next" ? 1 : -1); this.sel = 0; this.scroll.scroll_to_item(0);
+    } else if (cmd === "refresh") this.refresh(cx);
+    else if (cmd === "help") this.help = !this.help;
+    else if (cmd === "close") { if (this.confirm || this.mode !== "normal") this.cancel(); else this.leave(); }
+    else if (cmd === "cancel") this.cancel();
+    else if (cmd === "confirm") this.runConfirmed(cx);
+    else if (cmd === "count") this.startCount(row);
+    else if (cmd === "start-next") this.startNext(row, r.n, cx);
+    else if (row) this.act(row, cmd, v, cx);
+    cx.notify();
+  }
+
+  cancel() { this.mode = "normal"; this.confirm = null; this.note = null; }
+
+  // Row action by key. `enter` means the row's first action.
+  act(row, cmd, v, cx) {
+    const acts = actionsFor(row);
+    const want = cmd === "enter" ? acts[0] : acts.find((a) => a.key === ({ "open-pr": "o", submit: "s", clean: "c" }[cmd]));
+    if (!want) return this.say(`Not available for this row`, true);
+    switch (want.id) {
+      case "open-pr": if (/^https:\/\//.test(String(row.pr?.url))) exec("open", [row.pr.url]); break;
+      case "focus-space": this.leave(); run("space.select", { id: row.space }); break;
+      case "open-space": this.openSpace(row, cx); break;
+      case "submit": this.submit(row, cx); break;
+      case "clean": case "close-then-clean": this.askClean(row, cx); break;
+      case "start": this.askStart(row, v, cx); break;
+      default: this.say(`Not available: ${want.id}`, true);
+    }
+  }
+
+  spaceName(row) { return `${row.repo} ${row.ticket ?? row.branch ?? ""}`.trim(); }
+
+  async newSpace(row, extra = {}) {
+    const r = await exec("herdr-app", ["do", "space.new", JSON.stringify({ name: this.spaceName(row), folder: row.path, argv: ["claude"], ...extra })], { timeout: 15000 });
+    return r.code === 0;
+  }
+
+  openSpace(row, cx) {
+    this.working = true; this.say("Opening a Claude space…");
+    cx.spawn(async (cx) => {
+      const ok = await this.newSpace(row);
+      this.working = false;
+      if (ok) this.leave(); else this.say("Herdr could not open a space there", true);
+      cx.notify();
+    });
+  }
+
+  // s: type "/submit" into the row's space and stop. Enter is yours.
+  submit(row, cx) {
+    if (!row.space) { this.say("Open the space first (Enter), wait for Claude, then press s"); return; }
+    this.leave(); run("space.select", { id: row.space });
+    cx.spawn(async (cx) => {
+      await cx.sleep(250);
+      for (const k of ["/", "s", "u", "b", "m", "i", "t"]) run("terminal.send_key", { keys: k });
+    });
+  }
+
+  // ---- start a ready ticket (creates a local worktree and a Claude space; nothing is pushed) ----
+  askStart(row, v, cx) {
+    const slug = ticketSlug(row.ticket, row.file);
+    this.working = true; this.say("Reading branches…");
+    cx.spawn(async (cx) => {
+      const d = json(await nodeCli(["branches", row.repoPath]));
+      this.working = false;
+      const def = d?.branches?.find((b) => b.name === d.default)?.ref ?? null;
+      const base = baseFor(row, v.all, def);
+      if (!base) { this.say(row.stage === "stackable" ? `Its blocker ${row.on} has no branch here` : "Could not read the default branch", true); cx.notify(); return; }
+      this.note = null; this.mode = "confirm";
+      this.confirm = {
+        title: `Start ${row.ticket}?`,
+        lines: [`Branch ${slug}`, `From ${base}${row.stage === "stackable" ? " (stacked on its blocker)" : ""}`, "Opens Claude with /ticket in a new space. Nothing is pushed."],
+        yes: async () => {
+          const f = (await sh('f=$(mktemp "${TMPDIR:-/tmp}/ticket-board.XXXXXX") && printf "/ticket" > "$f" && printf "%s" "$f"')).stdout.trim();
+          const r = await nodeCli(["create", row.repoPath, "--base", base, "--name", slug, "--open", "claude", "--prompt-file", f, "--space-name", `${row.repo} ${slug}`]);
+          await sh('rm -f "$1"', f);
+          const out = json({ stdout: r.stdout.trim().split("\n").pop() });
+          if (r.code !== 0 || !out || out.error) throw new Error(out?.error ?? (r.stderr || "new-worktree failed").trim().split("\n").pop());
+          return `Started ${slug}`;
+        },
+      };
+      cx.notify();
+    });
+  }
+
+  // n then 1-9: a Claude space in the repo's main checkout asked to fan out. Its skill shows a table and waits for approval.
+  startCount(row) {
+    if (!row) return this.say("No row selected", true);
+    this.mode = "count"; this.say(`Start the next how many tickets in ${row.repo}? Press 1-9, Esc cancels`);
+  }
+  startNext(row, n, cx) {
+    this.mode = "normal"; this.say(`Asking Claude to plan the next ${n}…`); this.working = true;
+    cx.spawn(async (cx) => {
+      const r = await exec("herdr-app", ["do", "space.new", JSON.stringify({ name: `${row.repo} next ${n}`, folder: row.repoPath, argv: ["claude"], task: `/ticket next ${n}` })], { timeout: 15000 });
+      this.working = false;
+      if (r.code === 0) this.leave(); else this.say("Herdr could not open a space", true);
+      cx.notify();
+    });
+  }
+
+  // ---- clean up merged worktrees in a repo: dry run, show it, then y ----
+  askClean(row, cx) {
+    this.working = true; this.say(`Checking ${row.repo}…`);
+    cx.spawn(async (cx) => {
+      const dry = await sh('"$1/bin/cleanup" --only "$2"', LAB, row.repo);
+      const plan = parseCleanup(dry.stdout);
+      this.working = false;
+      if (!plan.remove.length) {
+        this.say(plan.skip.length ? `Nothing to remove. ${plan.skip[0].branch}: ${plan.skip[0].why}` : "Nothing to remove", true);
+        cx.notify(); return;
+      }
+      const blocked = row.space;
+      this.note = null; this.mode = "confirm";
+      this.confirm = {
+        title: `Remove ${plan.remove.length} merged worktree${plan.remove.length === 1 ? "" : "s"} in ${row.repo}?`,
+        lines: [
+          ...plan.remove.map((x) => `remove  ${x.branch}  ${x.pr}`),
+          ...plan.skip.map((x) => `skip  ${x.branch}  ${x.why}`),
+          ...(blocked ? ["This row's Claude space is still open: it will be closed first."] : []),
+          "Remote branches are untouched.",
+        ],
+        yes: async (cx) => {
+          if (blocked) { run("space.close", { id: blocked, confirmed: true }); await cx.sleep(1500); }
+          const r = await sh('"$1/bin/cleanup" --only "$2" --apply', LAB, row.repo);
+          if (r.code !== 0) throw new Error((r.stderr || r.stdout).trim().split("\n").pop());
+          return `Removed ${plan.remove.length} in ${row.repo}`;
+        },
+      };
+      cx.notify();
+    });
+  }
+
+  runConfirmed(cx) {
+    const c = this.confirm; if (!c) return;
+    this.mode = "normal"; this.confirm = null; this.working = true; this.say("Working…");
+    cx.spawn(async (cx) => {
+      try { const msg = await c.yes(cx); this.say(msg); notify({ title: msg, level: "success" }); this.working = false; this.refresh(cx); }
+      catch (e) { this.working = false; this.say(e.message, true); }
+      cx.notify();
+    });
+  }
+
+  // ---- drawing ----
+  render(cx) {
+    const t = theme();
+    const { all, repo, rows, items, chips } = this.view();
+    if (this.sel >= rows.length) this.sel = Math.max(0, rows.length - 1);
+    const tone = { bad: t.blocked, good: t.ansi2 ?? t.done, warn: t.working, info: t.accent, dim: t.dim };
+    const attn = attentionCount(all);
+    const cur = rows[this.sel];
+
+    const kbd = (k) => div().px(7).h(22).flex().items_center().rounded(5).bg(t.raised).border_1().border_color(t.border).text_size(FONT.sub).font_semibold().text_color(t.foreground).child(k);
+    const hint = (k, label) => h_flex().gap(6).items_center().child(kbd(k)).child(div().text_size(FONT.sub).text_color(t.dim).child(label));
+
+    const chip = (id, label, n, on, set) => h_flex().id(`chip-${id}`).h(30).px(12).gap(7).items_center().rounded(6).cursor_pointer().text_size(FONT.body)
+      .when(on, (el) => el.bg(t.selected).text_color(t.foreground).font_medium())
       .when(!on, (el) => el.text_color(t.dim).hover((s) => s.bg(t.hover).text_color(t.foreground)))
-      .on_click((_e, cx) => { this.repo = set; cx.notify(); }).child(label).child(div().text_color(t.dim).child(String(n)));
+      .on_click((_e, cx) => { this.repo = set; this.sel = 0; cx.notify(); }).child(label).child(div().text_size(FONT.sub).text_color(t.dim).child(String(n)));
+
+    const COL = { stage: 190, pr: 250, age: 64, space: 96 };
+    const colHead = h_flex().flex_none().px(14).gap(14).items_center().h(28).text_size(FONT.sub).text_color(t.dim)
+      .child(div().w(COL.stage + 18).flex_none().child("STAGE"))
+      .child(div().flex_1().child("TICKET"))
+      .child(div().w(COL.pr).flex_none().child("PULL REQUEST"))
+      .child(div().w(COL.age).flex_none().child("AGE"))
+      .child(div().w(COL.space).flex_none().child("SPACE"));
+
+    const section = (s) => h_flex().px(14).pt(14).pb(4).gap(8).items_center().text_size(FONT.sub).font_semibold().text_color(t.dim)
+      .child(s.label.toUpperCase()).child(div().font_normal().child(String(s.count)));
 
     const line = (r, i) => {
-      const a = actionsFor(r)[0];
       const color = tone[r.tone] ?? t.dim;
-      return h_flex().id(r.key).px(10).py(6).gap(10).items_center().rounded(6).cursor_pointer()
-        .when(i === this.sel, (el) => el.bg(t.selected)).hover((s) => s.bg(t.hover))
-        .on_click((_e, cx) => { this.sel = i; this.act(r, a.id, cx); })
-        .child(div().size(8).flex_none().rounded_full().bg(color))
-        .child(div().w(150).flex_none().truncate().text_size(12).text_color(color).child(r.stage))
-        .child(v_flex().flex_1().min_w(0)
-          .child(div().truncate().text_size(13).text_color(t.foreground).child([r.jira, r.ticket ?? r.branch].filter(Boolean).join(" ") || "(no ticket)"))
-          .child(div().truncate().text_size(11.5).text_color(t.dim).child([r.repo, r.title].filter(Boolean).join(" · "))))
-        .child(div().w(210).flex_none().truncate().text_size(12).text_color(t.dim).child(prLabel(r.pr)))
-        .child(div().w(40).flex_none().text_size(12).text_color(t.dim).child(ageLabel(r.ageDays)))
-        .child(div().w(70).flex_none().text_size(12).text_color(r.space ? t.done : t.dim).child(r.kind === "ready" ? "" : r.space ? "● space" : "○ none"));
+      const on = i === this.sel;
+      return h_flex().id(r.key).h(58).flex_none().px(14).gap(14).items_center().rounded(8).cursor_pointer()
+        .when(on, (el) => el.bg(t.selected)).hover((s) => s.bg(t.hover))
+        .on_click((_e, cx) => { this.sel = i; this.key({ key: "enter", modifiers: {} }, cx); })
+        .child(div().w(4).h(30).flex_none().rounded_full().bg(on ? color : t.surface))
+        .child(h_flex().w(COL.stage).flex_none().gap(8).items_center()
+          .child(div().size(10).flex_none().rounded_full().bg(color))
+          .child(div().truncate().text_size(FONT.body).text_color(color).child(r.stage)))
+        .child(v_flex().flex_1().min_w(0).gap(1)
+          .child(div().truncate().text_size(FONT.body).font_medium().text_color(t.foreground).child([r.jira, r.ticket ?? r.branch].filter(Boolean).join(" ") || "(no ticket)"))
+          .child(div().truncate().text_size(FONT.sub).text_color(t.dim).child([r.repo, r.title].filter(Boolean).join(" · "))))
+        .child(div().w(COL.pr).flex_none().truncate().text_size(FONT.sub).text_color(t.muted ?? t.dim).child(prLabel(r.pr)))
+        .child(div().w(COL.age).flex_none().text_size(FONT.sub).text_color(t.dim).child(ageLabel(r.ageDays)))
+        .child(div().w(COL.space).flex_none().text_size(FONT.sub).text_color(r.space ? tone.good : t.dim).child(r.kind === "ready" ? "" : r.space ? "● open" : "○ none"));
     };
 
-    return v_flex().w_full().h(760).min_h(0).bg(t.surface).text_size(13).p(14).gap(10)
-      .child(h_flex().flex_none().gap(10).items_center()
-        .child(div().text_size(15).font_semibold().text_color(t.foreground).child("Tickets"))
-        .when(attn > 0, (el) => el.child(div().px(8).h(20).flex().items_center().rounded(10).bg(t.blocked).text_size(11.5).text_color(t.surface).child(`${attn} need attention`)))
+    const list = v_flex().id("rows").flex_1().min_h(0).gap(2).overflow_y_scrollbar().track_scroll(this.scroll)
+      .children(items.map((it) => (it.type === "section" ? section(it) : line(it.row, it.index))))
+      .when(rows.length === 0, (el) => el.child(div().px(14).py(20).text_size(FONT.body).text_color(t.dim).child(this.loading ? "Loading…" : "Nothing in flight.")));
+
+    const panel = this.confirm
+      ? v_flex().flex_none().gap(6).p(14).rounded(8).bg(t.raised).border_1().border_color(t.accent)
+          .child(div().text_size(FONT.body).font_semibold().text_color(t.foreground).child(this.confirm.title))
+          .children(this.confirm.lines.map((l) => div().truncate().text_size(FONT.sub).text_color(t.dim).child(l)))
+          .child(h_flex().gap(16).pt(4).child(hint("y", "yes, do it")).child(hint("n", "cancel")))
+      : this.note
+      ? div().flex_none().px(14).py(8).text_size(FONT.body).text_color(this.note.bad ? t.blocked : t.foreground).child(this.note.text)
+      : null;
+
+    const helpPanel = this.help
+      ? v_flex().flex_none().gap(8).p(14).rounded(8).bg(t.raised).border_1().border_color(t.border)
+          .child(div().text_size(FONT.body).font_semibold().text_color(t.foreground).child("Keys"))
+          .child(h_flex().gap(24).flex_wrap()
+            .child(v_flex().gap(4).child(hint("j k", "down, up")).child(hint("g g", "first row")).child(hint("G", "last row")).child(hint("ctrl-d u", "half a page")))
+            .child(v_flex().gap(4).child(hint("h l", "previous, next repo")).child(hint("r", "refresh")).child(hint("q", "close")).child(hint("?", "this help")))
+            .child(v_flex().gap(4).child(hint("enter", "go to space, or start a ready ticket")).child(hint("o", "open the PR")).child(hint("s", "type /submit, you press Enter")).child(hint("c", "clean up merged worktrees")).child(hint("n", "start the next N tickets"))))
+      : null;
+
+    const acts = cur ? actionsFor(cur) : [];
+    const footer = h_flex().flex_none().gap(18).items_center().flex_wrap().pt(8).border_t_1().border_color(t.border)
+      .children(acts.filter((a) => a.id !== "start-next").map((a) => hint(a.key === "enter" ? "⏎" : a.key, a.label)))
+      .child(div().flex_1())
+      .child(hint("j k", "move")).child(hint("h l", "repo")).child(hint("r", "refresh")).child(hint("?", "help")).child(hint("q", "close"));
+
+    return v_flex().id("ticket-board").track_focus(this.handle).on_key_down((e, cx) => this.key(e, cx))
+      .w_full().h(820).min_h(0).bg(t.surface).p(20).gap(12)
+      .child(h_flex().flex_none().gap(12).items_center()
+        .child(div().text_size(FONT.head).font_semibold().text_color(t.foreground).child("Tickets"))
+        .when(attn > 0, (el) => el.child(div().px(10).h(26).flex().items_center().rounded(13).bg(t.blocked).text_size(FONT.sub).font_semibold().text_color(t.surface).child(`${attn} need${attn === 1 ? "s" : ""} attention`)))
         .child(div().flex_1())
-        .child(div().text_color(t.dim).child(this.loading ? "refreshing…" : this.at ? `updated ${agoLabel(Date.now() - this.at)}` : "loading…"))
-        .child(div().id("refresh").px(8).py(2).rounded(5).cursor_pointer().text_color(t.dim).hover((s) => s.bg(t.hover)).on_click((_e, cx) => this.refresh(cx)).child("Refresh")))
-      .child(h_flex().flex_none().gap(3).flex_wrap().child(chip("all", "All repos", all.length, !repo, null))
-        .children(repoChips(all).map((c) => chip(c.name, c.name, c.count, repo === c.name, c.name))))
-      .when(!!this.err, (el) => el.child(div().text_color(t.blocked).child(this.err)))
-      .child(v_flex().id("rows").flex_1().min_h(0).gap(2).overflow_y_scrollbar()
-        .children(rows.map(line))
-        .when(rows.length === 0 && !this.loading, (el) => el.child(div().px(4).text_color(t.dim).child("Nothing in flight."))));
+        .child(div().text_size(FONT.sub).text_color(t.dim).child(this.loading ? "refreshing…" : this.at ? `updated ${agoLabel(Date.now() - this.at)}` : "loading…")))
+      .child(h_flex().flex_none().gap(4).flex_wrap().child(chip("all", "All repos", all.length, !repo, null))
+        .children(chips.map((c) => chip(c.name, c.name, c.count, repo === c.name, c.name))))
+      .when(!!this.err, (el) => el.child(div().text_size(FONT.body).text_color(t.blocked).child(this.err)))
+      .child(colHead)
+      .child(list)
+      .when(!!helpPanel, (el) => el.child(helpPanel))
+      .when(!!panel, (el) => el.child(panel))
+      .child(footer);
   }
 }
