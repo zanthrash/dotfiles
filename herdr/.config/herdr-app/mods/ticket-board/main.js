@@ -16,6 +16,8 @@ const PATH = '/opt/homebrew/bin:/usr/local/bin:$HOME/.local/bin:$HOME/.local/sha
 const sh = (script, ...args) => exec("sh", ["-c", `PATH="${PATH}"; ${script}`, "sh", ...args], { timeout: 120000 });
 const json = (r) => { try { return JSON.parse(r.stdout); } catch { return null; } };
 const FONT = { head: 20, body: 16, sub: 14 };
+// Docked in the 368px side panel the table does not fit: props {compact: true} draws two-line rows and a short footer.
+const COMPACT = Boolean(props()?.compact);
 
 // Panes with the space they live in, for matching worktree paths to spaces.
 const panesBySpace = () => {
@@ -68,7 +70,7 @@ export default class TicketBoard extends View {
   }
 
   say(text, bad = false) { this.note = { text, bad }; }
-  leave() { closeOverlay(props()?.overlay); }
+  leave() { if (props()?.overlay) closeOverlay(props().overlay); } // docked: nothing to close
 
   // ---- keys ----
   key(e, cx) {
@@ -258,7 +260,25 @@ export default class TicketBoard extends View {
     const section = (s) => h_flex().px(14).pt(14).pb(4).gap(8).items_center().text_size(FONT.sub).font_semibold().text_color(t.dim)
       .child(s.label.toUpperCase()).child(div().font_normal().child(String(s.count)));
 
-    const line = (r, i) => {
+    const stageText = (r, color) => div().flex_none().text_size(FONT.sub).text_color(color).child(r.stage);
+    const compactLine = (r, i) => {
+      const color = tone[r.tone] ?? t.dim;
+      const on = i === this.sel;
+      const meta = [prLabel(r.pr), ageLabel(r.ageDays)].filter(Boolean).join(" · ");
+      return h_flex().id(r.key).flex_none().px(10).py(7).gap(10).items_center().rounded(8).cursor_pointer()
+        .when(on, (el) => el.bg(t.selected)).hover((s) => s.bg(t.hover))
+        .on_click((_e, cx) => { this.sel = i; this.key({ key: "enter", modifiers: {} }, cx); })
+        .child(div().w(4).h(34).flex_none().rounded_full().bg(on ? color : t.surface))
+        .child(v_flex().flex_1().min_w(0).gap(1)
+          .child(h_flex().gap(8).items_center()
+            .child(div().flex_1().min_w(0).truncate().text_size(FONT.body).font_medium().text_color(t.foreground).child([r.jira, r.ticket ?? r.branch].filter(Boolean).join(" ") || "(no ticket)"))
+            .child(div().flex_none().text_size(FONT.sub).text_color(r.space ? tone.good : t.dim).child(r.kind === "ready" ? "" : r.space ? "● open" : "○ none")))
+          .child(h_flex().gap(8).items_center()
+            .child(div().size(8).flex_none().rounded_full().bg(color))
+            .child(stageText(r, color))
+            .child(div().flex_1().min_w(0).truncate().text_size(FONT.sub).text_color(t.dim).child(meta))));
+    };
+    const wideLine = (r, i) => {
       const color = tone[r.tone] ?? t.dim;
       const on = i === this.sel;
       return h_flex().id(r.key).h(58).flex_none().px(14).gap(14).items_center().rounded(8).cursor_pointer()
@@ -275,6 +295,8 @@ export default class TicketBoard extends View {
         .child(div().w(COL.age).flex_none().text_size(FONT.sub).text_color(t.dim).child(ageLabel(r.ageDays)))
         .child(div().w(COL.space).flex_none().text_size(FONT.sub).text_color(r.space ? tone.good : t.dim).child(r.kind === "ready" ? "" : r.space ? "● open" : "○ none"));
     };
+
+    const line = COMPACT ? compactLine : wideLine;
 
     const list = v_flex().id("rows").flex_1().min_h(0).gap(2).overflow_y_scrollbar().track_scroll(this.scroll)
       .children(items.map((it) => (it.type === "section" ? section(it) : line(it.row, it.index))))
@@ -299,22 +321,23 @@ export default class TicketBoard extends View {
       : null;
 
     const acts = cur ? actionsFor(cur) : [];
-    const footer = h_flex().flex_none().gap(18).items_center().flex_wrap().pt(8).border_t_1().border_color(t.border)
+    const footer = h_flex().flex_none().gap(COMPACT ? 10 : 18).items_center().flex_wrap().pt(8).border_t_1().border_color(t.border)
       .children(acts.filter((a) => a.id !== "start-next").map((a) => hint(a.key === "enter" ? "⏎" : a.key, a.label)))
       .child(div().flex_1())
-      .child(hint("j k", "move")).child(hint("h l", "repo")).child(hint("r", "refresh")).child(hint("?", "help")).child(hint("q", "close"));
+      .when(!COMPACT, (el) => el.child(hint("j k", "move")).child(hint("h l", "repo")).child(hint("r", "refresh")).child(hint("?", "help")).child(hint("q", "close")))
+      .when(COMPACT, (el) => el.child(hint("?", "help")));
 
     return v_flex().id("ticket-board").track_focus(this.handle).on_key_down((e, cx) => this.key(e, cx))
-      .w_full().h(820).min_h(0).bg(t.surface).p(20).gap(12)
-      .child(h_flex().flex_none().gap(12).items_center()
+      .when(COMPACT, (el) => el.size_full()).when(!COMPACT, (el) => el.w_full().h(820)).min_h(0).bg(t.surface).p(COMPACT ? 12 : 20).gap(12)
+      .child(h_flex().flex_none().gap(COMPACT ? 4 : 12).when(COMPACT, (el) => el.flex_wrap()).items_center()
         .child(div().text_size(FONT.head).font_semibold().text_color(t.foreground).child("Tickets"))
         .when(attn > 0, (el) => el.child(div().px(10).h(26).flex().items_center().rounded(13).bg(t.blocked).text_size(FONT.sub).font_semibold().text_color(t.surface).child(`${attn} need${attn === 1 ? "s" : ""} attention`)))
         .child(div().flex_1())
-        .child(div().text_size(FONT.sub).text_color(t.dim).child(this.loading ? "refreshing…" : this.at ? `updated ${agoLabel(Date.now() - this.at)}` : "loading…")))
+        .child(div().flex_none().text_size(FONT.sub).text_color(t.dim).child(this.loading ? "refreshing…" : this.at ? `updated ${agoLabel(Date.now() - this.at)}` : "loading…")))
       .child(h_flex().flex_none().gap(4).flex_wrap().child(chip("all", "All repos", all.length, !repo, null))
         .children(chips.map((c) => chip(c.name, c.name, c.count, repo === c.name, c.name))))
       .when(!!this.err, (el) => el.child(div().text_size(FONT.body).text_color(t.blocked).child(this.err)))
-      .child(colHead)
+      .when(!COMPACT, (el) => el.child(colHead))
       .child(list)
       .when(!!helpPanel, (el) => el.child(helpPanel))
       .when(!!panel, (el) => el.child(panel))

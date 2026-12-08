@@ -8,12 +8,14 @@ Edits (the same ones the hand-made ranch.json has, so no shipped layout text is 
   - sidebar mod  sheet-side -> sheet-side-ranch   (context size, keep-warm)
   - pane header  sheet-pane -> sheet-pane-zoom    (zoom-aware header)
   - an `inspector` block (mod agent-inspector) as the 2nd entry of the `panel-body` stack
+  - a `tickets` block (mod ticket-board, compact) as the 3rd entry of the same stack
 Idempotent: running it on an already-converted file changes nothing.
 """
 import json, sys
 
 SWAP = {"sheet-side": "sheet-side-ranch", "sheet-pane": "sheet-pane-zoom"}
 INSPECTOR = {"id": "inspector", "type": "block", "content": {"mod": "agent-inspector"}}
+TICKETS = {"id": "tickets", "type": "block", "content": {"mod": "ticket-board", "props": {"compact": True}}}
 
 
 def walk(n):
@@ -25,6 +27,8 @@ def walk(n):
             kids = n.setdefault("children", [])
             if not any(k.get("id") == "inspector" for k in kids):
                 kids.insert(1, json.loads(json.dumps(INSPECTOR)))
+            if not any(k.get("id") == "tickets" for k in kids):
+                kids.insert(2, json.loads(json.dumps(TICKETS)))
         for v in n.values():
             walk(v)
     elif isinstance(n, list):

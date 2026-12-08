@@ -1,0 +1,8 @@
+{
+  "place": "none",
+  "title": "ticket board toggle",
+  "overlay": { "kind": "popup", "at": "top", "width": 1, "height": 1, "frame": "none" },
+  "palette": [
+    { "title": "Ticket board (side panel)", "command": "mod.open", "args": { "name": "ticket-board-toggle" }, "group": "Views", "words": "ticket board panel dock side pr worktree" }
+  ]
+}
