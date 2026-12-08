@@ -12,6 +12,6 @@ Helper agents for taking a ticket to a small, shippable PR, plus the tests that 
 
 1. Clone dotfiles to `~/dotfiles` (the skills and the Herdr mod call `~/dotfiles/ticket-lab/bin/...`).
 2. `cd ~/dotfiles && stow claude` links `/ticket`, `/submit` and the `intent-validator` agent into `~/.claude`.
-3. Herdr mod, one link by hand (do not stow the whole herdr package): `ln -s ../../../dotfiles/herdr/.config/herdr-app/mods/worktree-creator ~/.config/herdr-app/mods/worktree-creator`.
+3. Herdr mod: `herdr-setup/setup` links it with the rest of the Herdr config (do not stow the whole herdr package). By hand: `ln -s ../../../dotfiles/herdr/.config/herdr-app/mods/worktree-creator ~/.config/herdr-app/mods/worktree-creator`.
 4. `ticket-lab/bin/doctor` checks the rest and prints a fix for anything missing. Needed: git, python3, node, `wt` (`brew install worktrunk`). Optional: `gh`, `acli`, `bd`, `herdr-app`.
 5. Optional per-machine file `~/.config/herdr-app/worktree-creator.json` (not in dotfiles): `{"roots": ["~/work", "~/play"], "node": "/path/to/node"}`. Without it the roots are `~/work`, `~/play`, `~/spike`, and node is found in the usual Homebrew and fnm places.

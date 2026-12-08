@@ -1,0 +1,30 @@
+diff --color '--color=never' -ruN a/main.js b/main.js
+--- a/main.js	2026-12-08 05:41:32.724286405 -0600
++++ b/main.js	2026-12-08 05:41:32.728332961 -0600
+@@ -80,7 +80,11 @@
+         .hover(s => s.bg(t.accent + "38")).tooltip("Show all panes")
+         .on_click((_e, cx) => { cx.stop_propagation(); run("pane.zoom", { pane }); })
+         .child(svg("mods/pane/unzoom.svg").size(12))
+-        .child(`Zoomed · ${all.filter(o => o.tab === p.tab).length} panes`)))
++        .child((() => {
++          const line = all.filter(o => o.tab === p.tab);
++          const i = line.findIndex(o => o.pane === pane);
++          return `Zoomed · ${i < 0 ? "" : (i + 1) + " of "}${line.length}${i > 0 ? "  ◀" : ""}${i >= 0 && i < line.length - 1 ? "  ▶" : ""}`;
++        })())))
+       .child(div().flex_1().truncate().text_color(t.dim).child(p.branch ? `${folder(p.cwd)} · ${p.branch}` : folder(p.cwd)))
+       .when(st === "working", el => el.child(svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(900)))
+       .when(st === "blocked", el => el.child(div().flex_none().px(6).h(18).flex().items_center().rounded(5).bg(t.blocked + "26").text_size(10.5).font_semibold().text_color(t.blocked).child("Needs you")))
+diff --color '--color=never' -ruN a/mod.json b/mod.json
+--- a/mod.json	2026-12-08 05:41:32.723866946 -0600
++++ b/mod.json	2026-12-08 05:41:32.727958835 -0600
+@@ -1 +1,8 @@
+-{ "place": "none", "title": "Sheet pane header" }
++{
++  "place": "none",
++  "title": "Sheet pane header",
++  "cloned_from": {
++    "name": "sheet-pane",
++    "version": "0.1.20"
++  }
++}
+\ No newline at end of file

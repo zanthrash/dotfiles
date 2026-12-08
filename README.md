@@ -40,7 +40,7 @@ Each top-level folder is a [GNU Stow](https://www.gnu.org/software/stow/) packag
 | `starship` | `~/.config/starship.toml` | prompt |
 | `tmux` | `~/.config/tmux` | `tmux.conf` (keys), `theme.conf` (look), `menus.conf` (which-key menu), `scripts/` (status items, popups, agent tracking) |
 | `worktrunk` | `~/.config/worktrunk` | `wt`: one worktree per branch, ignored files copied as APFS clones |
-| `herdr` | `~/.config/herdr-app` | Herdr app: keys, settings, nvim panel and vim-style pane nav mods, `AGENTS.local.md` (notes for agents) |
+| `herdr` | `~/.config/herdr-app` | Herdr app: keys, settings, mods (nvim panel, pane nav, Board, PR panel, Inspector, worktree creator), `AGENTS.local.md`. **Not stowed**: run `herdr-setup/setup` (below) |
 | `herdr-core` | `~/.config/herdr-core` | `hc` role templates for the coordinator pattern: `implementer`, `implementer-auto`, `reviewer`, `reviewer-codex` ([analysis](docs/herdr-coordinator.md)) |
 | `claude` | `~/.claude` | Claude Code skills kept in git (`herdr-coordinator`); `settings.json` is not stowed |
 | `aerospace` | `~/.config/aerospace` | tiling window manager: Hyper keys, workspaces, app rules ([guide](docs/window-manager.md)) |
@@ -51,8 +51,10 @@ Also: `Brewfile` (everything Homebrew installs) and `docs/` (guide, tmux lessons
 
 ### Herdr
 
-Herdr is the desktop app I use for terminals and agents alongside the tmux setup; its config is stowed from the
-`herdr` package (see the table above).
+Herdr is the desktop app I use for terminals and agents alongside the tmux setup; its config lives in the
+`herdr` package but is linked by a script, not stow (stow would fold the whole app folder into this repo). On a new Mac:
+install Herdr, launch it once, quit it, then `~/dotfiles/herdr-setup/setup` (add `--check` to only report; safe to re-run).
+It links keys/settings/mods and rebuilds the `ranch` layout and its two patched mods from `herdr-setup/patches/`.
 
 **One space per git worktree.** Worktrees are made by `wt` at `<repo parent>/.worktrees/<repo>.<branch>` (e.g. `~/work/.worktrees/...`; `~/.worktrees/` for this repo), not by Herdr's
 "New worktree" dialog. `hwork new|open <branch>` (`fish/.config/fish/functions/hwork.fish`) creates or reuses the worktree and
@@ -156,13 +158,13 @@ Stow refuses to overwrite real files. Move any existing configs out of the way f
 `~/.config/nvim`, `~/.gitconfig`). A dry run shows conflicts without changing anything:
 
 ```bash
-cd ~/dotfiles && stow -nv fish ghostty git gh-dash k9s lazygit nvim sesh starship tmux worktrunk aerospace karabiner herdr herdr-core claude
+cd ~/dotfiles && stow -nv fish ghostty git gh-dash k9s lazygit nvim sesh starship tmux worktrunk aerospace karabiner herdr-core claude
 ```
 
 Then for real:
 
 ```bash
-cd ~/dotfiles && stow fish ghostty git gh-dash k9s lazygit nvim sesh starship tmux worktrunk aerospace karabiner herdr herdr-core claude
+cd ~/dotfiles && stow fish ghostty git gh-dash k9s lazygit nvim sesh starship tmux worktrunk aerospace karabiner herdr-core claude
 ```
 
 Later, after adding a new file to a package, run `stow -R <package>` to re-link it. To remove a package's links:

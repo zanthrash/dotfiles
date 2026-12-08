@@ -1,6 +1,6 @@
 diff --color '--color=never' -ruN a/agents.js b/agents.js
---- a/agents.js	2026-12-06 08:56:22.161022652 -0600
-+++ b/agents.js	2026-12-06 08:56:22.166327905 -0600
+--- a/agents.js	2026-12-06 10:35:41.579640547 -0600
++++ b/agents.js	2026-12-06 10:35:41.584122181 -0600
 @@ -1,11 +1,22 @@
  import { div, image, svg } from "gpui-kit";
  import { h_flex } from "gpui-base";
@@ -101,8 +101,8 @@ diff --color '--color=never' -ruN a/agents.js b/agents.js
          .text_color(idle ? t.muted : t[state] ?? t.dim).child(div().font_medium().truncate().child(label))
 diff --color '--color=never' -ruN a/ctx.js b/ctx.js
 --- a/ctx.js	1969-12-31 18:00:00.000000000 -0600
-+++ b/ctx.js	2026-12-06 08:56:22.167834042 -0600
-@@ -0,0 +1,121 @@
++++ b/ctx.js	2026-12-06 10:35:41.585233724 -0600
+@@ -0,0 +1,125 @@
 +// ranch: context size per Claude Code agent, in tokens (exact; the window isn't in the transcript).
 +// Reads, read-only: `hc get` (foreground pid), ~/.claude/sessions/<pid>.json (sessionId only), and the
 +// tail of ~/.claude/projects/*/<sessionId>.jsonl. Only the last assistant message's token counts are kept;
@@ -114,7 +114,7 @@ diff --color '--color=never' -ruN a/ctx.js b/ctx.js
 +
 +export class ContextPoller {
 +  constructor() {
-+    this.sessions = new Map(); // "address:pid" -> sessionId | null
++    this.sessions = new Map(); // "address:pid" -> the claude pid whose ~/.claude/sessions file we read (the sessionId itself is re-read every poll: /clear, /resume change it under the same pid)
 +    this.files = new Map();    // sessionId -> transcript path
 +    this.seen = new Map();     // sessionId -> { sig, tokens }
 +    this.busy = false;
@@ -127,7 +127,14 @@ diff --color '--color=never' -ruN a/ctx.js b/ctx.js
 +    const fg = JSON.parse(r.stdout).foreground;
 +    if (!fg?.pid) return null;
 +    const key = `${address}:${fg.pid}`;
-+    if (this.sessions.has(key)) return this.sessions.get(key);
++    const readSid = async pid => {
++      try {
++        const raw = await readTextFile(`${home()}/.claude/sessions/${pid}.json`);
++        const id = raw ? JSON.parse(raw).sessionId : null;
++        return typeof id === "string" && SID.test(id) ? id : null;
++      } catch { return null; }
++    };
++    if (this.sessions.has(key)) { const cp = this.sessions.get(key); return cp ? readSid(cp) : null; }
 +    // claude itself, or (started through `fish -lic ...; exec claude`) a shell whose child or grandchild is claude.
 +    const pids = [fg.pid];
 +    if (!String(fg.argv?.[0] ?? "").split("/").pop().startsWith("claude")) {
@@ -138,16 +145,13 @@ diff --color '--color=never' -ruN a/ctx.js b/ctx.js
 +        for (const k of (kids.get(fg.pid) ?? []).slice(0, 8)) { pids.push(k); for (const g of (kids.get(k) ?? []).slice(0, 8)) pids.push(g); }
 +      } catch {}
 +    }
-+    let sid = null;
++    let sid = null, cpid = null;
 +    for (const pid of pids) {
-+      try {
-+        const raw = await readTextFile(`${home()}/.claude/sessions/${pid}.json`);
-+        const id = raw ? JSON.parse(raw).sessionId : null;
-+        if (typeof id === "string" && SID.test(id)) { sid = id; break; }
-+      } catch {}
++      const id = await readSid(pid);
++      if (id) { sid = id; cpid = pid; break; }
 +    }
 +    // A wrapper may not have started claude yet: don't remember "none" for it.
-+    if (sid || pids.length === 1) this.sessions.set(key, sid);
++    if (cpid || pids.length === 1) this.sessions.set(key, cpid);
 +    return sid;
 +  }
 +
@@ -225,8 +229,8 @@ diff --color '--color=never' -ruN a/ctx.js b/ctx.js
 +// Zone -> theme color. Green is ansi2, amber the "working" color, red the "blocked" color.
 +export const zoneColor = (t, z) => (z === "red" ? t.blocked : z === "amber" ? t.working : t.ansi2 ?? t.done);
 diff --color '--color=never' -ruN a/main.js b/main.js
---- a/main.js	2026-12-06 08:56:22.161995702 -0600
-+++ b/main.js	2026-12-06 08:56:22.168290087 -0600
+--- a/main.js	2026-12-06 10:35:41.580645007 -0600
++++ b/main.js	2026-12-06 10:35:41.585475642 -0600
 @@ -1,7 +1,7 @@
  import { View, div, image } from "gpui-kit";
  import { h_flex, v_flex, ScrollHandle } from "gpui-base";
@@ -277,8 +281,8 @@ diff --color '--color=never' -ruN a/main.js b/main.js
          .child(div().id("sheet-agents-expand").text_color(t.dim).hover(s => s.text_color(t.foreground)).tooltip("Expand sidebar")
            .on_click(toggleSidebar).child("»"))));
 diff --color '--color=never' -ruN a/mod.json b/mod.json
---- a/mod.json	2026-12-06 08:56:22.161510198 -0600
-+++ b/mod.json	2026-12-06 08:56:22.167041369 -0600
+--- a/mod.json	2026-12-06 10:35:41.580120756 -0600
++++ b/mod.json	2026-12-06 10:35:41.584741640 -0600
 @@ -1 +1,7 @@
 -{ "place": "none" }
 +{
@@ -290,8 +294,8 @@ diff --color '--color=never' -ruN a/mod.json b/mod.json
 +}
 \ No newline at end of file
 diff --color '--color=never' -ruN a/spaces.js b/spaces.js
---- a/spaces.js	2026-12-06 08:56:22.161266613 -0600
-+++ b/spaces.js	2026-12-06 08:56:22.166843367 -0600
+--- a/spaces.js	2026-12-06 10:35:41.579891839 -0600
++++ b/spaces.js	2026-12-06 10:35:41.584502223 -0600
 @@ -350,7 +350,7 @@
    }
  
@@ -303,7 +307,7 @@ diff --color '--color=never' -ruN a/spaces.js b/spaces.js
    orderingDue(now, ms) {
 diff --color '--color=never' -ruN a/warm.js b/warm.js
 --- a/warm.js	1969-12-31 18:00:00.000000000 -0600
-+++ b/warm.js	2026-12-06 08:56:22.169721558 -0600
++++ b/warm.js	2026-12-06 10:35:41.586316310 -0600
 @@ -0,0 +1,45 @@
 +// ranch: keep-warm. Opt-in per agent, set from the Inspector's Cache tile (shared key `ranch.warm`:
 +// { [address]: { until: epoch s, left: pings remaining } }). It SENDS A MESSAGE to the agent, so it is deliberately narrow:

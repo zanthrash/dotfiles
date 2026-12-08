@@ -57,7 +57,7 @@ Staged as its own layout; `main` is untouched. Switch with `cmd-shift-l`; `ctrl-
   not already expired, in the last 5 min (1 h cache) or last minute (5 min cache), 90 s apart. NOT yet seen sending a ping end to end. Cache expiry
   comes from the transcript tail (`ranch.cache`: address -> {until, ttl}). The sidebar row shows a small "warm" marker while it is on. The Inspector is in the command palette as "Agent inspector (show / hide)" (palette entry on `inspector-toggle`).
 - Shared state: `sheet-side-ranch` writes `ranch.ctx` (address -> tokens) and `ranch.zone` (address -> green|amber|red) with
-  `setShared`; the board reads both and holds no limits. The poller reads a 256 KB transcript tail first, 3 MB only if needed.
+  `setShared`; the board reads both and holds no limits. The poller reads a 256 KB transcript tail first, 3 MB only if needed. The sessionId is re-read from `~/.claude/sessions/<pid>.json` every poll (only the claude pid is cached): `/clear` and `/resume` change it under the same pid. A new session with no usage record yet shows no count.
 - Decisions: Herdr gives no "waiting for you" signal, so idle agents are not guessed at (a text heuristic was tried and removed).
   Zones are absolute token counts, not % of a window: the window is not in the transcript or session file, and an assumed
   window makes 1M sessions cry wolf. 150k/300k are PROVISIONAL (this machine: median session peak 64k, p90 209k; 10 of 80
@@ -67,19 +67,13 @@ Staged as its own layout; `main` is untouched. Switch with `cmd-shift-l`; `ctrl-
 Gotcha: edits to the symlinked mods (`agent-inspector`, `board-ranch`, `pr-*`, `inspector-toggle`) are NOT picked up live by an already-mounted block
 (`herdr-app check` passes either way). Switch layout away and back (`cmd-shift-l` twice) to remount; edits to the real folder `sheet-side-ranch` do reload.
 
-Tracked here: `mods/board-ranch`, `mods/pr-panel`, `mods/pr-diff`, `mods/agent-inspector`, `mods/inspector-toggle`, `keys.json`. NOT tracked: the clones of Herdr's own files
-(`layouts/ranch.json`, `mods/sheet-side-ranch`): Herdr's redistribution terms are unestablished. Rebuild them with:
-
-```sh
-herdr-app do layout.clone '{"name":"main","as":"ranch"}'
-cp -R ~/.config/herdr-app/mods/sheet-side ~/.config/herdr-app/mods/sheet-side-ranch   # not mod.clone: the patch expects the shipped text
-cd ~/.config/herdr-app/mods/sheet-side-ranch && patch -p1 < ~/dotfiles/herdr/patches/sheet-side-ranch.patch
-sed -i '' 's/"mod": "sheet-side"/"mod": "sheet-side-ranch"/' ~/.config/herdr-app/layouts/ranch.json
-# inspector: add {"id":"inspector","type":"block","content":{"mod":"agent-inspector"}} as the 2nd child of the "panel-body" stack in ranch.json,
-# and symlink: ln -s ../../../dotfiles/herdr/.config/herdr-app/mods/agent-inspector ~/.config/herdr-app/mods/agent-inspector
-```
-
-The patch was made against Herdr 0.1.20; after an app update, re-clone and re-apply, and expect conflicts.
+Tracked here: `mods/board-ranch`, `mods/pr-panel`, `mods/pr-diff`, `mods/agent-inspector`, `mods/inspector-toggle`, `mods/worktree-creator`, `keys.json`, `settings.json`. NOT tracked
+(Herdr's redistribution terms are unestablished): the clones of Herdr's own files (`layouts/ranch.json`, `mods/sheet-side-ranch`, `mods/sheet-pane-zoom`).
+They are rebuilt from small patches by one idempotent script, **`~/dotfiles/herdr-setup/setup`** (`--check` only reports). It links this package's files and mods
+into `~/.config/herdr-app` (we do NOT `stow herdr`: stow would fold the whole app folder into the repo), copies + patches the two mods
+(`herdr-setup/patches/*.patch`), and builds `ranch.json` from `main.json` with `herdr-setup/ranch_layout.py` (renames the two mods, adds the inspector block).
+The patches were made against Herdr 0.1.20; after an app update a patch may stop applying: the script says so and removes the half-made copy.
+To change a cloned mod: edit it live, then re-make its patch (`cp -R` the shipped mod to a scratch dir `a`, the live copy to `b`, `diff -ruN a b > herdr-setup/patches/<mod>.patch`).
 
 ## Zoom navigation (2026-12-06)
 
@@ -90,19 +84,4 @@ forward the key as before. Native `pane.go`/`pane.focus` keep zoom (tested); the
 Order = `panes()` order for the tab (assumed to follow the split tree; unverified on L-shaped layouts).
 
 Indicator: the zoom chip in the pane header reads `Zoomed · 2 of 4  ◀  ▶`. This is `mods/sheet-pane-zoom`, NOT tracked
-(clone of Herdr's `sheet-pane`). Rebuild after an update:
-
-```sh
-herdr-app do mod.clone '{"name":"sheet-pane","as":"sheet-pane-zoom"}'
-# in mods/sheet-pane-zoom/main.js replace the chip text `Zoomed · ${all.filter(o => o.tab === p.tab).length} panes`
-# with: index of this pane among panes() of the same tab ("i of n"), plus ◀ if i>0 and ▶ if i<n-1
-sed -i '' 's/"mod": "sheet-pane"/"mod": "sheet-pane-zoom"/' ~/.config/herdr-app/layouts/ranch.json
-```
-
-`main` layout still uses the stock header (no indicator).
-
-## Third-party mods
-
-herdr-ranch (allen-hsu, Apache-2.0): installed only `pr-panel` + `pr-diff` (patched). `agent-inspector` is patched and staged (above). Audited and skipped: `usage-bar`, `accounts`,
-`space-folders`, the installer, `agent-team`. Not audited: `git-graph`,
-`agent-toast`, `agent-restore`, `worktrees`. See `~/dotfiles/docs/herdr-coordinator.md` and `~/dotfiles/docs/herdr-ranch-audit.md`. Read source before installing anything that execs.
+(a patched clone of Herdr's `sheet-pane`: `herdr-setup/patches/sheet-pane-zoom.patch`, built by `herdr-setup/setup`).

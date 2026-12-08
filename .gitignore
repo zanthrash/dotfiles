@@ -24,3 +24,6 @@ herdr/.config/herdr-app/mods/pr-diff/jsconfig.json
 # inspector-toggle: Herdr rewrites these in each mod folder
 herdr/.config/herdr-app/mods/inspector-toggle/gpui-kit.d.ts
 herdr/.config/herdr-app/mods/inspector-toggle/jsconfig.json
+
+# Ghostty rewrites a backup next to its config
+ghostty/.config/ghostty/config.*.bak

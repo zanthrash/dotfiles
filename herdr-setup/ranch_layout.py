@@ -1,0 +1,46 @@
+#!/usr/bin/env python3
+"""Turn a copy of Herdr's shipped `main` layout into the `ranch` layout.
+
+usage: ranch_layout.py <base-layout.json> <out.json>
+
+Edits (the same ones the hand-made ranch.json has, so no shipped layout text is stored in git):
+  - sidebar mod  sheet-side -> sheet-side-ranch   (context size, keep-warm)
+  - pane header  sheet-pane -> sheet-pane-zoom    (zoom-aware header)
+  - an `inspector` block (mod agent-inspector) as the 2nd entry of the `panel-body` stack
+Idempotent: running it on an already-converted file changes nothing.
+"""
+import json, sys
+
+SWAP = {"sheet-side": "sheet-side-ranch", "sheet-pane": "sheet-pane-zoom"}
+INSPECTOR = {"id": "inspector", "type": "block", "content": {"mod": "agent-inspector"}}
+
+
+def walk(n):
+    if isinstance(n, dict):
+        c = n.get("content")
+        if isinstance(c, dict) and c.get("mod") in SWAP:
+            c["mod"] = SWAP[c["mod"]]
+        if n.get("id") == "panel-body" and n.get("type") == "stack":
+            kids = n.setdefault("children", [])
+            if not any(k.get("id") == "inspector" for k in kids):
+                kids.insert(1, json.loads(json.dumps(INSPECTOR)))
+        for v in n.values():
+            walk(v)
+    elif isinstance(n, list):
+        for v in n:
+            walk(v)
+
+
+def main(src, dst):
+    d = json.load(open(src))
+    walk(d)
+    d.setdefault("cloned_from", {"name": "main", "version": "0.1.20"})
+    with open(dst, "w") as f:
+        json.dump(d, f, indent=2)
+        f.write("\n")
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 3:
+        sys.exit(__doc__)
+    main(*sys.argv[1:])

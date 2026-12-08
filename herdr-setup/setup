@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+# Set up the Herdr app config on this machine. Safe to re-run (it only adds what is missing).
+#   herdr-setup/setup            do it
+#   herdr-setup/setup --check    only report
+# Why not `stow herdr`: if ~/.config/herdr-app does not exist yet, stow would link the whole folder into
+# this repo and Herdr would write its data there. Herdr owns that folder; we link only our files into it.
+# Needs: Herdr launched once (it installs its shipped mods and layouts), python3, patch.
+set -euo pipefail
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+DOT="$(dirname "$HERE")"
+SRC="$DOT/herdr/.config/herdr-app"
+APP="${HERDR_APP_DIR:-$HOME/.config/herdr-app}"
+CHECK=0; [ "${1:-}" = "--check" ] && CHECK=1
+bad=0
+
+say()  { printf '  %s\n' "$*"; }
+ok()   { printf '  ok    %s\n' "$*"; }
+todo() { printf '  TODO  %s\n' "$*"; bad=1; }
+act()  { if [ $CHECK = 1 ]; then todo "$1"; return 1; fi; say "$1"; }
+
+[ -d "$APP/mods/sheet-side" ] && [ -f "$APP/layouts/main.json" ] \
+  || { echo "Herdr has not run yet ($APP/mods/sheet-side or layouts/main.json missing). Launch Herdr once, quit it, run this again." >&2; exit 1; }
+command -v python3 >/dev/null || { echo "python3 is required" >&2; exit 1; }
+command -v patch   >/dev/null || { echo "patch is required" >&2; exit 1; }
+
+ver="$(herdr-app --version 2>/dev/null | awk '{print $NF}')"
+[ "$ver" = "0.1.20" ] || say "note: patches were made against Herdr 0.1.20, this is ${ver:-unknown}; a patch that no longer applies is reported, not forced"
+
+echo "1. link tracked files and mods into $APP"
+link() { # link <target in repo> <path under APP>
+  local t="$1" l="$APP/$2"
+  if [ -L "$l" ] && [ "$l" -ef "$t" ]; then ok "$2"; return; fi
+  if [ -e "$l" ] && [ ! -L "$l" ]; then
+    act "move aside real $2 and link it" || return 0
+    mv "$l" "$l.bak-$(date +%s)"
+  else
+    act "link $2" || return 0
+  fi
+  mkdir -p "$(dirname "$l")"; ln -sfn "$t" "$l"
+}
+for f in keys.json settings.json AGENTS.local.md; do link "$SRC/$f" "$f"; done
+for m in "$SRC"/mods/*/; do m="$(basename "$m")"; link "$SRC/mods/$m" "mods/$m"; done
+
+echo "2. mods that are patched copies of Herdr's own (shipped text stays out of git)"
+clone() { # clone <base mod> <new mod> <patch>
+  local base="$1" new="$2" p="$HERE/patches/$3"
+  if [ -d "$APP/mods/$new" ]; then ok "$new"; return; fi
+  act "$new = copy of $base + $3" || return 0
+  cp -R "$APP/mods/$base" "$APP/mods/$new"
+  if patch -p1 -s -d "$APP/mods/$new" < "$p"; then ok "$new"; else rm -rf "$APP/mods/$new"; todo "$3 does not apply to this Herdr's $base (version change?): re-make the patch"; fi
+}
+clone sheet-side sheet-side-ranch sheet-side-ranch.patch
+clone sheet-pane sheet-pane-zoom  sheet-pane-zoom.patch
+
+echo "3. the ranch layout (main + the two mods above + the inspector block)"
+if [ -f "$APP/layouts/ranch.json" ]; then ok "layouts/ranch.json"
+elif [ -d "$APP/mods/sheet-side-ranch" ] && [ -d "$APP/mods/sheet-pane-zoom" ]; then
+  act "create layouts/ranch.json from main.json" || true
+  if [ $CHECK = 0 ]; then
+    python3 "$HERE/ranch_layout.py" "$APP/layouts/main.json" "$APP/layouts/ranch.json" && ok "layouts/ranch.json"
+  fi
+else todo "layouts/ranch.json (needs the mods from step 2)"
+fi
+
+echo "4. other tools"
+for c in hc herdr-app wt node; do command -v "$c" >/dev/null && ok "$c" || todo "$c not on PATH"; done
+[ -x "$HOME/.config/herdr-core/bin/hcx" ] && ok "hcx (stow herdr-core)" || todo "hcx: cd $DOT && stow herdr-core"
+
+echo
+if [ $bad = 0 ]; then echo "done. Switch to the layout with cmd-shift-l; if a mod looks stale, switch away and back."
+else echo "see TODO lines above."; fi
+exit $bad
