@@ -28,6 +28,8 @@ async function go() {
   }
   run("space.select", { id: spaceId });
   run("tab.select", { id: tabId });
+  // hand the keyboard to the hub so vim keys work without a click; detached so it outlives this popup, twice in case the tab is slow to show
+  exec("sh", ["-c", "(sleep 0.3; herdr-app do pr-hub.focus; sleep 0.8; herdr-app do pr-hub.focus) >/dev/null 2>&1 &"], { timeout: 5000 }).catch(() => {});
 }
 
 export default class PRHubGo extends View {

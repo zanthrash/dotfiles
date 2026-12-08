@@ -1,0 +1,16 @@
+import assert from "node:assert";
+import { arrange } from "./sort.js";
+const pr = (n, repo, author, updatedAt, size, tone) => ({ number: n, repository: { nameWithOwner: repo }, author: { login: author }, updatedAt, additions: size, deletions: 0, tone });
+const info = (p) => ({ tone: p.tone });
+const rows = [pr(1, "o/b", "zed", "2026-01-01", 5, "done"), pr(2, "o/a", "amy", "2026-03-01", 50, "blocked"), pr(3, "o/b", "amy", "2026-02-01", 20, "working")];
+const nums = (g) => g.flatMap((x) => x.rows.map((p) => p.number));
+assert.deepEqual(nums(arrange(rows, "urgency", "none", info)), [1, 2, 3]);
+assert.deepEqual(nums(arrange(rows, "updated", "none", info)), [2, 3, 1]);
+assert.deepEqual(nums(arrange(rows, "size", "none", info)), [2, 3, 1]);
+assert.deepEqual(nums(arrange(rows, "status", "none", info)), [2, 3, 1]);
+assert.deepEqual(nums(arrange(rows, "author", "none", info)), [2, 3, 1]);
+const g = arrange(rows, "updated", "repo", info);
+assert.deepEqual(g.map((x) => x.label), ["o/a", "o/b"]);
+assert.deepEqual(nums(g), [2, 3, 1]);
+assert.deepEqual(arrange(rows, "urgency", "status", info).map((x) => x.label), ["Blocked", "In progress", "Ready"]);
+console.log("ok");

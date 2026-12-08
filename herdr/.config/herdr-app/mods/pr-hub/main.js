@@ -1,17 +1,19 @@
 // PR hub: your pull requests across the work org or your personal account, like gh-dash, inside Herdr.
 // Tabs: Needs you (review requested + new commits since my review) | Reviewed | My PRs | Involved | Search.
 // Selected row shows its actions: Review (Claude /pr-review in a throwaway checkout), Open (browser), Worktree (the branch).
-// Keys: j/k move, h/l or 1-4 tabs, e review, o open, t worktree, r refresh, w account, / search (Enter = live GitHub search).
+// Keys: s sort, g group (per tab, remembered), j/k move, h/l or 1-4 tabs, e review, o open, t worktree, r refresh, w account, / search (Enter = live GitHub search).
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { theme, props, closeOverlay, checking, nextCommand, exec, appHome, window as win } from "herdr";
 import { ACCOUNTS, TABS, loadAll, tabLists, searchPRs, derive, findClone, age } from "./data.js";
+import { a11y, ensure, mix } from "./contrast.js";
+import { SORTS, GROUPS, arrange } from "./sort.js";
 import { openWeb, review, cloneRepo, worktree } from "./actions.js";
 
 // type scale (px): headers 20, body 16, small 14
-const T = { head: 20, body: 16, small: 14 };
+const T = { head: 20, body: 16, small: 14, num: 18 }; // num: PR numbers and group headers
 // row columns (px), same on every row so everything lines up
-const COL = { repo: 200, num: 64, age: 52, size: 150, author: 220, review: 168, ci: 120, unresolved: 132 };
+const COL = { repo: 200, num: 88, age: 52, size: 150, author: 220, review: 168, ci: 120, unresolved: 132 };
 
 const keyOf = (pr) => `${pr.repository.nameWithOwner}#${pr.number}`;
 const tint = (c, a) => (/^#[0-9a-f]{6}$/i.test(String(c)) ? c + a : c);
@@ -25,6 +27,7 @@ export default class PRHub extends View {
     this.data = {};          // account id -> { sections, error, at, loading }
     this.paths = {};         // repo -> local path | null (not cloned) | undefined (unknown yet)
     this.remembered = JSON.parse(localStorage.getItem("paths") ?? "{}");
+    this.view = JSON.parse(localStorage.getItem("view") ?? "{}"); // tab id -> { sort, group }
     this.selected = null;
     this.filter = "";
     this.search = null;      // { text, results, error, loading } after Enter in the box
@@ -96,6 +99,14 @@ export default class PRHub extends View {
     this.tab = id; localStorage.setItem("tab", id);
     this.search = null; this.selected = null; cx.notify();
   }
+  // sort/group of the shown tab; live search uses Involved's
+  viewId() { return this.search ? "involved" : this.tab; }
+  curView() { return { sort: "urgency", group: "none", ...this.view[this.viewId()] }; }
+  cycle(kind, list, cx) {
+    const v = this.curView(), id = this.viewId();
+    this.view[id] = { ...v, [kind]: list[(list.findIndex((x) => x.id === v[kind]) + 1) % list.length].id };
+    localStorage.setItem("view", JSON.stringify(this.view)); cx.notify();
+  }
   stepTab(n, cx) {
     const ids = TABS.map((t) => t.id);
     this.setTab(ids[(ids.indexOf(this.tab) + n + ids.length) % ids.length], cx);
@@ -137,6 +148,8 @@ export default class PRHub extends View {
       case "o": case "enter": if (pr) openWeb(pr); return;
       case "e": if (pr) this.doReview(pr, cx); return;
       case "t": if (pr) this.doWorktree(pr, cx); return;
+      case "s": return this.cycle("sort", SORTS, cx);
+      case "g": return this.cycle("group", GROUPS, cx);
       case "r": return this.refresh(cx, true);
       case "w": { const n = ACCOUNTS[(ACCOUNTS.findIndex((a) => a.id === this.acctId) + 1) % ACCOUNTS.length]; return this.setAcct(n.id, cx); }
       case "/": this.input.focus(); return;
@@ -154,7 +167,10 @@ export default class PRHub extends View {
   }
   chip(t, text, color, id, { solid = false } = {}) {
     const c = div().id(id).flex_none().px(8).py(2).rounded(5).text_size(T.small).whitespace_nowrap();
-    return solid ? c.font_bold().text_color(t.background).bg(color).child(text) : c.font_medium().text_color(color).bg(tint(color, "22")).child(text);
+    if (solid) return c.font_bold().text_color(ensure(t.background, [color], t.foreground)).bg(color).child(text);
+    // tinted chip: nudge the text until it passes AA on the tint over both row backgrounds
+    const bgs = [mix(t.popover, color, 0.134), mix(t.selected, color, 0.134)];
+    return c.font_medium().text_color(ensure(color, bgs, t.foreground)).bg(tint(color, "22")).child(text);
   }
   btn(t, id, label, onClick, { primary = false } = {}) {
     return div().id(id).flex_none().px(12).py(4).rounded(6).text_size(T.small).font_medium().cursor_pointer()
@@ -204,7 +220,7 @@ export default class PRHub extends View {
         // line 1: where it is, what it is, how old and how big
         .child(h_flex().gap(12).items_center()
           .child(this.cell(COL.repo, div().truncate().text_size(T.small).text_color(t.muted).child(repoName)))
-          .child(this.cell(COL.num, div().text_size(T.small).text_color(t.dim).child(`#${pr.number}`)))
+          .child(this.cell(COL.num, div().text_size(T.num).font_medium().text_color(t.foreground).child(`#${pr.number}`)))
           .child(div().flex_1().min_w(0).truncate().text_size(T.body).font_semibold().text_color(t.foreground).child(pr.title))
           .when(d.newCommits, (e) => e.child(this.chip(t, "↻ New commits", t.accent, `${k}-n`, { solid: true })))
           .child(this.cell(COL.age, div().text_size(T.small).text_color(t.muted).child(age(pr.updatedAt)), { right: true }))
@@ -242,7 +258,7 @@ export default class PRHub extends View {
   }
 
   render(cx) {
-    const t = theme(), a = this.acct, d = this.data[a.id] ?? {};
+    const t = a11y(theme()), a = this.acct, d = this.data[a.id] ?? {};
     const f = this.filter.trim().toLowerCase();
     const lists = tabLists(d.sections, a.login);
     const searching = !!this.search;
@@ -256,7 +272,9 @@ export default class PRHub extends View {
       rows = (lists[this.tab] ?? []).filter((p) => this.matches(p, f));
       empty = !d.sections ? (d.error ?? "Loading…") : f ? "No match in this tab" : this.tab === "needs" ? "Nothing needs you right now" : "Nothing here";
     }
-    this.flat = rows;
+    const v = this.curView(), me = a.login;
+    const groups = arrange(rows, v.sort, v.group, (p) => derive(p, me));
+    this.flat = rows = groups.flatMap((g) => g.rows); // j/k walk this, so headers are skipped
     // always one selected row (it shows its actions): keep the selection if it is still listed, else the first row
     if (rows.length && !rows.some((p) => keyOf(p) === this.selected)) this.selected = keyOf(rows[0]);
 
@@ -278,12 +296,17 @@ export default class PRHub extends View {
       // tabs
       .child(h_flex().px(12).flex_none().items_center().border_b_1().border_color(t.border)
         .children(TABS.map((tab) => this.tabButton(t, tab, lists[tab.id].length, active === tab.id, tab.urgent)))
-        .when(searching, (e) => e.child(this.tabButton(t, { id: "search", label: `Search: ${this.search.text}` }, this.search.results?.length ?? null, true, false))))
+        .when(searching, (e) => e.child(this.tabButton(t, { id: "search", label: `Search: ${this.search.text}` }, this.search.results?.length ?? null, true, false)))
+        .child(div().flex_1())
+        .child(div().px(8).text_size(T.small).text_color(t.dim).child(`Sort: ${SORTS.find((x) => x.id === v.sort).label} · Group: ${GROUPS.find((x) => x.id === v.group).label}`)))
       // list
       .child(v_flex().flex_1().min_h(0).overflow_y_scrollbar().px(12).py(10).gap(6)
         .when(rows.length === 0, (e) => e.child(div().px(8).py(16).text_size(T.body).text_color(t.dim).child(empty)))
-        .children(rows.map((p) => this.row(t, p))))
+        .children(groups.flatMap((g) => [
+          ...(g.label ? [h_flex().px(8).pt(8).pb(2).gap(8).items_center().child(div().text_size(T.num).font_medium().text_color(t.foreground).child(g.label)).child(div().text_size(T.num).font_medium().text_color(t.foreground).child(String(g.rows.length)))] : []),
+          ...g.rows.map((p) => this.row(t, p)),
+        ])))
       .child(h_flex().h(36).px(20).gap(20).items_center().flex_none().text_size(T.small).text_color(t.dim).border_t_1().border_color(t.border)
-        .child("j/k move").child("h/l tabs").child("e review").child("o open").child("t worktree").child("w account").child("/ search").child("r refresh"));
+        .child("j/k move").child("h/l tabs").child("e review").child("o open").child("t worktree").child("s sort").child("g group").child("w account").child("/ search").child("r refresh"));
   }
 }
