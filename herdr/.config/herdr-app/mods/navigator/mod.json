@@ -1,0 +1,10 @@
+{
+  "place": "none",
+  "title": "Navigator",
+  "overlay": {
+    "kind": "window",
+    "key": "navigator",
+    "width": 1180,
+    "height": 700
+  }
+}
