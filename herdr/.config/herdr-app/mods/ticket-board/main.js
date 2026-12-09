@@ -7,7 +7,7 @@ import { v_flex, h_flex, ScrollHandle } from "gpui-base";
 import { exec, theme, home, spaces, panes, run, closeOverlay, props, checking, notify } from "herdr";
 import {
   buildRows, attentionCount, repoChips, pickRepo, filterRepo, prLabel, actionsFor, agoLabel, ageLabel,
-  withSections, subtitle, removeBlocker, localOnlyCommits, cleanupChoice, readable, keyCommand, moveSel, cycleRepo, ticketSlug, baseFor, parseCleanup,
+  withSections, subtitle, removeBlocker, localOnlyCommits, cleanupChoice, submitTarget, SUBMIT_KEYS, readable, keyCommand, moveSel, cycleRepo, ticketSlug, baseFor, parseCleanup,
 } from "./logic.js";
 
 const HOME = home();
@@ -154,13 +154,18 @@ export default class TicketBoard extends View {
     });
   }
 
-  // s: type "/submit" into the row's space and stop. Enter is yours.
+  // s: go to the row's space, type "/submit" into its terminal and send it. The popup stays open until the keys are out
+  // (closing it first cancels the task), and the keys go to that terminal by id, not to whatever has focus.
   submit(row, cx) {
-    if (!row.space) { this.say("Open the space first (Enter), wait for Claude, then press s"); return; }
-    this.leave(); run("space.select", { id: row.space });
-    cx.spawn(async (cx) => {
-      await cx.sleep(250);
-      for (const k of ["/", "s", "u", "b", "m", "i", "t"]) run("terminal.send_key", { keys: k });
+    if (!row.space) return this.say("Open the space first (Enter), wait for Claude to start, then press s");
+    const target = submitTarget(panes(), row.path);
+    if (!target) return this.say("No terminal found in that space", true);
+    this.working = true; this.say("Typing /submit…");
+    run("space.select", { id: row.space });
+    this.task(cx, async (cx) => {
+      await cx.sleep(300); // the space has to be shown before its terminal takes keys
+      for (const k of SUBMIT_KEYS) { run("terminal.send_key", { keys: k, terminal: target }); await cx.sleep(30); }
+      this.leave();
     });
   }
 
@@ -392,7 +397,7 @@ export default class TicketBoard extends View {
           .child(h_flex().gap(24).flex_wrap()
             .child(v_flex().gap(4).child(hint("j k", "down, up")).child(hint("g g", "first row")).child(hint("G", "last row")).child(hint("ctrl-d u", "half a page")))
             .child(v_flex().gap(4).child(hint("h l", "previous, next repo")).child(hint("r", "refresh")).child(hint("q", "close")).child(hint("?", "this help")))
-            .child(v_flex().gap(4).child(hint("enter", "go to space, or start a ready ticket")).child(hint("o", "open the PR")).child(hint("s", "type /submit, you press Enter")).child(hint("c", "clean up merged worktrees")).child(hint("x", "remove an agent worktree")).child(hint("n", "start the next N tickets"))))
+            .child(v_flex().gap(4).child(hint("enter", "go to space, or start a ready ticket")).child(hint("o", "open the PR")).child(hint("s", "type /submit and send it")).child(hint("c", "clean up merged worktrees")).child(hint("x", "remove an agent worktree")).child(hint("n", "start the next N tickets"))))
       : null;
 
     const acts = cur ? actionsFor(cur) : [];

@@ -103,7 +103,7 @@ export function actionsFor(row) {
   }
   const out = [{ id: row.space ? "focus-space" : "open-space", key: "enter", label: row.space ? "Go to space" : "Open space" }];
   if (row.pr?.url) out.push({ id: "open-pr", key: "o", label: "Open PR in browser" });
-  if (!row.pr && !row.agent && row.stage === "building") out.push({ id: "submit", key: "s", label: "Type /submit" });
+  if (!row.pr && !row.agent && row.stage === "building") out.push({ id: "submit", key: "s", label: "Submit (types /submit and sends it)" });
   if (row.agent) out.push({ id: "remove-agent", key: "x", label: "Remove worktree (keeps branch)", needsConfirm: true });
   if (row.stage === "merged: safe to remove") {
     out.push(row.space
@@ -301,3 +301,13 @@ export function cleanupChoice(plan, row) {
   const blocked = row.space && row.branch ? plan.skip.find((x) => x.branch === row.branch && running(x)) ?? null : null;
   return { remove: plan.remove, blocked, others: plan.skip.filter((x) => x !== blocked), total: plan.remove.length + (blocked ? 1 : 0) };
 }
+
+// The terminal to type /submit into: a terminal pane whose folder is the worktree (or below it), preferring one running an agent.
+export function submitTarget(panes, path) {
+  const root = (path ?? "").replace(/\/+$/, "");
+  const here = (panes ?? []).filter((p) => p.terminal && root && (p.cwd ?? "").replace(/\/+$/, "").startsWith(root) && ((p.cwd ?? "").replace(/\/+$/, "") === root || (p.cwd ?? "").startsWith(root + "/")));
+  return (here.find((p) => p.status) ?? here[0])?.terminal ?? null;
+}
+
+// Typed into the agent, then sent. Named keys use keys.json spelling.
+export const SUBMIT_KEYS = ["/", "s", "u", "b", "m", "i", "t", "enter"];

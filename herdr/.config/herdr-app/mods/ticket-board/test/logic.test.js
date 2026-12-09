@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { stageInfo, spaceFor, buildRows, attentionCount, repoChips, pickRepo, filterRepo, prLabel, actionsFor, agoLabel, ageLabel, sectionOf, withSections, keyCommand, moveSel, cycleRepo, ticketSlug, baseFor, parseCleanup, contrast, readable, subtitle, isAgentPath, AGENT_RANK, removeBlocker, localOnlyCommits, cleanupChoice } from "../logic.js";
+import { stageInfo, spaceFor, buildRows, attentionCount, repoChips, pickRepo, filterRepo, prLabel, actionsFor, agoLabel, ageLabel, sectionOf, withSections, keyCommand, moveSel, cycleRepo, ticketSlug, baseFor, parseCleanup, contrast, readable, subtitle, isAgentPath, AGENT_RANK, removeBlocker, localOnlyCommits, cleanupChoice, submitTarget, SUBMIT_KEYS } from "../logic.js";
 
 const fx = (n) => JSON.parse(readFileSync(new URL(`./fixtures/${n}.json`, import.meta.url)));
 const wt = (o) => ({ repo: "r", repo_path: "/w/r", path: "/w/wt/" + (o.ticket ?? "x"), branch: "b", jira: null, ticket: "ticket-01", dirty: false, ahead: 0, unpushed: 0, age_days: 1, pr: null, stage: "building", ...o });
@@ -331,4 +331,19 @@ test("cleanupChoice: a worktree skipped for a running process whose space is ope
   assert.equal(dirty.blocked, null);
   // nothing to remove at all
   assert.equal(cleanupChoice({ remove: [], skip: [] }, row({ space: true })).total, 0);
+});
+
+test("submitTarget: the worktree's terminal, preferring the agent; never a sibling folder or a mod pane", () => {
+  const panes = [
+    { pane: "p1", terminal: "t1", cwd: "/w/wt/ticket-1-foo", status: null },
+    { pane: "p2", terminal: "t2", cwd: "/w/wt/ticket-1-foo/sub", status: "idle" },
+    { pane: "p3", terminal: "t3", cwd: "/w/wt/ticket-1", status: "idle" },
+    { pane: "p4", terminal: null, cwd: "/w/wt/ticket-1-foo", mod: "files" },
+  ];
+  assert.equal(submitTarget(panes, "/w/wt/ticket-1-foo"), "t2");
+  assert.equal(submitTarget(panes.slice(0, 1), "/w/wt/ticket-1-foo/"), "t1");
+  assert.equal(submitTarget(panes, "/w/wt/ticket-1-fo"), null);
+  assert.equal(submitTarget(panes, ""), null);
+  assert.equal(submitTarget(undefined, "/x"), null);
+  assert.deepEqual(SUBMIT_KEYS.join(""), "/submitenter");
 });
