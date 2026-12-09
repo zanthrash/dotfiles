@@ -69,6 +69,15 @@ export default class TicketBoard extends View {
     return { all, repo, rows, items: withSections(rows), chips: repoChips(all) };
   }
 
+  // Runs an async action with `working` set; however it ends, `working` is cleared and a failure is shown, so a thrown error can never leave the keys dead.
+  task(cx, fn) {
+    cx.spawn(async (cx) => {
+      try { await fn(cx); }
+      catch (e) { this.say(String(e?.message ?? e), true); }
+      finally { this.working = false; cx.notify(); }
+    });
+  }
+
   say(text, bad = false) { this.note = { text, bad }; }
   leave() { if (props()?.overlay) closeOverlay(props().overlay); } // docked: nothing to close
 
@@ -109,7 +118,9 @@ export default class TicketBoard extends View {
     if (!want) return this.say(`Not available for this row`, true);
     switch (want.id) {
       case "open-pr": if (/^https:\/\//.test(String(row.pr?.url))) exec("open", [row.pr.url]); break;
-      case "focus-space": this.leave(); run("space.select", { id: row.space }); break;
+      case "focus-space":
+        if (!spaces().some((s) => s.id === row.space)) { this.say("That space is gone. Refreshing…", true); this.refresh(cx); break; }
+        this.leave(); run("space.select", { id: row.space }); break;
       case "open-space": this.openSpace(row, cx); break;
       case "submit": this.submit(row, cx); break;
       case "clean": case "close-then-clean": this.askClean(row, cx); break;
@@ -128,7 +139,7 @@ export default class TicketBoard extends View {
 
   openSpace(row, cx) {
     this.working = true; this.say("Opening a Claude space…");
-    cx.spawn(async (cx) => {
+    this.task(cx, async (cx) => {
       const ok = await this.newSpace(row);
       this.working = false;
       if (ok) this.leave(); else this.say("Herdr could not open a space there", true);
@@ -150,7 +161,7 @@ export default class TicketBoard extends View {
   askStart(row, v, cx) {
     const slug = ticketSlug(row.ticket, row.file);
     this.working = true; this.say("Reading branches…");
-    cx.spawn(async (cx) => {
+    this.task(cx, async (cx) => {
       const d = json(await nodeCli(["branches", row.repoPath]));
       this.working = false;
       const def = d?.branches?.find((b) => b.name === d.default)?.ref ?? null;
@@ -180,7 +191,7 @@ export default class TicketBoard extends View {
   }
   startNext(row, n, cx) {
     this.mode = "normal"; this.say(`Asking Claude to plan the next ${n}…`); this.working = true;
-    cx.spawn(async (cx) => {
+    this.task(cx, async (cx) => {
       const r = await exec("herdr-app", ["do", "space.new", JSON.stringify({ name: `${row.repo} next ${n}`, folder: row.repoPath, argv: ["claude"], task: `/ticket next ${n}` })], { timeout: 15000 });
       this.working = false;
       if (r.code === 0) this.leave(); else this.say("Herdr could not open a space", true);
@@ -191,7 +202,7 @@ export default class TicketBoard extends View {
   // ---- clean up merged worktrees in a repo: dry run, show it, then y ----
   askClean(row, cx) {
     this.working = true; this.say(`Checking ${row.repo}…`);
-    cx.spawn(async (cx) => {
+    this.task(cx, async (cx) => {
       const dry = await sh('"$1/bin/cleanup" --only "$2"', LAB, row.repo);
       const plan = parseCleanup(dry.stdout);
       this.working = false;
@@ -225,7 +236,7 @@ export default class TicketBoard extends View {
     const why = removeBlocker(row);
     if (why) return this.say(why, true);
     this.working = true; this.say("Checking what is only on this machine…");
-    cx.spawn(async (cx) => {
+    this.task(cx, async (cx) => {
       const log = await sh('git -C "$1" log --oneline -n 6 HEAD --not --remotes', row.path);
       const local = localOnlyCommits(log.stdout);
       this.working = false; this.note = null; this.mode = "confirm";
@@ -264,7 +275,7 @@ export default class TicketBoard extends View {
   runConfirmed(cx) {
     const c = this.confirm; if (!c) return;
     this.mode = "normal"; this.confirm = null; this.working = true; this.say("Working…");
-    cx.spawn(async (cx) => {
+    this.task(cx, async (cx) => {
       try {
         const out = await c.yes(cx);
         const msg = typeof out === "string" ? out : out.msg;
@@ -376,6 +387,7 @@ export default class TicketBoard extends View {
       .when(COMPACT, (el) => el.child(hint("?", "help")));
 
     return v_flex().id("ticket-board").track_focus(this.handle).on_key_down((e, cx) => this.key(e, cx))
+      .on_click(() => this.handle.focus()) // a click anywhere gives the docked panel the keyboard
       .when(COMPACT, (el) => el.size_full()).when(!COMPACT, (el) => el.w_full().h(820)).min_h(0).bg(t.surface).p(COMPACT ? 12 : 20).gap(12)
       .child(h_flex().flex_none().gap(COMPACT ? 4 : 12).when(COMPACT, (el) => el.flex_wrap()).items_center()
         .child(div().text_size(FONT.head).font_semibold().text_color(t.foreground).child("Tickets"))
