@@ -43,7 +43,9 @@ Done when the checks pass and the validator says PASS with SHIPS_ALONE YES. A fa
 
 Jira belongs to work repos. Personal projects choose **skip**, which is a complete path: no key, no rename, no comment.
 
-Ask once, offering what applies:
+**A branch that already starts with a key** (`EMFTD-123-...`, as made by `/ticket next N --epic`): use that key, ask nothing, go to step 3.
+
+Otherwise ask once, offering what applies:
 - a key the user types (`PROJ-123`)
 - **same**: `submit-tools last-key <repo>` (the roll-up case: many PRs, one Jira issue)
 - **none yet**: draft a Jira title and description from the ticket and the diff, print them for the user to paste into Jira, and wait for the key
@@ -69,6 +71,6 @@ Never merge. Done when you hold the PR URL or the stated reason there is none.
 
 ## 5. Jira link (key only)
 
-With a key, show the user one comment (`PR: <url>`) and post it only after approval, with `acli` when installed. Check `acli jira workitem comment --help` for the exact command, since it has not been run on this machine. Without `acli`, print the comment for the user to paste. One comment per PR, and nothing else is written to Jira.
+With a key, show the user one comment (`PR: <url>`) and post it only after approval, with `acli` when installed. The command is `acli jira workitem comment create --key <KEY> --body "PR: <url>"` (never `--edit-last`, which rewrites an earlier comment; checked with `--help` on 2026-12-09, not yet run for real). Without `acli`, print the comment for the user to paste. One comment per PR, and nothing else is written to Jira.
 
 Done when the comment is posted, printed, or skipped, and the user has the PR URL.
