@@ -132,17 +132,24 @@ export default class TicketBoard extends View {
 
   spaceName(row) { return `${row.repo} ${row.ticket ?? row.branch ?? ""}`.trim(); }
 
-  async newSpace(row, extra = {}) {
-    const r = await exec("herdr-app", ["do", "space.new", JSON.stringify({ name: this.spaceName(row), folder: row.path, argv: ["claude"], ...extra })], { timeout: 15000 });
-    return r.code === 0;
+  // Opens a Claude space in `folder` through Herdr itself (no subprocess), then checks it really appeared:
+  // `run` answers nothing, so a silent failure would look like "Enter does nothing".
+  async openClaude(cx, { name, folder, task }) {
+    const before = new Set(spaces().map((s) => s.id));
+    run("space.new", { name, folder, argv: ["claude"], ...(task ? { task } : {}) });
+    for (let i = 0; i < 12; i++) {
+      await cx.sleep(250);
+      if (spaces().some((s) => !before.has(s.id))) return true;
+    }
+    return false;
   }
 
   openSpace(row, cx) {
     this.working = true; this.say("Opening a Claude space…");
     this.task(cx, async (cx) => {
-      const ok = await this.newSpace(row);
+      const ok = await this.openClaude(cx, { name: this.spaceName(row), folder: row.path });
       this.working = false;
-      if (ok) this.leave(); else this.say("Herdr could not open a space there", true);
+      if (ok) this.leave(); else this.say(`Herdr did not open a space in ${row.path}`, true);
       cx.notify();
     });
   }
@@ -192,9 +199,9 @@ export default class TicketBoard extends View {
   startNext(row, n, cx) {
     this.mode = "normal"; this.say(`Asking Claude to plan the next ${n}…`); this.working = true;
     this.task(cx, async (cx) => {
-      const r = await exec("herdr-app", ["do", "space.new", JSON.stringify({ name: `${row.repo} next ${n}`, folder: row.repoPath, argv: ["claude"], task: `/ticket next ${n}` })], { timeout: 15000 });
+      const ok = await this.openClaude(cx, { name: `${row.repo} next ${n}`, folder: row.repoPath, task: `/ticket next ${n}` });
       this.working = false;
-      if (r.code === 0) this.leave(); else this.say("Herdr could not open a space", true);
+      if (ok) this.leave(); else this.say("Herdr did not open a space", true);
       cx.notify();
     });
   }
