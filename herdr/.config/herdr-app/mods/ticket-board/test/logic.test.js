@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { stageInfo, spaceFor, buildRows, attentionCount, repoChips, pickRepo, filterRepo, prLabel, actionsFor, agoLabel, ageLabel, sectionOf, withSections, keyCommand, moveSel, cycleRepo, ticketSlug, baseFor, parseCleanup, contrast, readable, subtitle, isAgentPath, AGENT_RANK, removeBlocker, localOnlyCommits, cleanupChoice, submitTarget, SUBMIT_KEYS } from "../logic.js";
+import { stageInfo, spaceFor, buildRows, attentionCount, repoChips, pickRepo, filterRepo, prLabel, actionsFor, agoLabel, ageLabel, sectionOf, withSections, keyCommand, moveSel, cycleRepo, ticketSlug, baseFor, parseCleanup, contrast, readable, subtitle, changeLabel, isAgentPath, AGENT_RANK, removeBlocker, localOnlyCommits, cleanupChoice, submitTarget, SUBMIT_KEYS } from "../logic.js";
 
 const fx = (n) => JSON.parse(readFileSync(new URL(`./fixtures/${n}.json`, import.meta.url)));
 const wt = (o) => ({ repo: "r", repo_path: "/w/r", path: "/w/wt/" + (o.ticket ?? "x"), branch: "b", jira: null, ticket: "ticket-01", dirty: false, ahead: 0, unpushed: 0, age_days: 1, pr: null, stage: "building", ...o });
@@ -235,15 +235,19 @@ test("readable: lifts a dim colour until it reads on every background, leaves a 
   assert.equal(readable(dim, [], "#fff"), dim);
 });
 
-test("subtitle: PR title wins; otherwise commits ahead, dirty flag and the last commit subject", () => {
+test("subtitle is the PR title or the last commit subject; changeLabel is what the branch holds, only without a PR", () => {
   const row = (o) => buildRows({ board: [wt({ path: "/p/x", ...o })] })[0];
   assert.equal(subtitle(row({ pr: pr({ title: "Do it" }), stage: "PR: in review" })), "Do it");
-  assert.equal(subtitle(row({ ahead: 1, subject: "Add stock vocabulary" })), "1 commit ahead: Add stock vocabulary");
-  assert.equal(subtitle(row({ ahead: 3, subject: "x", dirty: true })), "3 commits ahead, uncommitted changes: x");
-  assert.equal(subtitle(row({ ahead: 0, subject: "Already on main", stage: "empty" })), "Already on main");
-  assert.equal(subtitle(row({ ahead: 2, subject: null })), "2 commits ahead");
+  assert.equal(subtitle(row({ ahead: 1, subject: "Research: graphics capability detection" })), "Research: graphics capability detection");
+  assert.equal(subtitle(row({ subject: null })), "");
   const ready = buildRows({ ready: [{ repo: "r", repo_path: "/w/r", rows: [{ id: "ticket-03", title: "c", state: "ready" }] }] })[0];
   assert.equal(subtitle(ready), "c");
+  assert.equal(changeLabel(ready), "");
+  assert.equal(changeLabel(row({ ahead: 1 })), "1 commit ahead");
+  assert.equal(changeLabel(row({ ahead: 3, dirty: true })), "3 commits ahead · uncommitted");
+  assert.equal(changeLabel(row({ ahead: 0, dirty: true })), "uncommitted");
+  assert.equal(changeLabel(row({ ahead: 0 })), "");
+  assert.equal(changeLabel(row({ ahead: 2, pr: pr({}), stage: "PR: in review" })), "");
 });
 
 test("agent worktrees without a PR get their own last section and stay out of the badge", () => {

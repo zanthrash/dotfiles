@@ -7,7 +7,7 @@ import { v_flex, h_flex, ScrollHandle } from "gpui-base";
 import { exec, theme, home, spaces, panes, run, closeOverlay, props, checking, notify } from "herdr";
 import {
   buildRows, attentionCount, repoChips, pickRepo, filterRepo, prLabel, actionsFor, agoLabel, ageLabel,
-  withSections, subtitle, removeBlocker, localOnlyCommits, cleanupChoice, submitTarget, SUBMIT_KEYS, readable, keyCommand, moveSel, cycleRepo, ticketSlug, baseFor, parseCleanup,
+  withSections, subtitle, changeLabel, removeBlocker, localOnlyCommits, cleanupChoice, submitTarget, SUBMIT_KEYS, readable, keyCommand, moveSel, cycleRepo, ticketSlug, baseFor, parseCleanup,
 } from "./logic.js";
 
 const HOME = home();
@@ -331,7 +331,7 @@ export default class TicketBoard extends View {
     const colHead = h_flex().flex_none().px(14).gap(14).items_center().h(28).text_size(FONT.sub).text_color(t.dim)
       .child(div().w(COL.stage + 18).flex_none().child("STAGE"))
       .child(div().flex_1().child("TICKET"))
-      .child(div().w(COL.pr).flex_none().child("PULL REQUEST"))
+      .child(div().w(COL.pr).flex_none().child("PR / CHANGES"))
       .child(div().w(COL.age).flex_none().child("AGE"))
       .child(div().w(COL.space).flex_none().child("SPACE"));
 
@@ -342,7 +342,7 @@ export default class TicketBoard extends View {
     const compactLine = (r, i) => {
       const color = tone[r.tone] ?? t.dim;
       const on = i === this.sel;
-      const meta = [prLabel(r.pr), ageLabel(r.ageDays)].filter(Boolean).join(" · ");
+      const meta = [prLabel(r.pr) || changeLabel(r), ageLabel(r.ageDays)].filter(Boolean).join(" · ");
       return h_flex().id(r.key).flex_none().px(10).py(7).gap(10).items_center().rounded(8).cursor_pointer()
         .when(on, (el) => el.bg(t.selected)).hover((s) => s.bg(t.hover))
         .on_click((_e, cx) => { this.sel = i; this.key({ key: "enter", modifiers: {} }, cx); })
@@ -360,17 +360,19 @@ export default class TicketBoard extends View {
     const wideLine = (r, i) => {
       const color = tone[r.tone] ?? t.dim;
       const on = i === this.sel;
-      return h_flex().id(r.key).h(58).flex_none().px(14).gap(14).items_center().rounded(8).cursor_pointer()
+      return h_flex().id(r.key).h(64).flex_none().px(14).gap(14).items_center().rounded(8).cursor_pointer()
         .when(on, (el) => el.bg(t.selected)).hover((s) => s.bg(t.hover))
         .on_click((_e, cx) => { this.sel = i; this.key({ key: "enter", modifiers: {} }, cx); })
         .child(div().w(4).h(30).flex_none().rounded_full().bg(on ? color : t.surface))
         .child(h_flex().w(COL.stage).flex_none().gap(8).items_center()
           .child(div().size(10).flex_none().rounded_full().bg(color))
           .child(div().truncate().text_size(FONT.body).text_color(color).child(r.stage)))
-        .child(v_flex().flex_1().min_w(0).gap(1)
-          .child(div().truncate().text_size(FONT.body).font_medium().text_color(t.foreground).child([r.jira, r.ticket ?? r.branch].filter(Boolean).join(" ") || "(no ticket)"))
-          .child(div().truncate().text_size(FONT.sub).text_color(t.dim).child([r.repo, subtitle(r)].filter(Boolean).join(" · "))))
-        .child(div().w(COL.pr).flex_none().truncate().text_size(FONT.sub).text_color(t.muted ?? t.dim).child(prLabel(r.pr)))
+        .child(v_flex().flex_1().min_w(0).gap(3)
+          .child(h_flex().gap(10).items_center().min_w(0)
+            .child(div().min_w(0).truncate().text_size(FONT.body).font_medium().text_color(t.foreground).child([r.jira, r.ticket ?? r.branch].filter(Boolean).join(" ") || "(no ticket)"))
+            .child(div().flex_none().h(22).px(8).flex().items_center().rounded(11).border_1().border_color(t.border).text_size(FONT.sub).text_color(t.dim).child(r.repo)))
+          .when(!!subtitle(r), (el) => el.child(div().truncate().text_size(FONT.sub).text_color(t.dim).child(subtitle(r)))))
+        .child(div().w(COL.pr).flex_none().truncate().text_size(FONT.sub).text_color(t.muted ?? t.dim).child(prLabel(r.pr) || changeLabel(r)))
         .child(div().w(COL.age).flex_none().text_size(FONT.sub).text_color(t.dim).child(ageLabel(r.ageDays)))
         .child(div().w(COL.space).flex_none().text_size(FONT.sub).text_color(r.space ? tone.good : t.dim).child(r.kind === "ready" ? "" : r.space ? "● open" : "○ none"));
     };

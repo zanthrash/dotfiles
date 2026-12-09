@@ -267,17 +267,19 @@ export function readable(color, bgs, toward, min = 4.5) {
   return toward;
 }
 
-// The row's second line: the PR title when there is a PR; otherwise what the branch holds
-// ("1 commit ahead: Add stock vocabulary", plus "uncommitted changes" when dirty).
+// The row's second line: the PR title when there is a PR, else the branch's last commit subject. Nothing else is mixed in.
 export function subtitle(row) {
   if (row.title) return row.title;
-  if (row.kind !== "worktree") return "";
+  return row.kind === "worktree" ? row.subject ?? "" : "";
+}
+
+// What the branch holds beyond its base, for the PR column of a row with no PR: "1 commit ahead", "3 commits ahead · uncommitted".
+export function changeLabel(row) {
+  if (row.kind !== "worktree" || row.pr) return "";
   const bits = [];
   if (row.ahead > 0) bits.push(`${row.ahead} commit${row.ahead === 1 ? "" : "s"} ahead`);
-  if (row.dirty) bits.push("uncommitted changes");
-  const head = bits.join(", ");
-  if (!row.subject) return head;
-  return head ? `${head}: ${row.subject}` : row.subject;
+  if (row.dirty) bits.push("uncommitted");
+  return bits.join(" · ");
 }
 
 // Why an agent worktree cannot be removed right now, or null. Removal never forces: uncommitted changes and an open space block it.
