@@ -11,7 +11,8 @@
   "unpushed": null,
   "age_days": 1,
   "pr": null,
-  "stage": "empty"
+  "stage": "empty",
+  "subject": "Work in progress on TEST-123-a-test"
  },
  {
   "repo": "meat-proxy-cli",
@@ -25,7 +26,8 @@
   "unpushed": null,
   "age_days": 1,
   "pr": null,
-  "stage": "building"
+  "stage": "building",
+  "subject": "Work in progress on research/graphics-detection"
  },
  {
   "repo": "meat-proxy-cli",
@@ -39,7 +41,8 @@
   "unpushed": null,
   "age_days": 1,
   "pr": null,
-  "stage": "building"
+  "stage": "building",
+  "subject": "Work in progress on research/kitty-graphics-bubbletea"
  },
  {
   "repo": "meat-proxy-cli",
@@ -53,7 +56,8 @@
   "unpushed": null,
   "age_days": 1,
   "pr": null,
-  "stage": "building"
+  "stage": "building",
+  "subject": "Work in progress on prototype/tui-layout"
  },
  {
   "repo": "meat-proxy-cli",
@@ -76,7 +80,8 @@
    "checks": "NONE",
    "head": "63da75b86ff1471c4fc77dff728fbddbf777e6a9"
   },
-  "stage": "merged: safe to remove"
+  "stage": "merged: safe to remove",
+  "subject": "Merged: Scaffold module, package skeletons, stubs, fixtures and end-to-end test"
  },
  {
   "repo": "meat-proxy-cli",
@@ -99,7 +104,8 @@
    "checks": "NONE",
    "head": "3a3a096c9eea7efa2e77459ac7bb0e5bb60e6a63"
   },
-  "stage": "merged: safe to remove"
+  "stage": "merged: safe to remove",
+  "subject": "Merged: Add stock vocabulary Tell detector"
  },
  {
   "repo": "meat-proxy-cli",
@@ -122,7 +128,8 @@
    "checks": "NONE",
    "head": "bd727c6bd2f2cdb737900c7515df2de2c3e0878d"
   },
-  "stage": "PR: in review"
+  "stage": "PR: in review",
+  "subject": "Work in progress on ticket-11-eager-openers-tell"
  },
  {
   "repo": "meat-proxy-cli",
@@ -145,6 +152,7 @@
    "checks": "NONE",
    "head": "c092c3fe2de27733593a3bb9b57b5e7dc3f411e7"
   },
-  "stage": "PR: in review"
+  "stage": "PR: in review",
+  "subject": "Work in progress on ticket-12-assistant-closers-tell"
  }
 ]

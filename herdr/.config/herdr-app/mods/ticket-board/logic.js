@@ -45,7 +45,7 @@ export function buildRows({ board = [], ready = [], panes = [] }) {
       ticket: w.ticket && w.ticket !== "-" ? w.ticket : null, title: w.pr?.title ?? null, branch: w.branch ?? null,
       path: w.path, stage: w.stage, tone: info.tone, rank: info.rank, attention: info.attention,
       pr: w.pr ?? null, dirty: Boolean(w.dirty), unpushed: w.unpushed ?? null, ahead: w.ahead ?? 0,
-      ageDays: w.age_days ?? null, space,
+      ageDays: w.age_days ?? null, subject: w.subject ?? null, space,
     };
   });
   for (const set of ready) {
@@ -55,7 +55,7 @@ export function buildRows({ board = [], ready = [], panes = [] }) {
       rows.push({
         kind: "ready", key: `ready:${set.repo_path}:${t.id}`, repo: set.repo, repoPath: set.repo_path, jira: null,
         ticket: t.id, file: t.file ?? null, title: t.title ?? null, branch: null, path: null, stage: t.state, tone: info.tone,
-        rank: info.rank, attention: false, pr: null, dirty: false, unpushed: null, ahead: 0, ageDays: null,
+        rank: info.rank, attention: false, pr: null, dirty: false, unpushed: null, ahead: 0, ageDays: null, subject: null,
         space: null, on: t.on ?? null,
       });
     }
@@ -254,4 +254,17 @@ export function readable(color, bgs, toward, min = 4.5) {
     if (worst(col) >= min) return hex2(col);
   }
   return toward;
+}
+
+// The row's second line: the PR title when there is a PR; otherwise what the branch holds
+// ("1 commit ahead: Add stock vocabulary", plus "uncommitted changes" when dirty).
+export function subtitle(row) {
+  if (row.title) return row.title;
+  if (row.kind !== "worktree") return "";
+  const bits = [];
+  if (row.ahead > 0) bits.push(`${row.ahead} commit${row.ahead === 1 ? "" : "s"} ahead`);
+  if (row.dirty) bits.push("uncommitted changes");
+  const head = bits.join(", ");
+  if (!row.subject) return head;
+  return head ? `${head}: ${row.subject}` : row.subject;
 }

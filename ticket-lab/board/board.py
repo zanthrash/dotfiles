@@ -105,6 +105,7 @@ def facts(repo, wt, base):
     path, branch = wt["path"], wt.get("branch")
     _, st = run(["git", "-C", path, "status", "--porcelain"])
     _, ct = run(["git", "-C", path, "log", "-1", "--format=%ct"])
+    _, subject = run(["git", "-C", path, "log", "-1", "--format=%s"])
     rc, ahead = run(["git", "-C", path, "rev-list", "--count", f"origin/{base}..HEAD"])
     rc2, unp = run(["git", "-C", path, "rev-list", "--count", "@{u}..HEAD"])
     return {
@@ -113,6 +114,7 @@ def facts(repo, wt, base):
         "jira": ticket_parts(branch)[0], "ticket": ticket_key(branch), "dirty": bool(st),
         "ahead": int(ahead) if rc == 0 and ahead.isdigit() else 0,
         "unpushed": int(unp) if rc2 == 0 and unp.isdigit() else None,  # None: no upstream
+        "subject": subject,  # the last commit's subject line
         "age_days": int((time.time() - int(ct)) / 86400) if ct.isdigit() else None,
         "pr": None,
     }

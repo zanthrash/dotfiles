@@ -7,7 +7,7 @@ import { v_flex, h_flex, ScrollHandle } from "gpui-base";
 import { exec, theme, home, spaces, panes, run, closeOverlay, props, checking, notify } from "herdr";
 import {
   buildRows, attentionCount, repoChips, pickRepo, filterRepo, prLabel, actionsFor, agoLabel, ageLabel,
-  withSections, readable, keyCommand, moveSel, cycleRepo, ticketSlug, baseFor, parseCleanup,
+  withSections, subtitle, readable, keyCommand, moveSel, cycleRepo, ticketSlug, baseFor, parseCleanup,
 } from "./logic.js";
 
 const HOME = home();
@@ -276,7 +276,8 @@ export default class TicketBoard extends View {
           .child(h_flex().gap(8).items_center()
             .child(div().size(8).flex_none().rounded_full().bg(color))
             .child(stageText(r, color))
-            .child(div().flex_1().min_w(0).truncate().text_size(FONT.sub).text_color(t.dim).child(meta))));
+            .child(div().flex_1().min_w(0).truncate().text_size(FONT.sub).text_color(t.dim).child(meta)))
+          .when(!!subtitle(r), (el) => el.child(div().min_w(0).truncate().text_size(FONT.sub).text_color(t.dim).child(subtitle(r)))));
     };
     const wideLine = (r, i) => {
       const color = tone[r.tone] ?? t.dim;
@@ -290,7 +291,7 @@ export default class TicketBoard extends View {
           .child(div().truncate().text_size(FONT.body).text_color(color).child(r.stage)))
         .child(v_flex().flex_1().min_w(0).gap(1)
           .child(div().truncate().text_size(FONT.body).font_medium().text_color(t.foreground).child([r.jira, r.ticket ?? r.branch].filter(Boolean).join(" ") || "(no ticket)"))
-          .child(div().truncate().text_size(FONT.sub).text_color(t.dim).child([r.repo, r.title].filter(Boolean).join(" · "))))
+          .child(div().truncate().text_size(FONT.sub).text_color(t.dim).child([r.repo, subtitle(r)].filter(Boolean).join(" · "))))
         .child(div().w(COL.pr).flex_none().truncate().text_size(FONT.sub).text_color(t.muted ?? t.dim).child(prLabel(r.pr)))
         .child(div().w(COL.age).flex_none().text_size(FONT.sub).text_color(t.dim).child(ageLabel(r.ageDays)))
         .child(div().w(COL.space).flex_none().text_size(FONT.sub).text_color(r.space ? tone.good : t.dim).child(r.kind === "ready" ? "" : r.space ? "● open" : "○ none"));
