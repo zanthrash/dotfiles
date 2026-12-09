@@ -18,7 +18,11 @@ export const STAGES = {
   "stackable":               { rank: 7, tone: "dim",  attention: false },
 };
 const UNKNOWN = { rank: 6, tone: "dim", attention: false };
+export const AGENT_RANK = 8;
 export const stageInfo = (stage) => STAGES[stage] ?? UNKNOWN;
+
+// Worktrees an agent harness made (Claude Code's own and the factory plugin's), told apart by where they live.
+export const isAgentPath = (p) => /\/\.claude\/worktrees\/|\/factory\/worktrees\//.test(p ?? "");
 
 // The Herdr space whose terminals live in `path` (or below it), by pane cwd. Returns the space id or null.
 export function spaceFor(path, panes) {
@@ -38,9 +42,12 @@ const num = (s) => { const m = /(\d+)\s*$/.exec(s ?? ""); return m ? Number(m[1]
 // come from the ready sets (only `ready` and `stackable`; done, in-flight and waiting are not shown again).
 export function buildRows({ board = [], ready = [], panes = [] }) {
   const rows = board.map((w) => {
-    const info = stageInfo(w.stage);
+    // An agent worktree with no PR is not ticket work: it gets its own section and stays out of the badge.
+    const agent = isAgentPath(w.path) && !w.pr;
+    const info = agent ? { rank: AGENT_RANK, tone: "dim", attention: false } : stageInfo(w.stage);
     const space = spaceFor(w.path, panes);
     return {
+      agent,
       kind: "worktree", key: `wt:${w.path}`, repo: w.repo, repoPath: w.repo_path, jira: w.jira ?? null,
       ticket: w.ticket && w.ticket !== "-" ? w.ticket : null, title: w.pr?.title ?? null, branch: w.branch ?? null,
       path: w.path, stage: w.stage, tone: info.tone, rank: info.rank, attention: info.attention,
@@ -53,7 +60,7 @@ export function buildRows({ board = [], ready = [], panes = [] }) {
       if (t.state !== "ready" && t.state !== "stackable") continue;
       const info = stageInfo(t.state);
       rows.push({
-        kind: "ready", key: `ready:${set.repo_path}:${t.id}`, repo: set.repo, repoPath: set.repo_path, jira: null,
+        kind: "ready", agent: false, key: `ready:${set.repo_path}:${t.id}`, repo: set.repo, repoPath: set.repo_path, jira: null,
         ticket: t.id, file: t.file ?? null, title: t.title ?? null, branch: null, path: null, stage: t.state, tone: info.tone,
         rank: info.rank, attention: false, pr: null, dirty: false, unpushed: null, ahead: 0, ageDays: null, subject: null,
         space: null, on: t.on ?? null,
@@ -118,7 +125,7 @@ export function agoLabel(ms) {
 export const ageLabel = (days) => (days == null ? "" : days < 1 ? "<1d" : `${days}d`);
 
 // ---- sections: the list is one urgency order, cut into four labelled chunks ----
-export const sectionOf = (rank) => (rank === 0 ? "Needs you" : rank <= 2 ? "Finished: merge or clean up" : rank <= 6 ? "In flight" : "Ready to start");
+export const sectionOf = (rank) => (rank >= AGENT_RANK ? "Agent worktrees" : rank === 0 ? "Needs you" : rank <= 2 ? "Finished: merge or clean up" : rank <= 6 ? "In flight" : "Ready to start");
 
 // rows -> [{type:"section",label,count} | {type:"row",row,index}], where index is the row's position in `rows`.
 export function withSections(rows) {

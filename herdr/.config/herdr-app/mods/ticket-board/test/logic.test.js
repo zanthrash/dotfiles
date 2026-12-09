@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { stageInfo, spaceFor, buildRows, attentionCount, repoChips, pickRepo, filterRepo, prLabel, actionsFor, agoLabel, ageLabel, sectionOf, withSections, keyCommand, moveSel, cycleRepo, ticketSlug, baseFor, parseCleanup, contrast, readable, subtitle } from "../logic.js";
+import { stageInfo, spaceFor, buildRows, attentionCount, repoChips, pickRepo, filterRepo, prLabel, actionsFor, agoLabel, ageLabel, sectionOf, withSections, keyCommand, moveSel, cycleRepo, ticketSlug, baseFor, parseCleanup, contrast, readable, subtitle, isAgentPath, AGENT_RANK } from "../logic.js";
 
 const fx = (n) => JSON.parse(readFileSync(new URL(`./fixtures/${n}.json`, import.meta.url)));
 const wt = (o) => ({ repo: "r", repo_path: "/w/r", path: "/w/wt/" + (o.ticket ?? "x"), branch: "b", jira: null, ticket: "ticket-01", dirty: false, ahead: 0, unpushed: 0, age_days: 1, pr: null, stage: "building", ...o });
@@ -107,7 +107,7 @@ test("fixtures from a real run: the merged tickets want cleanup, ready tickets c
   assert.equal(attentionCount(rows), merged.length);
   const firstReady = rows.findIndex((r) => r.kind === "ready");
   assert.ok(firstReady > 0);
-  assert.ok(rows.slice(firstReady).every((r) => r.kind === "ready"));
+  assert.ok(rows.slice(firstReady).every((r) => r.kind === "ready" || r.agent)); // only agent worktrees may follow the ready rows
   assert.ok(rows.filter((r) => r.kind === "ready").every((r) => r.stage === "ready" || r.stage === "stackable"));
 });
 
@@ -244,4 +244,29 @@ test("subtitle: PR title wins; otherwise commits ahead, dirty flag and the last 
   assert.equal(subtitle(row({ ahead: 2, subject: null })), "2 commits ahead");
   const ready = buildRows({ ready: [{ repo: "r", repo_path: "/w/r", rows: [{ id: "ticket-03", title: "c", state: "ready" }] }] })[0];
   assert.equal(subtitle(ready), "c");
+});
+
+test("agent worktrees without a PR get their own last section and stay out of the badge", () => {
+  assert.ok(isAgentPath("/w/r/.claude/worktrees/agent-abc"));
+  assert.ok(isAgentPath("/Users/z/.local/share/factory/worktrees/repo-1/github-5-1"));
+  assert.ok(isAgentPath("/Users/z/.claude/plugins/data/factory/worktrees/repo/x"));
+  assert.ok(!isAgentPath("/w/.worktrees/r.ticket-11-x"));
+  assert.ok(!isAgentPath(null));
+  const board = [
+    wt({ ticket: "ticket-1", path: "/w/.worktrees/t1", stage: "building" }),
+    wt({ ticket: "-", path: "/w/r/.claude/worktrees/agent-a", stage: "building", branch: "research/x" }),
+    wt({ ticket: "-", path: "/w/r/.claude/worktrees/agent-b", stage: "stale", branch: "research/y" }),
+    wt({ ticket: "ticket-2", path: "/w/r/.claude/worktrees/agent-c", stage: "merged: safe to remove", pr: pr({ state: "MERGED" }) }),
+  ];
+  const ready = [{ repo: "r", repo_path: "/w/r", rows: [{ id: "ticket-9", title: "n", state: "ready" }] }];
+  const rows = buildRows({ board, ready });
+  assert.deepEqual(rows.filter((r) => r.agent).map((r) => r.branch), ["research/x", "research/y"]);
+  assert.ok(rows.filter((r) => r.agent).every((r) => r.rank === AGENT_RANK && !r.attention));
+  // a merged agent worktree has a PR: it keeps its normal place and still counts for cleanup
+  const merged = rows.find((r) => r.ticket === "ticket-2");
+  assert.ok(!merged.agent); assert.ok(merged.attention);
+  assert.deepEqual(rows.map((r) => r.kind === "ready" ? "ready" : r.agent ? "agent" : "ticket").filter((v, i, a) => a.indexOf(v) === i), ["ticket", "ready", "agent"]);
+  const secs = withSections(rows).filter((i) => i.type === "section");
+  assert.equal(secs.at(-1).label, "Agent worktrees"); assert.equal(secs.at(-1).count, 2);
+  assert.equal(attentionCount(rows), 1);
 });
