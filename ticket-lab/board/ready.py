@@ -115,6 +115,33 @@ def jira_ids(name):
     return m.group(1) if m else None
 
 
+def epics_file(repo):
+    """Where a repo's named epics are remembered: a local file in the shared .git dir (never committed, same for every worktree)."""
+    rc, out = run(["git", "-C", repo, "rev-parse", "--path-format=absolute", "--git-common-dir"])
+    return os.path.join(out if rc == 0 and out else os.path.join(repo, ".git"), "ticket-lab-epics")
+
+
+def read_epics(repo):
+    try:
+        return [l.strip() for l in open(epics_file(repo), encoding="utf-8") if EPIC_KEY.match(l.strip())]
+    except OSError:
+        return []
+
+
+def remember_epic(repo, key):
+    keys = read_epics(repo)
+    if key not in keys:
+        with open(epics_file(repo), "w", encoding="utf-8") as fh:
+            fh.write("\n".join(keys + [key]) + "\n")
+
+
+def forget_epics(repo):
+    try:
+        os.remove(epics_file(repo))
+    except OSError:
+        pass
+
+
 def jira_slug(key, title):
     """Branch name for a Jira ticket: KEY-short-words (leading [tags] dropped)."""
     words = re.sub(r"[^a-z0-9]+", "-", re.sub(r"\[[^\]]*\]", "", title).lower()).strip("-")
@@ -191,6 +218,8 @@ def fetch_epic(epic, get=http_get, cfg=None):
         issues += d.get("issues", [])
         page = d.get("nextPageToken")
         if d.get("isLast", True) or not page:
+            if not issues:   # a wrong token can answer 200 with nothing, so an empty epic is reported, never shown as "nothing to start"
+                sys.exit(f"ready: {epic} has no children visible to this token (wrong token, no access, or an empty epic)")
             return issues
 
 
@@ -243,18 +272,38 @@ def main(argv=None):
     ap = argparse.ArgumentParser(prog="ready")
     ap.add_argument("repo")
     ap.add_argument("--map")
-    ap.add_argument("--epic", metavar="KEY", help="Jira epic: its children and their Blocks links are the graph (read-only REST call; needs ~/.config/ticket-lab/jira.env)")
+    ap.add_argument("--epic", metavar="KEY", help="Jira epic: its children and their Blocks links are the graph (read-only REST call; needs ~/.config/ticket-lab/jira.env). Remembered for this repo, so plain 'ready REPO' and the board use it; '--epic done' forgets all")
     ap.add_argument("--json", action="store_true")
     ap.add_argument("--next", type=int, metavar="N", help="print only the first N tickets to start")
     a = ap.parse_args(argv)
     repo = os.path.abspath(os.path.expanduser(a.repo))
-    if a.epic:
-        tickets, active = jira_tickets(fetch_epic(a.epic))
-        keys = {t["id"] for t in tickets}
+    if a.epic == "done":
+        forget_epics(repo)
+        print("forgot the remembered epics for this repo")
+        return
+    named = [a.epic] if a.epic else read_epics(repo)   # ponytail: a repo with remembered epics ignores its .scratch map; both at once is not supported
+    if named:
+        try:
+            for k in named:
+                if not EPIC_KEY.match(k):
+                    sys.exit(f"ready: {k!r} is not a Jira key")
+            fetched = [(k, jira_tickets(fetch_epic(k))) for k in named]
+        except SystemExit as e:
+            if a.epic or not a.json:
+                raise
+            print(json.dumps({"error": str(e.code)}))   # the board shows this instead of silently dropping the epic's rows
+            return
+        for k in named:
+            remember_epic(repo, k)
         merged, inflight = git_facts(repo, default_branch(repo), jira_ids)
-        rows = classify(tickets, merged & keys, (inflight & keys) | active)
-        for r in rows:
-            r["slug"] = jira_slug(r["id"], r["title"])
+        rows = []
+        for k, (tickets, active) in fetched:
+            keys = {t["id"] for t in tickets}
+            part = classify(tickets, merged & keys, (inflight & keys) | active)
+            for r in part:
+                r["slug"] = jira_slug(r["id"], r["title"])
+                r["epic"] = k
+            rows += part
         if a.next is not None:
             rows = next_up(rows, a.next)
         print(json.dumps(rows, indent=2) if a.json else (render(rows) if rows else "nothing to start"))

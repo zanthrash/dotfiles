@@ -60,8 +60,8 @@ export function buildRows({ board = [], ready = [], panes = [] }) {
       if (t.state !== "ready" && t.state !== "stackable") continue;
       const info = stageInfo(t.state);
       rows.push({
-        kind: "ready", agent: false, key: `ready:${set.repo_path}:${t.id}`, repo: set.repo, repoPath: set.repo_path, jira: null,
-        ticket: t.id, file: t.file ?? null, title: t.title ?? null, branch: null, path: null, stage: t.state, tone: info.tone,
+        kind: "ready", agent: false, key: `ready:${set.repo_path}:${t.id}`, repo: set.repo, repoPath: set.repo_path, jira: t.slug ? t.id : null,
+        ticket: t.id, file: t.file ?? null, slug: t.slug ?? null, title: t.title ?? null, branch: null, path: null, stage: t.state, tone: info.tone,
         rank: info.rank, attention: false, pr: null, dirty: false, unpushed: null, ahead: 0, ageDays: null, subject: null,
         space: null, on: t.on ?? null,
       });
@@ -211,7 +211,9 @@ export function cycleRepo(chips, current, dir) {
 
 // ---- starting a ready ticket ----
 // "10-stock-vocabulary-tell.md" + ticket-10 -> "ticket-10-stock-vocabulary-tell"
-export function ticketSlug(id, file) {
+// A Jira row already carries its slug ("EMFTD-123-short-title", made by bin/ready).
+export function ticketSlug(id, file, slug) {
+  if (slug) return slug;
   const name = (file ?? "").replace(/\.md$/i, "").replace(/^\d+-/, "");
   return name ? `${id}-${name}` : id;
 }

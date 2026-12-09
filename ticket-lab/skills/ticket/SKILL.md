@@ -55,7 +55,7 @@ Done when the user has the intent, criteria, plan, ships-alone line and any spli
 
 Run in the main checkout of a repo with a `.scratch` map, or with `--epic KEY` for a Jira epic whose children are linked with Blocks (see README, "Jira epics"). For a repo that uses `bd`, say that `ready` does not support it yet and stop.
 
-1. `ready <repo> --next N --json` (add `--epic KEY` for Jira; the graph is read live and read-only, and a Jira ticket counts as done when its status is Done or its PR merged). Each row is `ready` (branch from the default branch) or `stackable` (branch from its one in-flight blocker; depth 2 at most). Waiting tickets stay out. Several maps: pass `--map`.
+1. `ready <repo> --next N --json` (add `--epic KEY` for Jira, which also remembers it for the repo; a plain `ready` then uses the remembered epics; the graph is read live and read-only, and a Jira ticket counts as done when its status is Done or its PR merged). Each row is `ready` (branch from the default branch) or `stackable` (branch from its one in-flight blocker; depth 2 at most). Waiting tickets stay out. Several maps: pass `--map`.
 2. For each ticket run **Understand** and **Plan** as a check on the ticket's own body: intent in a line, ships-alone line, size. One ticket is one worktree and one PR. A ticket that fails the check stops there with a split proposal, and the rest of the batch continues.
 3. Show the user one table: ticket, base, ships-alone line, size. Wait for one approval for the whole batch.
 4. For each approved ticket:

@@ -133,6 +133,8 @@ class Jira(unittest.TestCase):
         self.assertIn("parent+%3D+A-9", calls[0][0])
         self.assertIn("nextPageToken=p2", calls[1][0])
         with self.assertRaises(SystemExit):
+            ready.fetch_epic("A-9", get=lambda *a: {"issues": [], "isLast": True}, cfg=("u", "u", "t"))   # empty answer is an error
+        with self.assertRaises(SystemExit):
             ready.fetch_epic("a-9 OR 1=1", get=get, cfg=("u", "u", "t"))   # bad key never reaches JQL
 
     def test_config_file_and_perms(self):
@@ -147,6 +149,17 @@ class Jira(unittest.TestCase):
             self.assertEqual(ready.jira_config(p, environ={"JIRA_USERNAME": "other"})[1], "other")   # env wins
             with self.assertRaises(SystemExit):
                 ready.jira_config(os.path.join(d, "none"), environ={})
+
+    def test_remember_and_forget_epics(self):
+        with tempfile.TemporaryDirectory() as d:
+            subprocess.run(["git", "init", "-q", d], check=True)
+            self.assertEqual(ready.read_epics(d), [])
+            ready.remember_epic(d, "EMFTD-116"); ready.remember_epic(d, "EMFTD-116"); ready.remember_epic(d, "ABC-2")
+            self.assertEqual(ready.read_epics(d), ["EMFTD-116", "ABC-2"])   # no duplicates, order kept
+            self.assertTrue(os.path.isfile(os.path.join(d, ".git", "ticket-lab-epics")))
+            ready.forget_epics(d)
+            self.assertEqual(ready.read_epics(d), [])
+            ready.forget_epics(d)   # forgetting nothing is fine
 
     def test_branch_key(self):
         self.assertEqual(ready.jira_ids("EMFTD-123-move-x"), "EMFTD-123")

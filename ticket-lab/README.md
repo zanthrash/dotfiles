@@ -10,7 +10,7 @@ Helper agents for taking a ticket to a small, shippable PR, plus the tests that 
 
 ## Jira epics (`ready --epic`)
 
-For an engineering epic planned as many Jira tickets with "Blocks" links (example: EMFTD-116, 35 children), `ready` can run the same waves as a `.scratch` map. Decided 2026-12-09 after a grill session; the board part is not built yet (see "Not built").
+For an engineering epic planned as many Jira tickets with "Blocks" links (example: EMFTD-116, 35 children), `ready` can run the same waves as a `.scratch` map. Decided 2026-12-09 after a grill session.
 
 **Two Jira workflows this serves**
 1. *Product ticket.* You triage it: one PR, or split into local tickets (`.scratch` or beads) whose PRs roll up to the one Jira key. Needs no epic: `/ticket PROJ-123`, `/submit same`.
@@ -21,7 +21,10 @@ For an engineering epic planned as many Jira tickets with "Blocks" links (exampl
 ready ~/work/experience-marketplace --epic EMFTD-116 --next 6      # table of what to start
 ready <repo> --epic EMFTD-116 --json                               # rows carry `slug` (EMFTD-123-short-title)
 /ticket next 3 --epic EMFTD-116                                    # fan out worktrees, one agent each
+ready <repo> --epic done                                           # forget the remembered epics
 ```
+- **Remembering:** the first successful `--epic KEY` saves the key in `<repo>/.git/ticket-lab-epics` (local, never committed, shared by all worktrees of that repo; several epics allowed, one per line). From then on plain `ready <repo>`, `/ticket next N` and the board use it. `--epic done` forgets them all. A repo with remembered epics ignores its `.scratch` map.
+- **Board:** the epic's ready and stackable tickets appear under "Ready to start" like scratch ones; `Enter` starts one (branch `KEY-short-title`, `/ticket` reads the key from the branch). The Jira call runs on every 60s refresh (about a second). If Jira cannot be read (expired token, no access) the board shows the reason in its error line instead of dropping the rows.
 - States are the same as for scratch: `ready`, `stackable` (one unfinished blocker already in flight; stack depth 2, at most 3 per parent), `waiting`, `in-flight`, `done`.
 - **Graph:** the epic's children (`parent = KEY`) and their Jira "Blocks" links ("is blocked by"). Other link types are ignored.
 - **Done** means the Jira status is in the Done category, or a PR on a branch named `KEY-...` has merged. The tool never changes a Jira status.
@@ -46,7 +49,7 @@ ready <repo> --epic EMFTD-116 --json                               # rows carry 
 - Cost: the token. Jira text is untrusted, as everywhere else in this lab.
 
 **Not built / not verified**
-- The board's "Ready to start" for an epic, and remembering the named epic (planned: key stored in a local file under the repo's `.git/`, `--epic done` forgets it).
+- Nothing in the epic flow is run in the Herdr UI yet: the board code is unit-tested (`node --test`) and `ready` is checked live, but the popup/dock with an epic has not been looked at. After pulling, switch the layout away and back (`ctrl-shift-l`) to reload the mod.
 - `/ticket next N --epic`, the key-from-branch rule in `/submit`, and the Jira comment are written into the skills but have **not** been run in a real Claude session.
 - `ready` has run live on EMFTD-116 (about 7s end to end, mostly git and `gh`) and its parsing is unit-tested on Jira-shaped data; the REST paging is tested with a fake.
 

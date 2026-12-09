@@ -51,11 +51,13 @@ export default class TicketBoard extends View {
         const b = json(await sh('"$1/bin/board" --json', LAB));
         if (!b) throw new Error("bin/board --json gave no JSON (run ticket-lab/bin/doctor)");
         const repos = [...new Set(b.map((w) => w.repo_path))];
+        const bad = [];
         const sets = await Promise.all(repos.map(async (rp) => {
           const rows = json(await sh('"$1/bin/ready" "$2" --json', LAB, rp));
+          if (rows?.error) bad.push(`${rp.split("/").pop()}: ${rows.error.replace(/^ready: /, "")}`);   // a remembered Jira epic that cannot be read
           return Array.isArray(rows) ? { repo: rp.split("/").pop(), repo_path: rp, rows } : null;
         }));
-        this.board = b; this.ready = sets.filter(Boolean); this.at = Date.now(); this.err = null;
+        this.board = b; this.ready = sets.filter(Boolean); this.at = Date.now(); this.err = bad[0] ?? null;
       } catch (e) { this.err = e.message; }
       this.loading = false; cx.notify();
     });
@@ -171,7 +173,7 @@ export default class TicketBoard extends View {
 
   // ---- start a ready ticket (creates a local worktree and a Claude space; nothing is pushed) ----
   askStart(row, v, cx) {
-    const slug = ticketSlug(row.ticket, row.file);
+    const slug = ticketSlug(row.ticket, row.file, row.slug);
     this.working = true; this.say("Reading branches…");
     this.task(cx, async (cx) => {
       const d = json(await nodeCli(["branches", row.repoPath]));

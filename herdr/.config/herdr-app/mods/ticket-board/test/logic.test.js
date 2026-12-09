@@ -188,6 +188,14 @@ test("cycleRepo: all, then repos by chip order; stops at both ends", () => {
   assert.equal(cycleRepo(chips, "gone", 1), "a");
 });
 
+test("Jira ready rows: slug and key come from ready", () => {
+  const set = { repo: "r", repo_path: "/w/r", rows: [{ id: "EMFTD-123", title: "t", file: "", state: "ready", on: null, slug: "EMFTD-123-move-x" }] };
+  const [row] = buildRows({ board: [], ready: [set] });
+  assert.equal(row.jira, "EMFTD-123");
+  assert.equal(ticketSlug(row.ticket, row.file, row.slug), "EMFTD-123-move-x");
+  assert.equal(ticketSlug("ticket-10", "10-x.md", null), "ticket-10-x");   // scratch rows unchanged
+});
+
 test("ticketSlug and baseFor", () => {
   assert.equal(ticketSlug("ticket-10", "10-stock-vocabulary-tell.md"), "ticket-10-stock-vocabulary-tell");
   assert.equal(ticketSlug("ticket-10", null), "ticket-10");
