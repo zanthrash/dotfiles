@@ -297,3 +297,18 @@ test("keyCommand: a strict confirm (destructive) needs an explicit y; Enter does
   assert.equal(keyCommand(key("y"), { mode: "confirm", strict: true }).cmd, "confirm");
   assert.equal(keyCommand(key("n"), { mode: "confirm", strict: true }).cmd, "cancel");
 });
+
+test("keyCommand: real Herdr key events carry control characters in key_char for named keys; the name wins", () => {
+  const named = (key, ch) => ({ key, key_char: ch, modifiers: { shift: false, control: false, alt: false, platform: false, function: false } });
+  assert.equal(keyCommand(named("enter", "\n")).cmd, "enter");
+  assert.equal(keyCommand(named("escape", "\u001b")).cmd, "close");
+  assert.equal(keyCommand(named("down", undefined)).cmd, "down");
+  assert.equal(keyCommand(named("enter", "\n"), { mode: "confirm" }).cmd, "confirm");
+  assert.equal(keyCommand(named("enter", "\n"), { mode: "confirm", strict: true }).cmd, null);
+  assert.equal(keyCommand(named("escape", "\u001b"), { mode: "count" }).cmd, "cancel");
+  // printable keys still read from key_char: shift gives G, and a plain digit works in count mode
+  assert.equal(keyCommand(named("g", "G")).cmd, "bottom");
+  assert.deepEqual(keyCommand(named("3", "3"), { mode: "count" }), { cmd: "start-next", n: 3, pending: "" });
+  // ctrl-d arrives as key "d" with the control modifier
+  assert.equal(keyCommand({ key: "d", key_char: undefined, modifiers: { control: true } }).cmd, "half-down");
+});

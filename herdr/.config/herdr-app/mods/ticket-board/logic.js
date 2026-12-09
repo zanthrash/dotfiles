@@ -146,7 +146,9 @@ export function withSections(rows) {
 export function keyCommand(e, state = {}) {
   const mode = state.mode ?? "normal";
   const m = e.modifiers ?? {};
-  const k = e.key_char && e.key_char.length === 1 ? e.key_char : e.key;
+  // Named keys ("enter", "escape", "down") arrive with a control character in key_char ("\n", "\u001b"), so the name wins;
+  // a printable key ("j", "G", "?") is read from key_char, which carries the shift.
+  const k = e.key && e.key.length > 1 ? e.key : e.key_char && e.key_char.length === 1 ? e.key_char : e.key;
   const done = (cmd, extra = {}) => ({ cmd, pending: "", ...extra });
   if (mode === "count") {
     if (k === "escape" || k === "q") return done("cancel");
