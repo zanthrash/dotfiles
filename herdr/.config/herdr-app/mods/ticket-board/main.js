@@ -7,7 +7,7 @@ import { v_flex, h_flex, ScrollHandle } from "gpui-base";
 import { exec, theme, home, spaces, panes, run, closeOverlay, props, checking, notify } from "herdr";
 import {
   buildRows, attentionCount, repoChips, pickRepo, filterRepo, prLabel, actionsFor, agoLabel, ageLabel,
-  withSections, subtitle, removeBlocker, localOnlyCommits, readable, keyCommand, moveSel, cycleRepo, ticketSlug, baseFor, parseCleanup,
+  withSections, subtitle, removeBlocker, localOnlyCommits, cleanupChoice, readable, keyCommand, moveSel, cycleRepo, ticketSlug, baseFor, parseCleanup,
 } from "./logic.js";
 
 const HOME = home();
@@ -212,26 +212,34 @@ export default class TicketBoard extends View {
     this.task(cx, async (cx) => {
       const dry = await sh('"$1/bin/cleanup" --only "$2"', LAB, row.repo);
       const plan = parseCleanup(dry.stdout);
+      const pick = cleanupChoice(plan, row);
       this.working = false;
-      if (!plan.remove.length) {
+      if (!pick.total) {
         this.say(plan.skip.length ? `Nothing to remove. ${plan.skip[0].branch}: ${plan.skip[0].why}` : "Nothing to remove", true);
         cx.notify(); return;
       }
-      const blocked = row.space;
       this.note = null; this.mode = "confirm";
+      const b = pick.blocked;
       this.confirm = {
-        title: `Remove ${plan.remove.length} merged worktree${plan.remove.length === 1 ? "" : "s"} in ${row.repo}?`,
+        strict: Boolean(b), // ending a running agent needs an explicit y
+        warn: b ? `An agent is running in ${b.branch}'s space. Confirming closes that space and ends it.` : null,
+        title: `${b ? "Close the space and remove" : "Remove"} ${pick.total} merged worktree${pick.total === 1 ? "" : "s"} in ${row.repo}?`,
         lines: [
-          ...plan.remove.map((x) => `remove  ${x.branch}  ${x.pr}`),
-          ...plan.skip.map((x) => `skip  ${x.branch}  ${x.why}`),
-          ...(blocked ? ["This row's Claude space is still open: it will be closed first."] : []),
+          ...(b ? [`close   ${b.branch}  (its space, then the worktree)`] : []),
+          ...pick.remove.map((x) => `remove  ${x.branch}  ${x.pr}`),
+          ...pick.others.map((x) => `skip    ${x.branch}  ${x.why}`),
           "Remote branches are untouched.",
         ],
         yes: async (cx) => {
-          if (blocked) { run("space.close", { id: blocked, confirmed: true }); await cx.sleep(1500); }
+          if (b) {
+            run("space.close", { id: row.space, confirmed: true });
+            for (let i = 0; i < 20 && spaces().some((s) => s.id === row.space); i++) await cx.sleep(250);
+            await cx.sleep(1000); // let the agent's process exit before cleanup looks for it
+          }
           const r = await sh('"$1/bin/cleanup" --only "$2" --apply', LAB, row.repo);
           if (r.code !== 0) throw new Error((r.stderr || r.stdout).trim().split("\n").pop());
-          return `Removed ${plan.remove.length} in ${row.repo}`;
+          if (b && (await sh('test -e "$1"', row.path)).code === 0) throw new Error(`Closed the space, but ${b.branch} is still in use, so it was not removed. Try c again in a moment.`);
+          return `Removed ${pick.total} in ${row.repo}`;
         },
       };
       cx.notify();
@@ -371,6 +379,7 @@ export default class TicketBoard extends View {
     const panel = this.confirm
       ? v_flex().flex_none().gap(6).p(14).rounded(8).bg(t.raised).border_1().border_color(t.accent)
           .child(div().text_size(FONT.body).font_semibold().text_color(t.foreground).child(this.confirm.title))
+          .when(!!this.confirm.warn, (el) => el.child(div().text_size(FONT.sub).font_semibold().text_color(t.working).child("⚠ " + this.confirm.warn)))
           .children(this.confirm.lines.map((l) => div().truncate().text_size(FONT.sub).text_color(t.dim).child(l)))
           .child(h_flex().gap(16).pt(4).child(hint("y", "yes, do it")).child(hint("n", "cancel")))
       : this.note

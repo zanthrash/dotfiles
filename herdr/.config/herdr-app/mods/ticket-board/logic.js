@@ -293,3 +293,11 @@ export function localOnlyCommits(text) {
   const lines = (text ?? "").split("\n").map((l) => l.trim()).filter(Boolean);
   return { count: lines.length, lines };
 }
+
+// What `c` can do for a row, given the dry run. A worktree skipped only because "a running process is using it" whose Herdr
+// space is open can still be removed after that space is closed (the person confirms); anything else skipped stays skipped.
+export function cleanupChoice(plan, row) {
+  const running = (x) => /running process/i.test(x.why);
+  const blocked = row.space && row.branch ? plan.skip.find((x) => x.branch === row.branch && running(x)) ?? null : null;
+  return { remove: plan.remove, blocked, others: plan.skip.filter((x) => x !== blocked), total: plan.remove.length + (blocked ? 1 : 0) };
+}

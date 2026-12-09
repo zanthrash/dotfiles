@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { stageInfo, spaceFor, buildRows, attentionCount, repoChips, pickRepo, filterRepo, prLabel, actionsFor, agoLabel, ageLabel, sectionOf, withSections, keyCommand, moveSel, cycleRepo, ticketSlug, baseFor, parseCleanup, contrast, readable, subtitle, isAgentPath, AGENT_RANK, removeBlocker, localOnlyCommits } from "../logic.js";
+import { stageInfo, spaceFor, buildRows, attentionCount, repoChips, pickRepo, filterRepo, prLabel, actionsFor, agoLabel, ageLabel, sectionOf, withSections, keyCommand, moveSel, cycleRepo, ticketSlug, baseFor, parseCleanup, contrast, readable, subtitle, isAgentPath, AGENT_RANK, removeBlocker, localOnlyCommits, cleanupChoice } from "../logic.js";
 
 const fx = (n) => JSON.parse(readFileSync(new URL(`./fixtures/${n}.json`, import.meta.url)));
 const wt = (o) => ({ repo: "r", repo_path: "/w/r", path: "/w/wt/" + (o.ticket ?? "x"), branch: "b", jira: null, ticket: "ticket-01", dirty: false, ahead: 0, unpushed: 0, age_days: 1, pr: null, stage: "building", ...o });
@@ -311,4 +311,24 @@ test("keyCommand: real Herdr key events carry control characters in key_char for
   assert.deepEqual(keyCommand(named("3", "3"), { mode: "count" }), { cmd: "start-next", n: 3, pending: "" });
   // ctrl-d arrives as key "d" with the control modifier
   assert.equal(keyCommand({ key: "d", key_char: undefined, modifiers: { control: true } }).cmd, "half-down");
+});
+
+test("cleanupChoice: a worktree skipped for a running process whose space is open can be removed after closing it", () => {
+  const plan = parseCleanup(`  remove  r   ticket-09-a  #1  /p/9
+  skip    r   ticket-12-b  a running process is using it
+  skip    r   ticket-13-c  could not check for running processes
+  skip    r   ticket-14-d  uncommitted changes`);
+  const row = (o) => buildRows({ board: [wt({ branch: "ticket-12-b", path: "/p/12", ...o })], panes: o.space ? [{ space: "s1", cwd: "/p/12" }] : [] })[0];
+  const withSpace = cleanupChoice(plan, row({ space: true }));
+  assert.equal(withSpace.blocked.branch, "ticket-12-b");
+  assert.equal(withSpace.total, 2);
+  assert.deepEqual(withSpace.others.map((x) => x.branch), ["ticket-13-c", "ticket-14-d"]);
+  // no open space: the process is outside Herdr, so the board cannot close it: stays skipped
+  const noSpace = cleanupChoice(plan, row({}));
+  assert.equal(noSpace.blocked, null); assert.equal(noSpace.total, 1); assert.equal(noSpace.others.length, 3);
+  // skipped for another reason (dirty): never offered, even with a space open
+  const dirty = cleanupChoice(plan, { ...row({ space: true }), branch: "ticket-14-d" });
+  assert.equal(dirty.blocked, null);
+  // nothing to remove at all
+  assert.equal(cleanupChoice({ remove: [], skip: [] }, row({ space: true })).total, 0);
 });
