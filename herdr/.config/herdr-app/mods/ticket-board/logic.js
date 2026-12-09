@@ -103,7 +103,8 @@ export function actionsFor(row) {
   }
   const out = [{ id: row.space ? "focus-space" : "open-space", key: "enter", label: row.space ? "Go to space" : "Open space" }];
   if (row.pr?.url) out.push({ id: "open-pr", key: "o", label: "Open PR in browser" });
-  if (!row.pr && row.stage === "building") out.push({ id: "submit", key: "s", label: "Type /submit" });
+  if (!row.pr && !row.agent && row.stage === "building") out.push({ id: "submit", key: "s", label: "Type /submit" });
+  if (row.agent) out.push({ id: "remove-agent", key: "x", label: "Remove worktree (keeps branch)", needsConfirm: true });
   if (row.stage === "merged: safe to remove") {
     out.push(row.space
       ? { id: "close-then-clean", key: "c", label: "Close space, clean up merged", needsConfirm: true }
@@ -141,7 +142,7 @@ export function withSections(rows) {
 }
 
 // ---- vim keys ----
-// state: { mode: "normal" | "count" | "confirm", pending: "" | "g" }. Returns { cmd, n?, pending }; cmd null = ignore.
+// state: { mode: "normal" | "count" | "confirm", pending: "" | "g", strict?: true (confirm needs y, not Enter) }. Returns { cmd, n?, pending }; cmd null = ignore.
 export function keyCommand(e, state = {}) {
   const mode = state.mode ?? "normal";
   const m = e.modifiers ?? {};
@@ -152,7 +153,7 @@ export function keyCommand(e, state = {}) {
     return /^[1-9]$/.test(k) && !m.control ? done("start-next", { n: Number(k) }) : done(null);
   }
   if (mode === "confirm") {
-    if (k === "y" || k === "enter") return done("confirm");
+    if (k === "y" || (k === "enter" && !state.strict)) return done("confirm"); // strict: only an explicit y
     if (k === "n" || k === "q" || k === "escape") return done("cancel");
     return done(null);
   }
@@ -175,6 +176,7 @@ export function keyCommand(e, state = {}) {
     case "o": return done("open-pr");
     case "s": return done("submit");
     case "c": return done("clean");
+    case "x": return done("remove");
     case "n": return done("count");
     case "r": return done("refresh");
     case "?": return done("help");
@@ -274,4 +276,18 @@ export function subtitle(row) {
   const head = bits.join(", ");
   if (!row.subject) return head;
   return head ? `${head}: ${row.subject}` : row.subject;
+}
+
+// Why an agent worktree cannot be removed right now, or null. Removal never forces: uncommitted changes and an open space block it.
+export function removeBlocker(row) {
+  if (!row.agent) return "Not an agent worktree";
+  if (row.space) return "Close its space first (a session may be running in it)";
+  if (row.dirty) return "It has uncommitted changes: open it and commit or discard them first";
+  return null;
+}
+
+// `git log --oneline --not --remotes` output -> what exists only on this machine.
+export function localOnlyCommits(text) {
+  const lines = (text ?? "").split("\n").map((l) => l.trim()).filter(Boolean);
+  return { count: lines.length, lines };
 }

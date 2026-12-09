@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { stageInfo, spaceFor, buildRows, attentionCount, repoChips, pickRepo, filterRepo, prLabel, actionsFor, agoLabel, ageLabel, sectionOf, withSections, keyCommand, moveSel, cycleRepo, ticketSlug, baseFor, parseCleanup, contrast, readable, subtitle, isAgentPath, AGENT_RANK } from "../logic.js";
+import { stageInfo, spaceFor, buildRows, attentionCount, repoChips, pickRepo, filterRepo, prLabel, actionsFor, agoLabel, ageLabel, sectionOf, withSections, keyCommand, moveSel, cycleRepo, ticketSlug, baseFor, parseCleanup, contrast, readable, subtitle, isAgentPath, AGENT_RANK, removeBlocker, localOnlyCommits } from "../logic.js";
 
 const fx = (n) => JSON.parse(readFileSync(new URL(`./fixtures/${n}.json`, import.meta.url)));
 const wt = (o) => ({ repo: "r", repo_path: "/w/r", path: "/w/wt/" + (o.ticket ?? "x"), branch: "b", jira: null, ticket: "ticket-01", dirty: false, ahead: 0, unpushed: 0, age_days: 1, pr: null, stage: "building", ...o });
@@ -149,11 +149,11 @@ test("keyCommand: vim movement, gg needs two presses, G goes to the end", () => 
 });
 
 test("keyCommand: action keys, close keys, and chords with cmd/alt are ignored", () => {
-  for (const [k, cmd] of [["enter", "enter"], ["o", "open-pr"], ["s", "submit"], ["c", "clean"], ["n", "count"], ["r", "refresh"], ["?", "help"], ["q", "close"], ["escape", "close"]])
+  for (const [k, cmd] of [["enter", "enter"], ["o", "open-pr"], ["s", "submit"], ["c", "clean"], ["n", "count"], ["r", "refresh"], ["?", "help"], ["q", "close"], ["escape", "close"], ["x", "remove"]])
     assert.equal(keyCommand(key(k)).cmd, cmd, k);
   assert.equal(keyCommand(key("j", { alt: true })).cmd, null);
   assert.equal(keyCommand(key("j", { platform: true })).cmd, null);
-  assert.equal(keyCommand(key("x")).cmd, null);
+  assert.equal(keyCommand(key("z")).cmd, null);
 });
 
 test("keyCommand: count mode takes 1-9 only; confirm mode takes y / n; Esc backs out of both", () => {
@@ -269,4 +269,31 @@ test("agent worktrees without a PR get their own last section and stay out of th
   const secs = withSections(rows).filter((i) => i.type === "section");
   assert.equal(secs.at(-1).label, "Agent worktrees"); assert.equal(secs.at(-1).count, 2);
   assert.equal(attentionCount(rows), 1);
+});
+
+test("actionsFor: agent worktrees offer x (remove, keeps branch) after the default action; ticket rows do not", () => {
+  const rows = buildRows({ board: [wt({ ticket: "-", path: "/w/r/.claude/worktrees/agent-a", branch: "research/x", ahead: 1 }), wt({ ticket: "ticket-1", path: "/w/.worktrees/t1" })] });
+  const agent = rows.find((r) => r.agent), ticket = rows.find((r) => !r.agent);
+  assert.deepEqual(actionsFor(agent).map((a) => a.id), ["open-space", "remove-agent"]);
+  assert.ok(actionsFor(agent).at(-1).needsConfirm);
+  assert.ok(!actionsFor(ticket).some((a) => a.id === "remove-agent"));
+});
+
+test("removeBlocker: never forces; an open space or uncommitted changes block it", () => {
+  const row = (o, panes = []) => buildRows({ board: [wt({ ticket: "-", path: "/w/r/.claude/worktrees/agent-a", ...o })], panes })[0];
+  assert.equal(removeBlocker(row({})), null);
+  assert.match(removeBlocker(row({ dirty: true })), /uncommitted/);
+  assert.match(removeBlocker(row({}, [{ space: "s1", cwd: "/w/r/.claude/worktrees/agent-a" }])), /space/);
+  assert.match(removeBlocker(buildRows({ board: [wt({ path: "/w/.worktrees/t1" })] })[0]), /Not an agent/);
+});
+
+test("localOnlyCommits: counts the commits that exist on no remote", () => {
+  assert.deepEqual(localOnlyCommits("abc123 Add a thing\ndef456 Fix it\n"), { count: 2, lines: ["abc123 Add a thing", "def456 Fix it"] });
+  assert.deepEqual(localOnlyCommits(""), { count: 0, lines: [] });
+});
+
+test("keyCommand: a strict confirm (destructive) needs an explicit y; Enter does nothing", () => {
+  assert.equal(keyCommand(key("enter"), { mode: "confirm", strict: true }).cmd, null);
+  assert.equal(keyCommand(key("y"), { mode: "confirm", strict: true }).cmd, "confirm");
+  assert.equal(keyCommand(key("n"), { mode: "confirm", strict: true }).cmd, "cancel");
 });

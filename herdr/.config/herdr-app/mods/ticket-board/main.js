@@ -7,7 +7,7 @@ import { v_flex, h_flex, ScrollHandle } from "gpui-base";
 import { exec, theme, home, spaces, panes, run, closeOverlay, props, checking, notify } from "herdr";
 import {
   buildRows, attentionCount, repoChips, pickRepo, filterRepo, prLabel, actionsFor, agoLabel, ageLabel,
-  withSections, subtitle, readable, keyCommand, moveSel, cycleRepo, ticketSlug, baseFor, parseCleanup,
+  withSections, subtitle, removeBlocker, localOnlyCommits, readable, keyCommand, moveSel, cycleRepo, ticketSlug, baseFor, parseCleanup,
 } from "./logic.js";
 
 const HOME = home();
@@ -75,7 +75,7 @@ export default class TicketBoard extends View {
   // ---- keys ----
   key(e, cx) {
     const v = this.view();
-    const r = keyCommand(e, { mode: this.mode, pending: this.pending });
+    const r = keyCommand(e, { mode: this.mode, pending: this.pending, strict: Boolean(this.confirm?.strict) });
     this.pending = r.pending;
     if (this.working) return cx.notify();
     const cmd = r.cmd;
@@ -105,7 +105,7 @@ export default class TicketBoard extends View {
   // Row action by key. `enter` means the row's first action.
   act(row, cmd, v, cx) {
     const acts = actionsFor(row);
-    const want = cmd === "enter" ? acts[0] : acts.find((a) => a.key === ({ "open-pr": "o", submit: "s", clean: "c" }[cmd]));
+    const want = cmd === "enter" ? acts[0] : acts.find((a) => a.key === ({ "open-pr": "o", submit: "s", clean: "c", remove: "x" }[cmd]));
     if (!want) return this.say(`Not available for this row`, true);
     switch (want.id) {
       case "open-pr": if (/^https:\/\//.test(String(row.pr?.url))) exec("open", [row.pr.url]); break;
@@ -114,6 +114,7 @@ export default class TicketBoard extends View {
       case "submit": this.submit(row, cx); break;
       case "clean": case "close-then-clean": this.askClean(row, cx); break;
       case "start": this.askStart(row, v, cx); break;
+      case "remove-agent": this.askRemoveAgent(row, cx); break;
       default: this.say(`Not available: ${want.id}`, true);
     }
   }
@@ -219,11 +220,57 @@ export default class TicketBoard extends View {
     });
   }
 
+  // ---- remove an agent worktree: the folder only, the branch and its commits stay unless you also say so ----
+  askRemoveAgent(row, cx) {
+    const why = removeBlocker(row);
+    if (why) return this.say(why, true);
+    this.working = true; this.say("Checking what is only on this machine…");
+    cx.spawn(async (cx) => {
+      const log = await sh('git -C "$1" log --oneline -n 6 HEAD --not --remotes', row.path);
+      const local = localOnlyCommits(log.stdout);
+      this.working = false; this.note = null; this.mode = "confirm";
+      const name = row.branch ?? row.path;
+      this.confirm = {
+        title: `Remove the worktree for ${name}?`,
+        lines: [
+          ...(local.count ? [`${local.count}${local.count >= 6 ? "+" : ""} commit${local.count === 1 ? "" : "s"} exist only on this machine:`, ...local.lines.map((l) => `  ${l}`)] : ["No commits that exist only here."]),
+          "Only the folder is removed. The branch and its commits stay.",
+          row.path,
+        ],
+        yes: async () => {
+          await sh('git -C "$1" worktree unlock "$2" 2>/dev/null; true', row.repoPath, row.path); // the harness locks the worktrees it makes
+          const r = await sh('git -C "$1" worktree remove "$2"', row.repoPath, row.path);
+          if (r.code !== 0) throw new Error((r.stderr || r.stdout).trim().split("\n").pop() || "git worktree remove failed");
+          if (!row.branch) return `Removed ${name}`;
+          return {
+            msg: `Removed the worktree. Branch ${row.branch} is kept`,
+            next: {
+              strict: true,
+              title: `Also delete the branch ${row.branch}?`,
+              lines: [local.count ? `${local.count}${local.count >= 6 ? "+" : ""} commit${local.count === 1 ? "" : "s"} exist only on this machine and would be lost.` : "Its commits are on a remote, so nothing is lost.", "n keeps the branch. Enter does not confirm; press y."],
+              yes: async () => {
+                const d = await sh('git -C "$1" branch -D "$2"', row.repoPath, row.branch);
+                if (d.code !== 0) throw new Error((d.stderr || d.stdout).trim().split("\n").pop() || "git branch -D failed");
+                return `Deleted branch ${row.branch}`;
+              },
+            },
+          };
+        },
+      };
+      cx.notify();
+    });
+  }
+
   runConfirmed(cx) {
     const c = this.confirm; if (!c) return;
     this.mode = "normal"; this.confirm = null; this.working = true; this.say("Working…");
     cx.spawn(async (cx) => {
-      try { const msg = await c.yes(cx); this.say(msg); notify({ title: msg, level: "success" }); this.working = false; this.refresh(cx); }
+      try {
+        const out = await c.yes(cx);
+        const msg = typeof out === "string" ? out : out.msg;
+        this.say(msg); notify({ title: msg, level: "success" }); this.working = false; this.refresh(cx);
+        if (typeof out === "object" && out.next) { this.confirm = out.next; this.mode = "confirm"; } // e.g. then: delete the branch too?
+      }
       catch (e) { this.working = false; this.say(e.message, true); }
       cx.notify();
     });
@@ -318,7 +365,7 @@ export default class TicketBoard extends View {
           .child(h_flex().gap(24).flex_wrap()
             .child(v_flex().gap(4).child(hint("j k", "down, up")).child(hint("g g", "first row")).child(hint("G", "last row")).child(hint("ctrl-d u", "half a page")))
             .child(v_flex().gap(4).child(hint("h l", "previous, next repo")).child(hint("r", "refresh")).child(hint("q", "close")).child(hint("?", "this help")))
-            .child(v_flex().gap(4).child(hint("enter", "go to space, or start a ready ticket")).child(hint("o", "open the PR")).child(hint("s", "type /submit, you press Enter")).child(hint("c", "clean up merged worktrees")).child(hint("n", "start the next N tickets"))))
+            .child(v_flex().gap(4).child(hint("enter", "go to space, or start a ready ticket")).child(hint("o", "open the PR")).child(hint("s", "type /submit, you press Enter")).child(hint("c", "clean up merged worktrees")).child(hint("x", "remove an agent worktree")).child(hint("n", "start the next N tickets"))))
       : null;
 
     const acts = cur ? actionsFor(cur) : [];
