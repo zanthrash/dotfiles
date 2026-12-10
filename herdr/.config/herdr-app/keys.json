@@ -69,7 +69,7 @@
     "cmd-shift-n": "mod.open:worktree-creator",
     "cmd-shift-r": "mod.open:revive",
     "cmd-shift-t": "mod.open:ticket-board",
-    "cmd-;": "mod.open:agent-back"
+    "cmd-alt-b": "mod.open:agent-back"
   },
   "terminal": {
     "cmd-f": "terminal.search",

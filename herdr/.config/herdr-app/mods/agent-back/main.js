@@ -1,4 +1,4 @@
-// cmd-; -> jump back to the agent you were in before this one (the second entry of the sidebar's Recent list).
+// cmd-alt-b -> jump back to the agent you were in before this one (the second entry of the sidebar's Recent list).
 // Same shape as nav-left. The list is written by sheet-side-ranch/agents.js (shared + localStorage "agents.recent").
 import { View, div } from "gpui-kit";
 import { agents, checking, closeOverlay, props, run, shared } from "herdr";

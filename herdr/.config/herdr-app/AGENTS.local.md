@@ -132,5 +132,5 @@ Problem: moving between agents in many spaces, the one you just left sank into t
 Sidebar Agents list (priority sort only) now has a **Recent** group under Pinned: the last 5 agents you focused, in a fixed order
 (oldest agent first, so rows never jump and `cmd-]`/`cmd-[` keep walking one line). Blocked/done ones stay in it with their mark.
 Pinned agents are not repeated in it. The chips still filter it. MRU list: `agents.recent` (localStorage + shared), written by
-`agents.js` `touchRecent`. `cmd-;` (mod `agent-back`, palette "Back to previous agent") focuses the second MRU entry; press again to toggle back.
+`agents.js` `touchRecent`. `cmd-alt-b` (mod `agent-back`, palette "Back to previous agent") focuses the second MRU entry; press again to toggle back.
 Spaces pane NOT changed. Patched in `sheet-side-ranch/agents.js` (patch re-made with `herdr-setup/save`).
