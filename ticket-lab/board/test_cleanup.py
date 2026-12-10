@@ -22,13 +22,29 @@ class Verdict(unittest.TestCase):
         self.assertFalse(self.ok(row(pr=None))[0])
         self.assertFalse(self.ok(row(pr={**PR, "state": "OPEN"}))[0])
         self.assertFalse(self.ok(row(dirty=True))[0])
-        self.assertFalse(self.ok(row(unpushed=None))[0])      # no upstream: cannot prove it is pushed
-        self.assertFalse(self.ok(row(unpushed=2))[0])
+        self.assertFalse(self.ok(row(unpushed=None, head="zzz"))[0])   # no upstream and moved: cannot prove it is pushed
+        self.assertFalse(self.ok(row(unpushed=2, head="zzz"))[0])
         self.assertFalse(self.ok(row(head="zzz"))[0])         # commits added after the PR head
         self.assertFalse(self.ok(row(), stacked=True)[0])
         self.assertFalse(self.ok(row(), stacked=None)[0])     # unknown means unsafe
         self.assertFalse(self.ok(row(), busy=None)[0])
         self.assertFalse(self.ok(row(), busy={"/w/x/sub"})[0])
+
+    def test_no_upstream_is_fine_at_the_prs_final_commit(self):
+        # the tip is the merged PR's head, which GitHub has: an agent branch pushed without -u is safe to remove
+        self.assertTrue(self.ok(row(unpushed=None))[0])
+        self.assertTrue(self.ok(row(unpushed=2))[0])
+        self.assertFalse(self.ok(row(unpushed=None, dirty=True))[0])
+
+    def test_who_names_processes_in_the_worktree(self):
+        import subprocess as sp
+        p = sp.Popen(["sleep", "5"], cwd=tempfile.gettempdir())
+        try:
+            here = os.path.realpath(tempfile.gettempdir())
+            self.assertIn(f"sleep pid {p.pid}", cleanup.who({"path": here}, {here: [str(p.pid)]}))
+            self.assertEqual(cleanup.who({"path": "/nowhere"}, {here: [str(p.pid)]}), "")
+        finally:
+            p.kill(); p.wait()
 
     def test_busy_elsewhere_is_fine(self):
         self.assertTrue(self.ok(row(), busy={"/w/other"})[0])

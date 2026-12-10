@@ -245,7 +245,12 @@ export default class TicketBoard extends View {
           }
           const r = await sh('"$1/bin/cleanup" --only "$2" --apply', LAB, row.repo);
           if (r.code !== 0) throw new Error((r.stderr || r.stdout).trim().split("\n").pop());
-          if (b && (await sh('test -e "$1"', row.path)).code === 0) throw new Error(`Closed the space, but ${b.branch} is still in use, so it was not removed. Try c again in a moment.`);
+          // Still there: say why (re-run the dry run) instead of claiming it was removed.
+          for (const x of pick.remove.map((y) => ({ branch: y.branch, path: y.path })).concat(b ? [{ branch: b.branch, path: row.path }] : [])) {
+            if (!x.path || (await sh('test -e "$1"', x.path)).code !== 0) continue;
+            const why = parseCleanup((await sh('"$1/bin/cleanup" --only "$2"', LAB, row.repo)).stdout).skip.find((s) => s.branch === x.branch)?.why;
+            throw new Error(`${x.branch} was not removed: ${why ?? "unknown reason, run ticket-lab/bin/cleanup"}`);
+          }
           return `Removed ${pick.total} in ${row.repo}`;
         },
       };
@@ -351,7 +356,7 @@ export default class TicketBoard extends View {
         .child(div().w(4).h(34).flex_none().rounded_full().bg(on ? color : t.surface))
         .child(v_flex().flex_1().min_w(0).gap(1)
           .child(h_flex().gap(8).items_center()
-            .child(div().flex_1().min_w(0).truncate().text_size(FONT.body).font_medium().text_color(t.foreground).child([r.jira, r.ticket ?? r.branch].filter(Boolean).join(" ") || "(no ticket)"))
+            .child(div().flex_1().min_w(0).truncate().text_size(FONT.body).font_medium().text_color(t.foreground).child([...new Set([r.jira, r.ticket ?? r.branch].filter(Boolean))].join(" ") || "(no ticket)"))
             .child(div().flex_none().text_size(FONT.sub).text_color(r.space ? tone.good : t.dim).child(r.kind === "ready" ? "" : r.space ? "● open" : "○ none")))
           .child(h_flex().gap(8).items_center()
             .child(div().size(8).flex_none().rounded_full().bg(color))
@@ -371,7 +376,7 @@ export default class TicketBoard extends View {
           .child(div().truncate().text_size(FONT.body).text_color(color).child(r.stage)))
         .child(v_flex().flex_1().min_w(0).gap(3)
           .child(h_flex().gap(10).items_center().min_w(0)
-            .child(div().min_w(0).truncate().text_size(FONT.body).font_medium().text_color(t.foreground).child([r.jira, r.ticket ?? r.branch].filter(Boolean).join(" ") || "(no ticket)"))
+            .child(div().min_w(0).truncate().text_size(FONT.body).font_medium().text_color(t.foreground).child([...new Set([r.jira, r.ticket ?? r.branch].filter(Boolean))].join(" ") || "(no ticket)"))
             .child(div().flex_none().h(22).px(8).flex().items_center().rounded(11).border_1().border_color(t.border).text_size(FONT.sub).text_color(t.dim).child(r.repo)))
           .when(!!subtitle(r), (el) => el.child(div().truncate().text_size(FONT.sub).text_color(t.dim).child(subtitle(r)))))
         .child(div().w(COL.pr).flex_none().truncate().text_size(FONT.sub).text_color(t.muted ?? t.dim).child(prLabel(r.pr) || changeLabel(r)))

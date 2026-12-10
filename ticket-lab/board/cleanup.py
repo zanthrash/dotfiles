@@ -15,9 +15,33 @@ from board import run
 
 
 def busy_paths():
-    """Directories that live processes use as their working directory."""
-    rc, out = run(["lsof", "-d", "cwd", "-Fn"], timeout=60)
-    return {os.path.realpath(l[1:]) for l in out.split("\n") if l.startswith("n/")} if rc in (0, 1) else None
+    """{directory: [pids]} of live processes' working directories, or None when lsof fails."""
+    rc, out = run(["lsof", "-d", "cwd", "-Fpn"], timeout=60)
+    if rc not in (0, 1):
+        return None
+    busy, pid = {}, None
+    for l in out.split("\n"):
+        if l.startswith("p"):
+            pid = l[1:]
+        elif l.startswith("n/"):
+            busy.setdefault(os.path.realpath(l[1:]), []).append(pid)
+    return busy
+
+
+def who(row, busy, limit=4):
+    """'claude pid 93184, node pid 65378' for the processes inside the row's worktree (names via ps)."""
+    path = os.path.realpath(row["path"])
+    pids = [p for d, ps in (busy or {}).items() if d == path or d.startswith(path + os.sep) for p in ps][:40]
+    seen, out = set(), []
+    for p in pids:
+        _, name = run(["ps", "-o", "command=", "-p", p])
+        words = name.split()
+        label = os.path.basename(words[0]) if words else "?"
+        if label == "node" and len(words) > 1 and "/" in words[1]:   # name the tool, not the interpreter: nx, vitest...
+            label = os.path.basename(words[1])
+        if label not in seen:
+            seen.add(label); out.append(f"{label} pid {p}")
+    return ", ".join(out[:limit]) + (f" (+{len(out) - limit} more)" if len(out) > limit else "")
 
 
 def stacked_on(row):
@@ -40,11 +64,13 @@ def verdict(row, busy, stacked):
         return False, f"PR {pr['state'].lower()}"
     if row["dirty"]:
         return False, "uncommitted changes"
-    if row["unpushed"] is None:
-        return False, "no upstream branch"
-    if row["unpushed"] > 0:
-        return False, "unpushed commits"
-    if not pr.get("head") or row["head"] != pr["head"]:
+    # A tip equal to the merged PR's final commit is already on GitHub, so no upstream or unpushed count can matter.
+    at_pr_head = bool(pr.get("head")) and row["head"] == pr["head"]
+    if not at_pr_head:
+        if row["unpushed"] is None:
+            return False, "no upstream branch, and it moved since the PR's final commit"
+        if row["unpushed"] > 0:
+            return False, "unpushed commits"
         return False, "branch moved since the PR's final commit"
     if stacked is None:
         return False, "could not check for stacked PRs"
@@ -92,7 +118,7 @@ def main(argv=None):
         print(f"  remove  {r['repo']:<18} {r['branch']:<40} #{r['pr']['number']}  {r['path']}")
     for why, rs in skipped.items():
         for r in rs:
-            print(f"  skip    {r['repo']:<18} {r['branch']:<40} {why}")
+            print(f"  skip    {r['repo']:<18} {r['branch']:<40} {why}" + (f": {who(r, busy)}" if why == "a running process is using it" else ""))
     if not a.apply:
         print("\nRe-run with --apply to remove the lines marked 'remove'." + (" Remote branches are untouched." if not a.remote else ""))
         return 0
