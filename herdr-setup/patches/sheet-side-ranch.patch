@@ -25,7 +25,23 @@ diff '--color=never' -ruN a/agents.js b/agents.js
  
  // Keep the same title rules as the shipped Agents list.
  const clean = s => (s ?? "").replace(/^(?:\[ [!.] \] |[✋⏳]\uFE0F?(?=\s)|(?!(?:\p{Emoji}\uFE0F|[#*]\u20E3))[^\p{L}\p{N}\p{Ps}\p{Pi}\p{Emoji_Presentation}])+/u, "").trim();
-@@ -90,6 +101,15 @@
+@@ -77,9 +88,15 @@
+ }
+ const saveHelperChoices = choices => localStorage.setItem("helpers.folded", JSON.stringify(choices));
+ 
++// ranch: the agents you were last in, most recent first. Shown as a "Recent" group so an agent you just
++// left does not sink into the Idle list; the second entry is what the agent-back key jumps to.
++const RECENT_MAX = 5;
++
+ export class AgentList {
+   constructor(cx, persist) {
+     this.persist = persist;
++    try { this.recent = JSON.parse(localStorage.getItem("agents.recent") ?? "[]"); } catch { this.recent = []; }
++    if (!Array.isArray(this.recent)) this.recent = [];
+     this.idleOpen = localStorage.getItem("idle.open") === "true";
+     this.folded = new Set();
+     this.pendingPins = new Map();
+@@ -90,6 +107,15 @@
      if (!this.changed || typeof this.changed !== "object" || Array.isArray(this.changed)) this.changed = {};
  
      if (persist) cx.timer.every(30000, cx => { if (window()?.visible && agents().length) cx.notify(); });
@@ -41,7 +57,24 @@ diff '--color=never' -ruN a/agents.js b/agents.js
    }
  
    restorePins(all) {
-@@ -191,6 +211,8 @@
+@@ -159,6 +185,16 @@
+     });
+   }
+ 
++  // Called from rows(): the focused agent goes to the front, dead agents drop out, the list is shared with agent-back.
++  touchRecent(list) {
++    const live = new Set(list.map(a => a.address));
++    const here = list.find(a => a.focused)?.address;
++    const next = [here, ...this.recent].filter((a, i, all) => a && live.has(a) && all.indexOf(a) === i).slice(0, RECENT_MAX + 1);
++    if (next.join() === this.recent.join()) return;
++    this.recent = next;
++    if (this.persist) { localStorage.setItem("agents.recent", JSON.stringify(next)); setShared("agents.recent", next); }
++  }
++
+   track(list, now) {
+     let dirty = false;
+     for (const a of list) {
+@@ -191,6 +227,8 @@
        cx.notify();
      };
      const duration = age(now - this.changed[a.address].at);
@@ -50,7 +83,7 @@ diff '--color=never' -ruN a/agents.js b/agents.js
      const machine = a.address.includes("/") ? a.address.split("/")[0] : null;
      const pic = appIcon(a.program, 15, t);
      const full = byPriority || a.pinned;
-@@ -228,6 +250,16 @@
+@@ -228,6 +266,16 @@
              this.togglePin(a, cx);
            })
            .child(svg(`mods/workspace-chrome/${a.pinned ? "pin-off" : "pin"}.svg`).size(13))))
@@ -67,8 +100,11 @@ diff '--color=never' -ruN a/agents.js b/agents.js
        .when(this.hovered !== a.address, el => el.child(div().flex_none().text_size(11.5).text_color(t.dim).child(duration)))
        .child(mark(t, a.status, byPriority && !a.pinned));
    }
-@@ -280,11 +312,19 @@
+@@ -278,15 +326,29 @@
+       .reduce((top, next) => urgency(next) > urgency(top) ? next : top, null);
+     const now = Date.now();
      this.track(list, now);
++    this.touchRecent(list);
      const top = list.filter(a => rail || a.pinned || !nested.has(a.address)).map(a => ({ agent: a, state: status(a) }));
      const byPriority = !groupedBySpace();
 +    // ranch: with the Idle chip on, the agent that has waited longest comes first.
@@ -86,11 +122,27 @@ diff '--color=never' -ruN a/agents.js b/agents.js
 +    const wanted = filterOf();
 +    const shownTop = wanted === "all" ? top : top.filter(item => item.state === wanted);
 +    const pinned = shownTop.filter(item => item.agent.pinned);
-+    const rest = shownTop.filter(item => !item.agent.pinned);
++    // ranch: Recent holds the last few agents you were in (not pinned ones), in a fixed order (oldest agent first)
++    // so rows do not jump as you move and agent.next/prev keep walking the same line.
++    const recentSet = new Set(byPriority ? this.recent.slice(0, RECENT_MAX) : []);
++    const recent = shownTop.filter(item => !item.agent.pinned && recentSet.has(item.agent.address))
++      .sort((a, b) => a.agent.seq - b.agent.seq);
++    const rest = shownTop.filter(item => !item.agent.pinned && !recentSet.has(item.agent.address));
  
-     const ordered = [...pinned, ...rest];
+-    const ordered = [...pinned, ...rest];
++    const ordered = [...pinned, ...recent, ...rest];
      setAgentOrder(ordered.map(({ agent }) => agent.address));
-@@ -307,7 +347,7 @@
+     // A fixed cell centered in the rail: the rail is wider where window buttons sit above it.
+     if (rail) return ordered.map(({ agent: a }, i) => h_flex().flex_none().justify_center().child(h_flex().id(`agent-${a.address}`).w(36).h(26).px(1).gap(3)
+@@ -298,6 +360,7 @@
+     const titles = labelsFor(ordered.map(({ agent }) => agent));
+     const shown = focused()?.agent;
+     const groups = pinned.length ? [{ id: "pinned", label: "Pinned", members: pinned }] : [];
++    if (recent.length) groups.push({ id: "recent", label: "Recent", members: recent, state: "recent" });
+     for (const item of rest) {
+       const { agent, state } = item;
+       const section = state ?? "idle";
+@@ -307,7 +370,7 @@
      }
      return groups.flatMap(({ id, label, members, state }) => {
        const idle = state === "idle";
@@ -228,6 +280,42 @@ diff '--color=never' -ruN a/ctx.js b/ctx.js
 +export const zoneOf = n => (n >= CTX_HOT ? "red" : n >= CTX_WARN ? "amber" : "green");
 +// Zone -> theme color. Green is ansi2, amber the "working" color, red the "blocked" color.
 +export const zoneColor = (t, z) => (z === "red" ? t.blocked : z === "amber" ? t.working : t.ansi2 ?? t.done);
+diff '--color=never' -ruN a/jsconfig.json b/jsconfig.json
+--- a/jsconfig.json
++++ b/jsconfig.json
+@@ -0,0 +1,32 @@
++{
++  "// why": [
++    "Written once by gpui-shell, then yours: an existing jsconfig.json or",
++    "tsconfig.json is never replaced, and this file is not rewritten.",
++    "",
++    "`moduleResolution` is how a bare specifier is answered. Left to be",
++    "inferred it can still land on the resolution that never looks in",
++    "node_modules, and a Git dependency the runtime resolves fine is",
++    "underlined as a module the editor cannot find.",
++    "",
++    "`lib` decides which globals exist. The default hands a script the",
++    "browser's — a `console`, a `localStorage`, a `Window` this runtime does",
++    "not have — and their declarations collide with the ones gpui-kit.d.ts makes,",
++    "so the file describing the API is itself reported as the error.",
++    "",
++    "`strictNullChecks` is off, and this one is the runtime's shape rather than",
++    "a preference. A view assigns its state in `init`, which TypeScript cannot",
++    "see as definite assignment the way it sees a constructor, so every field",
++    "would read as possibly-undefined and every use would want a `?.` that",
++    "means nothing at run time. Turning it on would buy noise, not safety."
++  ],
++  "compilerOptions": {
++    "target": "ES2022",
++    "module": "ES2022",
++    "moduleResolution": "bundler",
++    "lib": ["ES2022"],
++    "checkJs": true,
++    "strict": true,
++    "strictNullChecks": false,
++    "noEmit": true
++  }
++}
 diff '--color=never' -ruN a/main.js b/main.js
 --- a/main.js
 +++ b/main.js
@@ -241,16 +329,21 @@ diff '--color=never' -ruN a/main.js b/main.js
  import { SidebarMenu, formatShortcut, icon } from "./menus.js";
  import { SpaceList } from "./spaces.js";
  import { SIDEBAR, DEFAULT_SIDEBAR_WIDTH, expanded, findNode, sidebarMode, rememberWidth, toggleSidebar } from "./sidebar.js";
-@@ -71,7 +71,7 @@
+@@ -71,11 +71,10 @@
    footer(t, narrow) {
      const machine = spaces().find(s => s.active)?.machine ?? null;
      const label = machine ?? "This computer";
 -    const openMachines = () => openOverlay({ mod: "sheet-side", kind: "popup", width: 220, height: 320,
 +    const openMachines = () => openOverlay({ mod: "sheet-side-ranch", kind: "popup", width: 220, height: 320,
        props: { menu: "machines" } });
+-    const { app, mode } = updates();
      const settings = this.button(t, "sheet-settings", "settings", "Settings", () => run("app.settings"))
-       .relative().when(Boolean(updates().app.ready), el => el.child(div().absolute().top(3).right(3).size(5).rounded_full().bg(t.accent)));
-@@ -133,13 +133,28 @@
+-      .relative().when(Boolean(app.ready || (app.available && !(mode === "auto" && app.downloading))), el => el.child(div().absolute().top(3).right(3).size(5).rounded_full().bg(t.accent)));
++      .relative().when(Boolean(updates().app.ready), el => el.child(div().absolute().top(3).right(3).size(5).rounded_full().bg(t.accent)));
+     if (narrow) return h_flex().size_full().items_center().justify_center()
+       .child(this.button(t, "sheet-machines", machine ? "server" : "monitor", label, openMachines).w(22))
+       .child(settings.w(22));
+@@ -134,13 +133,28 @@
      const sort = this.button(t, "sheet-agent-sort", grouped ? "layers" : "clock",
        `Sort agents: ${grouped ? "Grouped by space" : "Priority"}`,
        () => openOverlay({ mod: "agents", kind: "popup", width: 200, height: 140, props: { sortMenu: true } }));

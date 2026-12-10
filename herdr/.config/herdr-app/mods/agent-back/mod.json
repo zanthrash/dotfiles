@@ -1,0 +1,8 @@
+{
+  "place": "none",
+  "title": "agent back",
+  "overlay": { "kind": "popup", "at": "top", "width": 1, "height": 1, "frame": "none" },
+  "palette": [
+    { "title": "Back to previous agent", "command": "mod.open", "args": { "name": "agent-back" }, "group": "Views", "words": "agent previous last recent switch back" }
+  ]
+}

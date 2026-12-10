@@ -68,7 +68,8 @@
     "cmd-shift-g": "mod.open:pr-hub-go",
     "cmd-shift-n": "mod.open:worktree-creator",
     "cmd-shift-r": "mod.open:revive",
-    "cmd-shift-t": "mod.open:ticket-board"
+    "cmd-shift-t": "mod.open:ticket-board",
+    "cmd-;": "mod.open:agent-back"
   },
   "terminal": {
     "cmd-f": "terminal.search",
