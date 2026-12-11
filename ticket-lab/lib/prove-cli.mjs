@@ -5,7 +5,7 @@ import path from "node:path";
 import { markNotApplicable, parseProfile, preflight, prove, repoRoot } from "./prove.mjs";
 
 const [wt0, ...rest] = process.argv.slice(2);
-if (!wt0) { console.error("usage: prove <worktree> --routes /a,/b [--expect /a=text] [--baseline main-result.json] [--preflight]"); process.exit(2); }
+if (!wt0) { console.error("usage: prove <worktree> --routes /a,/b [--expect /a=text] [--baseline main-result.json] [--login-as fixtures/seller-navigation:userWithConsignments] [--preflight]"); process.exit(2); }
 const wt = path.resolve(wt0);
 const arg = (n) => { const i = rest.indexOf(n); return i < 0 ? null : rest[i + 1]; };
 const profFile = path.join(os.homedir(), ".config/ticket-lab/repos", path.basename(repoRoot(wt)) + ".md");
@@ -26,7 +26,7 @@ const expects = Object.fromEntries(rest.flatMap((a, i) => (a === "--expect" ? [r
 // --baseline <result.json from a run on main>: page errors main already shows are ignored. Copy the file first: prove wipes .ticket/proof.
 const bf = arg("--baseline");
 const known = bf ? [...new Set(JSON.parse(fs.readFileSync(bf, "utf8")).routes.flatMap((x) => x.pageErrors ?? []))] : [];
-const r = await prove({ wt, routes, expects, known, profile });
+const r = await prove({ wt, routes, expects, known, loginAs: arg("--login-as"), profile });
 console.log(r.status === "proven" ? "PROVEN in the real app" : "NOT PROVEN: " + r.reason);
 for (const x of r.routes) console.log("  " + (x.ok ? "ok " : "BAD") + " " + x.route + "  " + (x.status ?? "-") + "  " + (x.ok ? x.finalUrl ?? "" : x.why));
 console.log("evidence: " + path.join(wt, ".ticket/proof"));

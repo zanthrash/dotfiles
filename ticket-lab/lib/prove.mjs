@@ -52,7 +52,13 @@ export function summarize({ routes, routeData, failure, output, known = [] }) {
   return { status: "proven", reason: "", routes: rows };
 }
 
-export const routeSpec = ({ routes, expects = {}, outDir }) => String.raw`import { test } from "../fixtures/test";
+export const LOGIN_AS = /^[\w./-]+:\w+$/; // "fixtures/seller-navigation:userWithConsignments": a repo fixture with emailMap + password
+export const routeSpec = ({ routes, expects = {}, outDir, loginAs = null }) => {
+  if (loginAs && !LOGIN_AS.test(loginAs)) throw new Error("bad --login-as: " + loginAs);
+  const [loginMod, loginName] = loginAs ? loginAs.split(":") : [];
+  return String.raw`import { test } from "../fixtures/test";${loginAs ? `
+import { customSignIn_selectRegionLanguageAndUpdateStorageState } from "./setup/custom-log-in-setup";
+import { ${loginName} as LOGIN } from "../${loginMod}";` : ""}
 import { expect } from "@playwright/test";
 import { isBlockedAdTagUrl } from "../../playwright.config";
 import fs from "fs";
@@ -68,7 +74,8 @@ test.describe("ticket proof @local", () => {
       page.on("console", (m) => { if (m.type() === "error" && !isBlockedAdTagUrl(m.location().url)) consoleErrors.push(m.text().slice(0, 300)); });
       page.on("pageerror", (e) => pageErrors.push(String(e).slice(0, 300)));
       let status: number | null = null; let expectMissing: string | null = null;
-      try {
+      try {${loginAs ? `
+        await customSignIn_selectRegionLanguageAndUpdateStorageState(page, LOGIN.emailMap, LOGIN.password, test.info().project.name);` : ""}
         const resp = await page.goto(route, { waitUntil: "domcontentloaded" });
         status = resp ? resp.status() : null;
         await page.waitForLoadState("load").catch(() => {});
@@ -91,6 +98,7 @@ test.describe("ticket proof @local", () => {
   });
 });
 `;
+};
 
 // ---- impure ----
 const sh = (cmd, args, opts = {}) => spawnSync(cmd, args, { encoding: "utf8", ...opts });
@@ -153,7 +161,7 @@ async function takeLock(maxWaitMs) {
   }
 }
 
-export async function prove({ wt, routes, expects = {}, known = [], profile, readyTimeoutMs = 240000, lockWaitMs = 20 * 60000 }) {
+export async function prove({ wt, routes, expects = {}, known = [], loginAs = null, profile, readyTimeoutMs = 240000, lockWaitMs = 20 * 60000 }) {
   const out = path.join(wt, ".ticket", "proof");
   fs.rmSync(out, { recursive: true, force: true }); fs.mkdirSync(out, { recursive: true });
   const write = (r) => { r = { ...r, fingerprint: fingerprint(wt) }; fs.writeFileSync(path.join(out, "result.json"), JSON.stringify(r, null, 1)); return r; };
@@ -186,7 +194,7 @@ export async function prove({ wt, routes, expects = {}, known = [], profile, rea
     const ex = sh("git", ["-C", wt, "rev-parse", "--git-path", "info/exclude"]).stdout.trim();
     const exAbs = path.isAbsolute(ex) ? ex : path.join(wt, ex);
     if (!fs.readFileSync(exAbs, "utf8").includes(specRel)) fs.appendFileSync(exAbs, "\n" + specRel + "\n.ticket/\n");
-    fs.writeFileSync(specAbs, routeSpec({ routes, expects, outDir: out }));
+    fs.writeFileSync(specAbs, routeSpec({ routes, expects, outDir: out, loginAs }));
     let output;
     try {
       const [pc, ...pa] = wrap("npx playwright test " + specRel + " --project=" + (profile.project ?? "desktop-chrome") + " --reporter=line --retries=0");
