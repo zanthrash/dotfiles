@@ -36,6 +36,7 @@ Recommend from the evidence you hold. Keys: `same` when `last-key` returns one a
 2. Base: `submit-tools base <worktree>` returns `{base, parent}`. `parent` set means this PR stacks on that ticket's branch.
 3. Run the repo's own checks (tests, build, lint, found in `package.json`, `Makefile`, `go.mod` and friends).
 4. Run the `intent-validator` and `code-reviewer` agents (in-session subagents, never `claude -p`) with the ticket and that base. When one is not available, say so and ask the user whether to go on. Skip a re-run when `.ticket/<slug>.md` records PASS on the current HEAD.
+4a. Review profile: if `~/.config/ticket-lab/repos/<repo folder>-review.md` exists, the ticket file must show the self-review lines. Missing: do it now and fix findings before the push. Put the rules you checked in the PR body so the reviewer sees what was already covered.
 4b. Proof: `.ticket/proof/result.json` must say `proven` (or `n/a` with a reason, risk none only) for the current code: its `fingerprint` must equal the current one (`bin/prove` writes it; a later edit makes it stale) (`bin/prove`, see the repo profile in `~/.config/ticket-lab/repos/`). Missing: run it now with the routes on the ticket file's `Proof: routes` line (none recorded: pick them as the ticket skill says, never stall to ask). `not-proven` stops auto-push: write an `access` or `decision` card with the reason.
 5. Size: `git diff --shortstat <base>...HEAD`. The goal is about 300 changed lines, not counting generated files (lockfiles, `go.sum`) and fixtures. It is a goal, not a cap.
 
