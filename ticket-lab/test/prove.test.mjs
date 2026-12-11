@@ -21,8 +21,13 @@ test("a route bounced to login is not proven", () => {
 });
 
 test("summary: proven only when every route is ok; server started alone is never a pass", () => {
-  assert.equal(summarize({ routes: ["/a"], routeData: [ok], output: "" }).status, "proven");
-  assert.equal(summarize({ routes: ["/a", "/b"], routeData: [ok, null], output: "" }).status, "not-proven");
+  const at = (p) => ({ ...ok, finalUrl: "http://localhost:3000" + p });
+  assert.equal(summarize({ routes: ["/a"], routeData: [at("/a")], output: "" }).status, "proven");
+  assert.equal(summarize({ routes: ["/a", "/b"], routeData: [at("/a"), null], output: "" }).status, "not-proven");
+  assert.equal(summarize({ routes: ["/a"], routeData: [at("/elsewhere")], output: "" }).status, "not-proven"); // redirected away: page never rendered
+  const err = { ...at("/a"), pageErrors: ["boom"] };
+  assert.equal(summarize({ routes: ["/a"], routeData: [err], output: "", known: ["boom"] }).status, "proven"); // main already has it
+  assert.equal(summarize({ routes: ["/a"], routeData: [err], output: "" }).status, "not-proven");
   assert.equal(summarize({ routes: ["/a"], routeData: [], failure: "app not listening", output: "" }).reason, "app not listening");
 });
 

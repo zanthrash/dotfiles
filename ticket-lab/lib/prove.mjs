@@ -29,18 +29,23 @@ const RULES = [
 export const classify = (text) => RULES.find(([re]) => re.test(text ?? ""))?.[1] ?? null;
 
 const LOGIN_URL = /\/(login|authorize|u\/login)\b|auth0\.com/i;
-export function judgeRoute(d) {
+export function judgeRoute(d, known = [], route = null) {
   if (!d) return { ok: false, why: "route test did not finish" };
   if (LOGIN_URL.test(d.finalUrl ?? "")) return { ok: false, why: "redirected to login (not authenticated)" };
   if (d.status == null || d.status >= 400) return { ok: false, why: "HTTP " + d.status };
-  if (d.pageErrors?.length) return { ok: false, why: "uncaught page error: " + d.pageErrors[0] };
+  if (route && d.finalUrl) { // sent somewhere else: the page under test never rendered (e.g. account lacks access)
+    const to = new URL(d.finalUrl).pathname.replace(/\/$/, ""), want = route.split("?")[0].replace(/\/$/, "");
+    if (to !== want) return { ok: false, why: "redirected to " + to + ", so " + want + " never rendered (account lacks access?)" };
+  }
+  const fresh = (d.pageErrors ?? []).filter((e) => !known.includes(e)); // errors main already has are not this change's
+  if (fresh.length) return { ok: false, why: "uncaught page error: " + fresh[0] };
   if (d.expectMissing) return { ok: false, why: "expected text not visible: " + d.expectMissing };
   return { ok: true, why: "" };
 }
 
 // failure: a reason string when something before the browser run failed; routeData: one entry (or null) per route.
-export function summarize({ routes, routeData, failure, output }) {
-  const rows = routes.map((r, i) => ({ route: r, ...(routeData[i] ?? {}), ...judgeRoute(routeData[i]) }));
+export function summarize({ routes, routeData, failure, output, known = [] }) {
+  const rows = routes.map((r, i) => ({ route: r, ...(routeData[i] ?? {}), ...judgeRoute(routeData[i], known, r) }));
   if (failure) return { status: "not-proven", reason: failure, routes: rows };
   const bad = rows.find((r) => !r.ok);
   if (bad) return { status: "not-proven", reason: classify(output) ?? bad.route + ": " + bad.why, routes: rows };
@@ -148,7 +153,7 @@ async function takeLock(maxWaitMs) {
   }
 }
 
-export async function prove({ wt, routes, expects = {}, profile, readyTimeoutMs = 240000, lockWaitMs = 20 * 60000 }) {
+export async function prove({ wt, routes, expects = {}, known = [], profile, readyTimeoutMs = 240000, lockWaitMs = 20 * 60000 }) {
   const out = path.join(wt, ".ticket", "proof");
   fs.rmSync(out, { recursive: true, force: true }); fs.mkdirSync(out, { recursive: true });
   const write = (r) => { r = { ...r, fingerprint: fingerprint(wt) }; fs.writeFileSync(path.join(out, "result.json"), JSON.stringify(r, null, 1)); return r; };
@@ -190,7 +195,7 @@ export async function prove({ wt, routes, expects = {}, profile, readyTimeoutMs 
       fs.writeFileSync(path.join(out, "playwright.log"), output);
     } finally { fs.rmSync(specAbs, { force: true }); }
     const routeData = routes.map((_, i) => { try { return JSON.parse(fs.readFileSync(path.join(out, "route-" + i + ".json"), "utf8")); } catch { return null; } });
-    return write(summarize({ routes, routeData, failure: null, output }));
+    return write({ ...summarize({ routes, routeData, failure: null, output, known }), baselineErrorsIgnored: known });
   } finally {
     if (server?.pid) { try { process.kill(-server.pid, "SIGTERM"); } catch { /* gone */ } }
     fs.rmSync(LOCK, { recursive: true, force: true });

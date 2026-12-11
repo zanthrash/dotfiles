@@ -81,7 +81,7 @@ export async function createWorktree(run, { repo, base, name }) {
   }
   await git(run, repo, ["fetch", "origin", "--quiet"], 60000); // best effort: offline is fine
   await verifyBase(run, repo, base);
-  const w = await run("wt", ["-C", repo, "switch", "--no-cd", "--create", name, "--base", base], { timeout: 180000 });
+  const w = await run("wt", ["-C", repo, "switch", "--no-cd", "--create", name, "--base", base], { timeout: 600000 });
   if (w.code !== 0) throw new WorktreeError(`wt switch failed: ${trim(w)}`, "wt-failed");
   const wt = (await listWorktrees(run, repo)).find((x) => x.branch === name);
   if (!wt) throw new WorktreeError("wt finished but no worktree has that branch", "wt-failed");
