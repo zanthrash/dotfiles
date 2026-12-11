@@ -63,6 +63,8 @@ def stage(wt):
         if pr["review"] == "APPROVED":
             return "PR: approved"
         return "PR: in review"
+    if wt.get("agent_state"):
+        return wt["agent_state"]
     if wt["age_days"] is not None and wt["age_days"] > STALE_DAYS:
         return "stale"
     if wt["dirty"] or wt["ahead"]:
@@ -103,17 +105,47 @@ def worktrees(repo):
     return items
 
 
-def needs_you(path):
-    """Reason an agent stopped for the human: first line of <worktree>/.ticket/needs-you, else None."""
+CARD_TYPES = {"decision", "access", "conflict", "design-comment", "approval", "note"}
+ANSWER_RE = re.compile(r"^[A-Za-z0-9]{1,24}$")  # typed into the agent's terminal by the board: letters and digits only
+AGENT_STATES = {"planning", "building", "verifying", "proved"}
+
+
+def read_card(path):
+    """The human-needed card an agent left: <worktree>/.ticket/card.json (type, title, recommend, alternative, answer),
+    else the older one-line .ticket/needs-you. None when neither. Agent-written, so every field is clipped and checked."""
+    d = os.path.join(path, ".ticket")
     try:
-        with open(os.path.join(path, ".ticket", "needs-you")) as f:
-            return f.readline().strip()[:120] or None
+        with open(os.path.join(d, "card.json")) as f:
+            c = json.load(f)
+        title = str(c.get("title", "")).strip()[:120]
+        if title:
+            ans = str(c.get("answer", ""))
+            return {"type": c.get("type") if c.get("type") in CARD_TYPES else "note", "title": title,
+                    "recommend": str(c.get("recommend", ""))[:200] or None, "alternative": str(c.get("alternative", ""))[:200] or None,
+                    "answer": ans if ANSWER_RE.match(ans) else None}
+    except (OSError, ValueError, AttributeError):
+        pass
+    try:
+        with open(os.path.join(d, "needs-you")) as f:
+            line = f.readline().strip()[:120]
+        return {"type": "note", "title": line, "recommend": None, "alternative": None, "answer": None} if line else None
+    except OSError:
+        return None
+
+
+def agent_state(path):
+    """One word an agent keeps current in <worktree>/.ticket/state: planning, building, verifying, proved."""
+    try:
+        with open(os.path.join(path, ".ticket", "state")) as f:
+            w = f.readline().strip().lower()
+        return w if w in AGENT_STATES else None
     except OSError:
         return None
 
 
 def facts(repo, wt, base):
     path, branch = wt["path"], wt.get("branch")
+    card = read_card(path)
     _, st = run(["git", "-C", path, "status", "--porcelain"])
     _, ct = run(["git", "-C", path, "log", "-1", "--format=%ct"])
     _, subject = run(["git", "-C", path, "log", "-1", "--format=%s"])
@@ -127,7 +159,7 @@ def facts(repo, wt, base):
         "unpushed": int(unp) if rc2 == 0 and unp.isdigit() else None,  # None: no upstream
         "subject": subject,  # the last commit's subject line
         "age_days": int((time.time() - int(ct)) / 86400) if ct.isdigit() else None,
-        "pr": None, "needs_you": needs_you(path),
+        "pr": None, "card": card, "needs_you": card["title"] if card else None, "agent_state": agent_state(path),
     }
 
 

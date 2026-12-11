@@ -96,3 +96,31 @@ class NeedsYouTest(unittest.TestCase):
         base = {"dirty": False, "unpushed": 0, "age_days": 1, "ahead": 1, "needs_you": "plan approval"}
         self.assertEqual(board.stage({**base, "pr": None}), "needs you")
         self.assertEqual(board.stage({**base, "pr": {"state": "MERGED", "isDraft": False}}), "merged: safe to remove")
+
+
+class CardTest(unittest.TestCase):
+    def _wt(self, files):
+        d = tempfile.mkdtemp()
+        os.makedirs(os.path.join(d, ".ticket"))
+        for name, text in files.items():
+            with open(os.path.join(d, ".ticket", name), "w") as f:
+                f.write(text)
+        return d
+
+    def test_card_is_clipped_and_answer_must_be_alnum(self):
+        d = self._wt({"card.json": '{"type":"decision","title":"pick","recommend":"yes","answer":"yes"}'})
+        self.assertEqual(board.read_card(d)["answer"], "yes")
+        d = self._wt({"card.json": '{"title":"pick","answer":"rm -rf /"}'})
+        c = board.read_card(d)
+        self.assertIsNone(c["answer"])  # never typed into a terminal
+        self.assertEqual(c["type"], "note")
+
+    def test_old_needs_you_line_still_works_and_empty_is_none(self):
+        self.assertEqual(board.read_card(self._wt({"needs-you": "plan approval\n"}))["title"], "plan approval")
+        self.assertIsNone(board.read_card(self._wt({})))
+
+    def test_agent_state_word_sets_stage_when_no_pr(self):
+        self.assertEqual(board.agent_state(self._wt({"state": "Verifying\n"})), "verifying")
+        self.assertIsNone(board.agent_state(self._wt({"state": "bogus"})))
+        base = {"dirty": False, "unpushed": 0, "age_days": 1, "ahead": 1, "pr": None}
+        self.assertEqual(board.stage({**base, "agent_state": "verifying"}), "verifying")

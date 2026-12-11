@@ -7,7 +7,7 @@ import { v_flex, h_flex, ScrollHandle } from "gpui-base";
 import { exec, theme, home, spaces, panes, run, closeOverlay, props, checking, notify } from "herdr";
 import {
   buildRows, attentionCount, repoChips, pickRepo, filterRepo, prLabel, actionsFor, agoLabel, ageLabel,
-  withSections, subtitle, changeLabel, removeBlocker, localOnlyCommits, cleanupChoice, submitTarget, SUBMIT_KEYS, readable, keyCommand, moveSel, cycleRepo, ticketSlug, baseFor, parseCleanup,
+  withSections, subtitle, changeLabel, removeBlocker, localOnlyCommits, cleanupChoice, submitTarget, SUBMIT_KEYS, answerKeys, readable, keyCommand, moveSel, cycleRepo, ticketSlug, baseFor, parseCleanup,
 } from "./logic.js";
 
 const HOME = home();
@@ -116,7 +116,7 @@ export default class TicketBoard extends View {
   // Row action by key. `enter` means the row's first action.
   act(row, cmd, v, cx) {
     const acts = actionsFor(row);
-    const want = cmd === "enter" ? acts[0] : acts.find((a) => a.key === ({ "open-pr": "o", submit: "s", clean: "c", remove: "x" }[cmd]));
+    const want = cmd === "enter" ? acts[0] : acts.find((a) => a.key === ({ "open-pr": "o", submit: "s", clean: "c", remove: "x", accept: "a" }[cmd]));
     if (!want) return this.say(`Not available for this row`, true);
     switch (want.id) {
       case "open-pr": if (/^https:\/\//.test(String(row.pr?.url))) exec("open", [row.pr.url]); break;
@@ -125,6 +125,7 @@ export default class TicketBoard extends View {
         this.leave(); run("space.select", { id: row.space }); break;
       case "open-space": this.openSpace(row, cx); break;
       case "submit": this.submit(row, cx); break;
+      case "accept": this.askAccept(row, cx); break;
       case "clean": case "close-then-clean": this.askClean(row, cx); break;
       case "start": this.askStart(row, v, cx); break;
       case "remove-agent": this.askRemoveAgent(row, cx); break;
@@ -169,6 +170,28 @@ export default class TicketBoard extends View {
       for (const k of SUBMIT_KEYS) { run("terminal.send_key", { keys: k, terminal: target }); await cx.sleep(30); }
       this.leave();
     });
+  }
+
+  // a: answer the agent's card with its recommended answer. Shows the card, needs an explicit y, then types the answer
+  // (letters and digits only, checked again here) plus Enter into that space's terminal and removes the card file.
+  askAccept(row, cx) {
+    const keys = answerKeys(row.card?.answer);
+    const target = submitTarget(panes(), row.path);
+    if (!keys || !target) return this.say("No card answer to type, or no terminal in that space", true);
+    this.note = null; this.mode = "confirm";
+    this.confirm = {
+      strict: true,
+      title: `Answer ${row.ticket ?? row.branch}?`,
+      lines: [row.card.title, ...(row.card.recommend ? [`Recommend: ${row.card.recommend}`] : []), ...(row.card.alternative ? [`Alternative: ${row.card.alternative}`] : []), `Types "${row.card.answer}" and Enter into the agent.`],
+      yes: async (cx) => {
+        run("space.select", { id: row.space });
+        await cx.sleep(300);
+        for (const k of keys) { run("terminal.send_key", { keys: k, terminal: target }); await cx.sleep(30); }
+        await sh('rm -f "$1/.ticket/card.json" "$1/.ticket/needs-you"', row.path);
+        return `Answered ${row.card.answer}`;
+      },
+    };
+    cx.notify();
   }
 
   // ---- start a ready ticket (creates a local worktree and a Claude space; nothing is pushed) ----
@@ -406,7 +429,7 @@ export default class TicketBoard extends View {
           .child(h_flex().gap(24).flex_wrap()
             .child(v_flex().gap(4).child(hint("j k", "down, up")).child(hint("g g", "first row")).child(hint("G", "last row")).child(hint("ctrl-d u", "half a page")))
             .child(v_flex().gap(4).child(hint("h l", "previous, next repo")).child(hint("r", "refresh")).child(hint("q", "close")).child(hint("?", "this help")))
-            .child(v_flex().gap(4).child(hint("enter", "go to space, or start a ready ticket")).child(hint("o", "open the PR")).child(hint("s", "type /submit and send it")).child(hint("c", "clean up merged worktrees")).child(hint("x", "remove an agent worktree")).child(hint("n", "start the next N tickets"))))
+            .child(v_flex().gap(4).child(hint("enter", "go to space, or start a ready ticket")).child(hint("o", "open the PR")).child(hint("s", "type /submit and send it")).child(hint("a", "answer the agent's card with its recommendation")).child(hint("c", "clean up merged worktrees")).child(hint("x", "remove an agent worktree")).child(hint("n", "start the next N tickets"))))
       : null;
 
     const acts = cur ? actionsFor(cur) : [];

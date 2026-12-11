@@ -78,7 +78,7 @@ Repeat, at most 3 rounds:
 3. Run the `intent-validator` and the `code-reviewer` agents (in-session subagents, never `claude -p`) with the base ref. Run them in parallel.
 4. Any check failure, FAIL verdict or BLOCKING finding: fix it, next round. Skip a finding only with a one-line reason in the ticket file.
 
-Then **prove it**: `~/dotfiles/ticket-lab/bin/prove <worktree> --routes <the touched screens>` (run `prove <worktree> --preflight` first; each MISSING line carries its fix). It starts the app, logs in with the repo's own test accounts, loads each route, and writes `.ticket/proof/result.json` and screenshots. Record its one-line verdict in the ticket file. NOT PROVEN is a result, never a pass: put its reason in `.ticket/needs-you` when it needs the user (login env, cluster session), otherwise fix and rerun. Never describe "the server started" as proof.
+Then **prove it**: `~/dotfiles/ticket-lab/bin/prove <worktree> --routes <the touched screens>` (run `prove <worktree> --preflight` first; each MISSING line carries its fix). It starts the app, logs in with the repo's own test accounts, loads each route, and writes `.ticket/proof/result.json` and screenshots. Record its one-line verdict in the ticket file. NOT PROVEN is a result, never a pass: put its reason in an `access` card when it needs the user (login env, cluster session), otherwise fix and rerun. Never describe "the server started" as proof.
 
 If the user changes the plan mid-build (a different destination, a dropped criterion), update the criteria in the ticket file first, then rerun the validator. A validator run against stale criteria is not a PASS.
 
@@ -86,7 +86,13 @@ After 3 rounds with a FAIL left, stop and report the remaining findings. Do not 
 
 ## Telling the human you need them
 
-Whenever you stop for the user (a question, a failed gate, a blocked decision, ready-to-submit), first write one line, the reason, to `.ticket/needs-you` in the worktree (e.g. `plan approval`, `lint: import cycle, pick option`, `3 rounds failed: reviewer`). Delete the file when you resume. The board shows it in "Needs you" with that reason.
+Whenever you stop for the user (a question, a failed gate, a blocked decision, ready-to-submit), first write a **card** to `.ticket/card.json` in the worktree, then ask the same thing in the chat as a decision line:
+
+```json
+{"type":"decision","title":"lint: import cycle, pick option","recommend":"1: move the hook with the form","alternative":"2: add a platform re-export","answer":"1"}
+```
+
+`type` is decision, access, conflict, design-comment or approval. `answer` is what the user's "yes" means: letters and digits only, exactly what the chat prompt expects them to type (`yes`, `1`). Leave it out when no single answer fits. The board shows the card under "Needs you", and its `a` key types `answer` plus Enter into this session after the user confirms. Delete the card when you resume. Also keep `.ticket/state` one word current: `planning`, `building`, `verifying`, `proved`.
 
 ## Jira (key from branch or ticket)
 

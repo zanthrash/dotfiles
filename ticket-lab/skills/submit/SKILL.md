@@ -36,7 +36,7 @@ Recommend from the evidence you hold. Keys: `same` when `last-key` returns one a
 2. Base: `submit-tools base <worktree>` returns `{base, parent}`. `parent` set means this PR stacks on that ticket's branch.
 3. Run the repo's own checks (tests, build, lint, found in `package.json`, `Makefile`, `go.mod` and friends).
 4. Run the `intent-validator` and `code-reviewer` agents (in-session subagents, never `claude -p`) with the ticket and that base. When one is not available, say so and ask the user whether to go on. Skip a re-run when `.ticket/<slug>.md` records PASS on the current HEAD.
-4b. Proof: `.ticket/proof/result.json` must say `proven` for the current HEAD (`bin/prove`, see the repo profile in `~/.config/ticket-lab/repos/`). Missing: run it now. `not-proven` stops auto-push: write the reason to `.ticket/needs-you`.
+4b. Proof: `.ticket/proof/result.json` must say `proven` for the current HEAD (`bin/prove`, see the repo profile in `~/.config/ticket-lab/repos/`). Missing: run it now. `not-proven` stops auto-push: write an `access` or `decision` card with the reason.
 5. Size: `git diff --shortstat <base>...HEAD`. The goal is about 300 changed lines, not counting generated files (lockfiles, `go.sum`) and fixtures. It is a goal, not a cap.
 
 Done when the checks pass, the validator says PASS with SHIPS_ALONE YES, the reviewer says PASS and the proof is recorded. A failing check or validator ends the run with the failing evidence and no PR. Over the size goal, tell the user the count and put a one-line "why this is bigger" in the PR body, then go on.
@@ -79,7 +79,7 @@ With a key, post one comment (`PR: <url>`) without asking, with `acli` when inst
 
 After posting, try `acli jira workitem transition --key KEY --status "In Review" --yes`. Boards differ: if that status does not exist or errors, say so in one line and move on. No other status is ever set.
 
-Whenever you stop for the user (gate failed, approval needed, conflict, design comment), write the reason as one line to `.ticket/needs-you` first and delete it on resume (the board shows it). Done when the comment is posted, printed, or skipped, and the user has the PR URL.
+Whenever you stop for the user (gate failed, approval needed, conflict, design comment), write a card to `.ticket/card.json` first (format in /ticket, "Telling the human you need them") and delete it on resume. The board shows it and can answer it. Done when the comment is posted, printed, or skipped, and the user has the PR URL.
 
 ## 6. Babysit until merged
 

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { stageInfo, spaceFor, buildRows, attentionCount, repoChips, pickRepo, filterRepo, prLabel, actionsFor, agoLabel, ageLabel, sectionOf, withSections, keyCommand, moveSel, cycleRepo, ticketSlug, baseFor, parseCleanup, contrast, readable, subtitle, changeLabel, isAgentPath, AGENT_RANK, removeBlocker, localOnlyCommits, cleanupChoice, submitTarget, SUBMIT_KEYS } from "../logic.js";
+import { answerKeys, stageInfo, spaceFor, buildRows, attentionCount, repoChips, pickRepo, filterRepo, prLabel, actionsFor, agoLabel, ageLabel, sectionOf, withSections, keyCommand, moveSel, cycleRepo, ticketSlug, baseFor, parseCleanup, contrast, readable, subtitle, changeLabel, isAgentPath, AGENT_RANK, removeBlocker, localOnlyCommits, cleanupChoice, submitTarget, SUBMIT_KEYS } from "../logic.js";
 
 const fx = (n) => JSON.parse(readFileSync(new URL(`./fixtures/${n}.json`, import.meta.url)));
 const wt = (o) => ({ repo: "r", repo_path: "/w/r", path: "/w/wt/" + (o.ticket ?? "x"), branch: "b", jira: null, ticket: "ticket-01", dirty: false, ahead: 0, unpushed: 0, age_days: 1, pr: null, stage: "building", ...o });
@@ -364,4 +364,15 @@ test("needs-you reason shows in the stage and sorts first", () => {
   const rows = buildRows({ board: [{ path: "/w/a", repo: "r", repo_path: "/r", branch: "b", stage: "needs you", needs_you: "plan approval" }] });
   assert.equal(rows[0].stage, "needs you: plan approval");
   assert.equal(rows[0].rank, 0);
+});
+
+test("card: accept action only with an answer and a space; answerKeys refuses anything but letters and digits", () => {
+  const base = { kind: "worktree", agent: false, pr: null, stage: "needs you: decision: pick", space: "s1", card: { answer: "yes" } };
+  assert.ok(actionsFor(base).some((a) => a.id === "accept" && a.key === "a" && a.needsConfirm));
+  assert.ok(!actionsFor({ ...base, space: null }).some((a) => a.id === "accept"));
+  assert.ok(!actionsFor({ ...base, card: { answer: null } }).some((a) => a.id === "accept"));
+  assert.deepEqual(answerKeys("y2"), ["y", "2", "enter"]);
+  assert.equal(answerKeys("rm -rf /"), null);
+  assert.equal(answerKeys(null), null);
+  assert.equal(keyCommand({ key: "a", key_char: "a" }).cmd, "accept");
 });

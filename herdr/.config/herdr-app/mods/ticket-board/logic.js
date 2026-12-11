@@ -13,6 +13,9 @@ export const STAGES = {
   "closed":                  { rank: 4, tone: "dim",  attention: false },
   "draft PR":                { rank: 5, tone: "info", attention: false },
   "building":                { rank: 5, tone: "info", attention: false },
+  "planning":                { rank: 5, tone: "info", attention: false },
+  "verifying":               { rank: 5, tone: "info", attention: false },
+  "proved":                  { rank: 4, tone: "good", attention: false },
   "stale":                   { rank: 6, tone: "dim",  attention: false },
   "empty":                   { rank: 6, tone: "dim",  attention: false },
   "ready":                   { rank: 7, tone: "dim",  attention: false },
@@ -46,13 +49,13 @@ export function buildRows({ board = [], ready = [], panes = [] }) {
     // An agent worktree with no PR is not ticket work: it gets its own section and stays out of the badge.
     const agent = isAgentPath(w.path) && !w.pr;
     const info = agent ? { rank: AGENT_RANK, tone: "dim", attention: false } : stageInfo(w.stage);
-    const stage = w.stage === "needs you" && w.needs_you ? `needs you: ${w.needs_you}` : w.stage;
+    const stage = w.stage === "needs you" && w.needs_you ? `needs you: ${w.card?.type && w.card.type !== "note" ? w.card.type + ": " : ""}${w.needs_you}` : w.stage;
     const space = spaceFor(w.path, panes);
     return {
       agent,
       kind: "worktree", key: `wt:${w.path}`, repo: w.repo, repoPath: w.repo_path, jira: w.jira ?? null,
       ticket: w.ticket && w.ticket !== "-" ? w.ticket : null, title: w.pr?.title ?? null, branch: w.branch ?? null,
-      path: w.path, stage, tone: info.tone, rank: info.rank, attention: info.attention,
+      path: w.path, card: w.card ?? null, stage, tone: info.tone, rank: info.rank, attention: info.attention,
       pr: w.pr ?? null, dirty: Boolean(w.dirty), unpushed: w.unpushed ?? null, ahead: w.ahead ?? 0,
       ageDays: w.age_days ?? null, subject: w.subject ?? null, space,
     };
@@ -105,6 +108,7 @@ export function actionsFor(row) {
   }
   const out = [{ id: row.space ? "focus-space" : "open-space", key: "enter", label: row.space ? "Go to space" : "Open space" }];
   if (row.pr?.url) out.push({ id: "open-pr", key: "o", label: "Open PR in browser" });
+  if (row.card?.answer && row.space) out.push({ id: "accept", key: "a", label: `Accept: ${row.card.answer}`, needsConfirm: true });
   if (!row.pr && !row.agent && row.stage === "building") out.push({ id: "submit", key: "s", label: "Submit (types /submit and sends it)" });
   if (row.agent) out.push({ id: "remove-agent", key: "x", label: "Remove worktree (keeps branch)", needsConfirm: true });
   if (row.stage === "merged: safe to remove") {
@@ -179,6 +183,7 @@ export function keyCommand(e, state = {}) {
     case "enter": return done("enter");
     case "o": return done("open-pr");
     case "s": return done("submit");
+    case "a": return done("accept");
     case "c": return done("clean");
     case "x": return done("remove");
     case "n": return done("count");
@@ -314,6 +319,9 @@ export function submitTarget(panes, path) {
   const here = (panes ?? []).filter((p) => p.terminal && root && (p.cwd ?? "").replace(/\/+$/, "").startsWith(root) && ((p.cwd ?? "").replace(/\/+$/, "") === root || (p.cwd ?? "").startsWith(root + "/")));
   return (here.find((p) => p.status) ?? here[0])?.terminal ?? null;
 }
+
+// The keys that answer a card: its alphanumeric answer, then enter. The board never types anything else.
+export const answerKeys = (answer) => (/^[A-Za-z0-9]{1,24}$/.test(answer ?? "") ? [...answer, "enter"] : null);
 
 // Typed into the agent, then sent. Named keys use keys.json spelling.
 export const SUBMIT_KEYS = ["/", "s", "u", "b", "m", "i", "t", "enter"];
