@@ -261,14 +261,14 @@ export default class TicketBoard extends View {
       const pick = cleanupChoice(plan, row);
       this.working = false;
       if (!pick.total) {
-        this.say(plan.skip.length ? `Nothing to remove. ${plan.skip[0].branch}: ${plan.skip[0].why}` : "Nothing to remove", true);
+        this.say(pick.mine ? `Not removed. ${pick.mine.branch}: ${pick.mine.why}` : "Nothing to remove", true);
         cx.notify(); return;
       }
       this.note = null; this.mode = "confirm";
       const b = pick.blocked;
       this.confirm = {
         strict: Boolean(b), // ending a running agent needs an explicit y
-        warn: b ? `An agent is running in ${b.branch}'s space. Confirming closes that space and ends it.` : null,
+        warn: b ? `An agent is running in ${b.branch}'s space. Confirming closes that space and ends it. Cleanup may still refuse: ${b.why}` : null,
         title: `${b ? "Close the space and remove" : "Remove"} ${pick.total} merged worktree${pick.total === 1 ? "" : "s"} in ${row.repo}?`,
         lines: [
           ...(b ? [`close   ${b.branch}  (its space, then the worktree)`] : []),

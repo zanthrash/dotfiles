@@ -379,7 +379,7 @@ export function localOnlyCommits(text) {
 export function cleanupChoice(plan, row) {
   const running = (x) => /running process/i.test(x.why);
   const blocked = row.space && row.branch ? plan.skip.find((x) => x.branch === row.branch && running(x)) ?? null : null;
-  return { remove: plan.remove, blocked, others: plan.skip.filter((x) => x !== blocked), total: plan.remove.length + (blocked ? 1 : 0) };
+  return { remove: plan.remove, mine: plan.skip.find((x) => x.branch === row.branch) ?? null, blocked, others: plan.skip.filter((x) => x !== blocked), total: plan.remove.length + (blocked ? 1 : 0) };
 }
 
 // The terminal to type /submit into: a terminal pane whose folder is the worktree (or below it), preferring one running an agent.

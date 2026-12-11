@@ -343,6 +343,9 @@ test("cleanupChoice: a worktree skipped for a running process whose space is ope
   assert.equal(dirty.blocked, null);
   // nothing to remove at all
   assert.equal(cleanupChoice({ remove: [], skip: [] }, row({ space: true })).total, 0);
+  // the skip reason belongs to the selected row, not the repo's first skip
+  assert.equal(noSpace.mine.branch, "ticket-12-b");
+  assert.equal(cleanupChoice(plan, { ...row({}), branch: "ticket-99" }).mine, null);
 });
 
 test("submitTarget: the worktree's terminal, preferring the agent; never a sibling folder or a mod pane", () => {
