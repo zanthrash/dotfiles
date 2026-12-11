@@ -6,7 +6,9 @@ import path from "node:path";
 
 const RISKY = new Set(["migration", "auth", "money", "security", "high"]);
 // ponytail: path words are a heuristic; add paths here when a sensitive area slips through as A or B
-const SENSITIVE = /(^|\/)(auth|login|session|token|payments?|paysafe|deposits?|invoices?|checkout|bidding|migrations?|secrets?|helm|deploy|\.circleci|\.github)(\/|[-_.]|$)|\.sql$|(^|\/)(package\.json|package-lock\.json)$/i;
+const WORDS = "auth|login|session|token|payments?|paysafe|deposits?|invoices?|checkout|bidding|migrations?|secrets?|helm|deploy";
+export const SENSITIVE = new RegExp("(^|/)(" + WORDS + "|\\.circleci|\\.github)(/|[-_.]|$)|\\.sql$|(^|/)(package\\.json|package-lock\\.json)$", "i");
+export const SENSITIVE_TITLE = new RegExp("\\b(" + WORDS + ")\\b", "i"); // same areas, matched in ticket titles
 const NOT_LOGIC = /^\s*(import\b|export\b.*\bfrom\b|\} from\b|\/\/|\/\*|\*|$)/; // ponytail: multi-line import members count as logic, so those repoints land in B
 const A_MAX_LOGIC = 30;
 

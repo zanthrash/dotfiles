@@ -1,0 +1,33 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { plan, summary } from "../lib/conductor.mjs";
+
+const t = (id, extra = {}) => ({ id, slug: id + "-x", title: "Move " + id, state: "ready", ...extra });
+const sets = (...rows) => [{ repo_path: "/r", rows }];
+
+test("plan: starts up to cap, in order, and says why the rest wait", () => {
+  const p = plan({ config: { cap: 2 }, board: [], readySets: sets(t("A"), t("B"), t("C")) });
+  assert.deepEqual(p.start.map((x) => x.id), ["A", "B"]);
+  assert.deepEqual(p.skipped, [{ id: "C", why: "over the cap (2)" }]);
+  assert.equal(p.start[0].base, "origin/main");
+});
+test("plan: default cap is 3 and stackable tickets branch from their blocker", () => {
+  const p = plan({ config: {}, board: [], readySets: sets(t("A"), t("B", { state: "stackable", on: "A-x" }), t("C"), t("D")) });
+  assert.equal(p.start.length, 3);
+  assert.equal(p.start[1].base, "A-x");
+});
+test("plan: sensitive titles, waiting tickets and review backlog hold it back", () => {
+  assert.equal(plan({ config: {}, board: [], readySets: sets(t("A", { title: "Move payment form" })) }).skipped[0].id, "A");
+  const wait = [1, 2, 3].map(() => ({ card: { type: "decision" }, pr: null }));
+  assert.match(plan({ config: {}, board: wait, readySets: sets(t("A")) }).stop, /wait on you/);
+  const prs = Array.from({ length: 6 }, () => ({ jira: "K", pr: { state: "OPEN" } }));
+  assert.match(plan({ config: {}, board: prs, readySets: sets(t("A")) }).stop, /await review/);
+  const four = Array.from({ length: 4 }, () => ({ jira: "K", pr: { state: "OPEN" } }));
+  assert.equal(plan({ config: {}, board: four, readySets: sets(t("A"), t("B"), t("C")) }).start.length, 2); // room = maxOpenPrs - open
+});
+test("summary: one line per started ticket, failures shown", () => {
+  const run = { at: "2026-12-12T00:00:00Z", started: [{ id: "A", slug: "A-x", ok: true }, { id: "B", slug: "B-x", ok: false, out: "boom" }] };
+  const rows = [{ branch: "A-x", pr: { number: 9, isDraft: true, checks: "PASSING", review: "REVIEW_REQUIRED" } }];
+  const s = summary({ rows, run });
+  assert.match(s, /A: PR #9 draft/); assert.match(s, /B: FAILED to start: boom/);
+});
