@@ -359,3 +359,9 @@ test("submitTarget: the worktree's terminal, preferring the agent; never a sibli
   assert.equal(submitTarget(undefined, "/x"), null);
   assert.deepEqual(SUBMIT_KEYS.join(""), "/submitenter");
 });
+
+test("needs-you reason shows in the stage and sorts first", () => {
+  const rows = buildRows({ board: [{ path: "/w/a", repo: "r", repo_path: "/r", branch: "b", stage: "needs you", needs_you: "plan approval" }] });
+  assert.equal(rows[0].stage, "needs you: plan approval");
+  assert.equal(rows[0].rank, 0);
+});

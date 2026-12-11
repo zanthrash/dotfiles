@@ -89,3 +89,10 @@ class RealGit(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class NeedsYouTest(unittest.TestCase):
+    def test_reason_file_wins_unless_pr_merged(self):
+        base = {"dirty": False, "unpushed": 0, "age_days": 1, "ahead": 1, "needs_you": "plan approval"}
+        self.assertEqual(board.stage({**base, "pr": None}), "needs you")
+        self.assertEqual(board.stage({**base, "pr": {"state": "MERGED", "isDraft": False}}), "merged: safe to remove")

@@ -55,11 +55,44 @@ Done when each criterion maps to named files and you can say what is still unkno
    1. Make it additive or dark: a flag that defaults off, or code with no caller yet.
    2. Pair it with its partner ticket in one PR, preferably when the pair stays near 300 changed lines.
    3. Re-split the ticket along a deployable seam and propose the sub-tickets.
+   For a move or rename, before asking for approval: list each importer's new import path and check it against the repo's layer and lint rules (nx module boundaries, import cycles). A conflict goes first in the plan as a decision line with a recommended option, so the build never hits it blind.
 3. Size goal: about 300 changed lines, not counting generated files (lockfiles, `go.sum`) and fixtures. Over the goal, look for a deployable seam and propose the split. When no seam exists, a bigger PR is fine: write one line on why in the plan.
 4. A split is a proposal. After the user approves it, add each sub-ticket to the graph: a new numbered file in the map's `issues/` with `**Blocked by:**` and `**Status:** ready-for-agent`, copying an existing ticket's shape. For `bd`, show the `bd create` commands and let the user run them.
 5. When the branch has no key and the ticket gives one, offer `git branch -m <key>-<slug>`: `ticket-NN-<slug>` for `.scratch`, `PROJ-123-<slug>` for Jira. Offer it only when `git rev-parse @{u}` fails (nothing pushed). Leave GitHub-issue branches as they are.
 
-Done when the user has the intent, criteria, plan, ships-alone line and any split in front of them. Wait for their approval; implement only after it. The Jira key for a work PR arrives at submit time, so leave Jira alone here.
+6. Save the plan as `.ticket/<slug>.md` in the worktree (add `.ticket/` to `$(git rev-parse --git-path info/exclude)`, never commit it): ticket ref, intent, numbered criteria, risk class (migration, auth, money, none), rollout and rollback, how each criterion is proven, ships-alone line, size. `/submit` reuses it for the PR body and a fresh session resumes from it.
+
+Done when the user has the intent, criteria, plan, ships-alone line and any split in front of them. Wait for their approval; implement only after it.
+
+## Build loop (after approval)
+
+Read the repo profile `~/.config/ticket-lab/repos/<repo folder>.md` if it exists: how to run checks and how to prove a change in the real app. No profile: use the repo's own scripts and ask once how to run the app.
+
+**A failing check is not real until it reproduces.** Rerun it once with the cache and daemon cleared (nx: `nx reset`, then `--skip-nx-cache`) under the node version in the repo's `engines` (`fnm use`). If Nx prints "flaky task", the first result was state, not code: ignore it. Only a failure that reproduces goes to the user.
+
+**Baseline first:** before editing, run the repo checks once and note failures in the ticket file. Only failures that are new count against your change. When the baseline already fails, run the same check on the default branch (`git stash`-free: use `git worktree add` on `origin/<default>` in the scratchpad, remove it after). Default clean but this branch fails: the branch carries commits it should not (a stacked or leaked base). Stop, say which commits, and ask; do not burn rounds on it.
+
+Repeat, at most 3 rounds:
+1. Implement or fix.
+2. Run the repo checks.
+3. Run the `intent-validator` and the `code-reviewer` agents (in-session subagents, never `claude -p`) with the base ref. Run them in parallel.
+4. Any check failure, FAIL verdict or BLOCKING finding: fix it, next round. Skip a finding only with a one-line reason in the ticket file.
+
+Then **prove it**: `~/dotfiles/ticket-lab/bin/prove <worktree> --routes <the touched screens>` (run `prove <worktree> --preflight` first; each MISSING line carries its fix). It starts the app, logs in with the repo's own test accounts, loads each route, and writes `.ticket/proof/result.json` and screenshots. Record its one-line verdict in the ticket file. NOT PROVEN is a result, never a pass: put its reason in `.ticket/needs-you` when it needs the user (login env, cluster session), otherwise fix and rerun. Never describe "the server started" as proof.
+
+If the user changes the plan mid-build (a different destination, a dropped criterion), update the criteria in the ticket file first, then rerun the validator. A validator run against stale criteria is not a PASS.
+
+After 3 rounds with a FAIL left, stop and report the remaining findings. Do not push. Otherwise report one card and run `/submit` logic yourself only when the user asked for the full run; else stop and say "ready to /submit".
+
+## Telling the human you need them
+
+Whenever you stop for the user (a question, a failed gate, a blocked decision, ready-to-submit), first write one line, the reason, to `.ticket/needs-you` in the worktree (e.g. `plan approval`, `lint: import cycle, pick option`, `3 rounds failed: reviewer`). Delete the file when you resume. The board shows it in "Needs you" with that reason.
+
+## Jira (key from branch or ticket)
+
+When the build starts after approval and a Jira key is known: `acli jira workitem transition --key KEY --status "In Progress" --yes`. A status that does not exist on that board, or any error: say it in one line and go on; never block on Jira. The PR body and the Jira comment carry the full link `<JIRA_URL>/browse/KEY` (JIRA_URL from `~/.config/ticket-lab/jira.env`).
+
+The Jira key for a work PR arrives at submit time.
 
 ## Fan out (`next N`)
 

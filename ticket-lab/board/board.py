@@ -46,6 +46,8 @@ def ticket_key(branch):
 def stage(wt):
     """One word for where a worktree is. Pure function of the facts gathered."""
     pr = wt.get("pr")
+    if wt.get("needs_you") and not (pr and pr["state"] in ("MERGED", "CLOSED")):
+        return "needs you"
     clean = not wt["dirty"] and wt["unpushed"] in (0, None)
     if pr:
         if pr["state"] == "MERGED":
@@ -101,6 +103,15 @@ def worktrees(repo):
     return items
 
 
+def needs_you(path):
+    """Reason an agent stopped for the human: first line of <worktree>/.ticket/needs-you, else None."""
+    try:
+        with open(os.path.join(path, ".ticket", "needs-you")) as f:
+            return f.readline().strip()[:120] or None
+    except OSError:
+        return None
+
+
 def facts(repo, wt, base):
     path, branch = wt["path"], wt.get("branch")
     _, st = run(["git", "-C", path, "status", "--porcelain"])
@@ -116,7 +127,7 @@ def facts(repo, wt, base):
         "unpushed": int(unp) if rc2 == 0 and unp.isdigit() else None,  # None: no upstream
         "subject": subject,  # the last commit's subject line
         "age_days": int((time.time() - int(ct)) / 86400) if ct.isdigit() else None,
-        "pr": None,
+        "pr": None, "needs_you": needs_you(path),
     }
 
 

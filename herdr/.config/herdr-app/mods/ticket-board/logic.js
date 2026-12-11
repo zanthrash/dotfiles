@@ -3,6 +3,7 @@
 
 // Where each board stage sorts (lower = more urgent), its colour tone, and whether it counts toward the badge.
 export const STAGES = {
+  "needs you":               { rank: 0, tone: "bad",  attention: true },
   "PR: CI failing":          { rank: 0, tone: "bad",  attention: true },
   "PR: changes requested":   { rank: 0, tone: "bad",  attention: true },
   "PR: approved":            { rank: 1, tone: "good", attention: false },
@@ -45,12 +46,13 @@ export function buildRows({ board = [], ready = [], panes = [] }) {
     // An agent worktree with no PR is not ticket work: it gets its own section and stays out of the badge.
     const agent = isAgentPath(w.path) && !w.pr;
     const info = agent ? { rank: AGENT_RANK, tone: "dim", attention: false } : stageInfo(w.stage);
+    const stage = w.stage === "needs you" && w.needs_you ? `needs you: ${w.needs_you}` : w.stage;
     const space = spaceFor(w.path, panes);
     return {
       agent,
       kind: "worktree", key: `wt:${w.path}`, repo: w.repo, repoPath: w.repo_path, jira: w.jira ?? null,
       ticket: w.ticket && w.ticket !== "-" ? w.ticket : null, title: w.pr?.title ?? null, branch: w.branch ?? null,
-      path: w.path, stage: w.stage, tone: info.tone, rank: info.rank, attention: info.attention,
+      path: w.path, stage, tone: info.tone, rank: info.rank, attention: info.attention,
       pr: w.pr ?? null, dirty: Boolean(w.dirty), unpushed: w.unpushed ?? null, ahead: w.ahead ?? 0,
       ageDays: w.age_days ?? null, subject: w.subject ?? null, space,
     };

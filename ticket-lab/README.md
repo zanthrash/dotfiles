@@ -8,6 +8,25 @@ Helper agents for taking a ticket to a small, shippable PR, plus the tests that 
 - `bin/board`: read-only view of everything in flight across `~/work`, `~/play` and `~/spike` (override with `--roots` or `BOARD_ROOTS`). Rows group by Jira key (branch prefix, else PR-title prefix); `ticket-NN` is the unit. Computed live from git, `gh` and worktrees; `--no-pr` for offline. Tests: `python3 -I -m unittest discover -s board`.
 - `bin/cleanup`: removes worktrees and local branches whose PR merged. Dry run by default; `--apply` to act; `--remote` also deletes the remote branch. Refuses on any doubt (dirty, unpushed, branch moved after the PR, stacked PR open, live process inside). A branch with no upstream is fine when its tip is the merged PR's final commit (GitHub has it). A skip for a live process names it (`claude pid 93184, nx pid 65378`); the board's `c` shows that reason when a worktree is still there after cleanup, instead of "try again".
 
+## The flow (decided 2026-12-10)
+
+`/ticket` plans and saves `.ticket/<slug>.md` → you approve → **build loop** (max 3 rounds: checks, `intent-validator` + `code-reviewer` in parallel, fix) → **prove it** in the real app → `/submit` auto-pushes a draft PR when all gates are green and risk is none or low (never to the default branch; ask first for migration, auth, money) → **babysit** (rebase, CI fixes, review comments, retarget stacked children) until merged. Pings you only for non-trivial conflicts, repeat CI failures, or design-level comments. Agents run as in-session subagents inside Herdr spaces, never `claude -p`. Jira: a `PR: <url>` comment, "In Progress" when the build starts and "In Review" at PR (exact names, skipped with one line if a board lacks them; never blocks). The PR body carries the full Jira link. Whenever an agent stops for you it writes the reason to `.ticket/needs-you`; the board shows it under "Needs you".
+
+Per-repo "how to run and prove" lives in `~/.config/ticket-lab/repos/<repo folder>.md` (per machine, not in git).
+
+## Proof and review packet (Phase 1, built 2026-12-11)
+
+- `bin/prove <worktree> --routes /a,/b [--expect /a=text]`: starts the app (profile `start:`), logs in through the repo's own Playwright login setup, loads each route, writes `.ticket/proof/result.json` (`proven` or `not-proven` with a reason), screenshots and logs. One proof run at a time per machine (port 3000 lock). `--preflight` lists what is missing, with the fix. Screenshots stay local (QA data).
+- `bin/pr-body <worktree> --base REF --link URL`: PR body from the ticket file, the proof result and the diff. Says "NOT PROVEN: reason" when it is.
+- Tests: `node --test test/*.test.*`. The Playwright side (generated spec, real login) is **not run yet**: it needs `.env.local.qa` from `./localenv_generator.sh`.
+
+## On a personal machine (no Jira)
+
+1. Clone dotfiles to `~/dotfiles`, `stow claude`, run `ticket-lab/bin/doctor`. Jira, `acli` and the token file are optional.
+2. Tickets: a `.scratch/<map>/issues/NN-name.md` map (or `bd` for local use; `ready` does not read `bd` yet). `/ticket ticket-10`, `/ticket next 3`.
+3. Write `~/.config/ticket-lab/repos/<repo folder>.md` with the check and run commands.
+4. `/submit skip` (no key, no branch rename, no comment). Everything else is the same.
+
 ## Jira epics (`ready --epic`)
 
 For an engineering epic planned as many Jira tickets with "Blocks" links (example: EMFTD-116, 35 children), `ready` can run the same waves as a `.scratch` map. Decided 2026-12-09 after a grill session.

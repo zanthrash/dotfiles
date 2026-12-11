@@ -1,0 +1,167 @@
+// prove: run the real app and drive the touched routes logged in, using the repo's own Playwright login setup.
+// Result contract (.ticket/proof/result.json): {status: "proven"|"not-proven", reason, routes:[{route, finalUrl, status, pageErrors, consoleErrors, screenshot, ok, why}]}.
+// Never falls back to "server started" as a pass. Credentials: none here. The repo's login setup reads .env.local.qa (./localenv_generator.sh).
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import net from "node:net";
+import { spawn, spawnSync } from "node:child_process";
+
+// ---- pure ----
+// The profile's fenced block:  ```prove \n key: value ... ```
+export function parseProfile(text) {
+  const m = /```prove\n([\s\S]*?)```/.exec(text ?? "");
+  const out = {};
+  for (const line of (m?.[1] ?? "").split("\n")) {
+    const kv = /^\s*([a-z_]+)\s*:\s*(.*?)\s*$/.exec(line);
+    if (kv && !line.trim().startsWith("#")) out[kv[1]] = kv[2];
+  }
+  return out;
+}
+
+const RULES = [
+  [/E2E_LOGIN_PASSWORD|password is missing|invalid_grant|Wrong email or password/i, "test-account login failed: run ./localenv_generator.sh in the main checkout"],
+  [/Executable doesn't exist|npx playwright install/i, "playwright browser missing: run npx playwright install chromium"],
+  [/ECONNREFUSED[^\n]*:3000|net::ERR_CONNECTION_REFUSED/i, "app not reachable on :3000"],
+  [/rbctl|kubectl[^\n]*(Unauthorized|expired|login)|Unable to connect to the server/i, "cluster session missing or expired: rbctl login --env nonprod"],
+];
+export const classify = (text) => RULES.find(([re]) => re.test(text ?? ""))?.[1] ?? null;
+
+const LOGIN_URL = /\/(login|authorize|u\/login)\b|auth0\.com/i;
+export function judgeRoute(d) {
+  if (!d) return { ok: false, why: "route test did not finish" };
+  if (LOGIN_URL.test(d.finalUrl ?? "")) return { ok: false, why: "redirected to login (not authenticated)" };
+  if (d.status == null || d.status >= 400) return { ok: false, why: "HTTP " + d.status };
+  if (d.pageErrors?.length) return { ok: false, why: "uncaught page error: " + d.pageErrors[0] };
+  if (d.expectMissing) return { ok: false, why: "expected text not visible: " + d.expectMissing };
+  return { ok: true, why: "" };
+}
+
+// failure: a reason string when something before the browser run failed; routeData: one entry (or null) per route.
+export function summarize({ routes, routeData, failure, output }) {
+  const rows = routes.map((r, i) => ({ route: r, ...(routeData[i] ?? {}), ...judgeRoute(routeData[i]) }));
+  if (failure) return { status: "not-proven", reason: failure, routes: rows };
+  const bad = rows.find((r) => !r.ok);
+  if (bad) return { status: "not-proven", reason: classify(output) ?? bad.route + ": " + bad.why, routes: rows };
+  return { status: "proven", reason: "", routes: rows };
+}
+
+export const routeSpec = ({ routes, expects = {}, outDir }) => String.raw`import { test } from "../fixtures/test";
+import { expect } from "@playwright/test";
+import { isBlockedAdTagUrl } from "../../playwright.config";
+import fs from "fs";
+import path from "path";
+const ROUTES: string[] = ${JSON.stringify(routes)};
+const EXPECTS: Record<string, string> = ${JSON.stringify(expects)};
+const OUT = ${JSON.stringify(outDir)};
+test.describe("ticket proof @local", () => {
+  ROUTES.forEach((route, i) => {
+    test("route " + route, async ({ page }) => {
+      const consoleErrors: string[] = [];
+      const pageErrors: string[] = [];
+      page.on("console", (m) => { if (m.type() === "error" && !isBlockedAdTagUrl(m.location().url)) consoleErrors.push(m.text().slice(0, 300)); });
+      page.on("pageerror", (e) => pageErrors.push(String(e).slice(0, 300)));
+      let status: number | null = null; let expectMissing: string | null = null;
+      try {
+        const resp = await page.goto(route, { waitUntil: "domcontentloaded" });
+        status = resp ? resp.status() : null;
+        await page.waitForLoadState("load").catch(() => {});
+        if (EXPECTS[route]) {
+          try { await expect(page.getByText(EXPECTS[route]).first()).toBeVisible({ timeout: 20000 }); }
+          catch { expectMissing = EXPECTS[route]; }
+        }
+      } finally {
+        const screenshot = path.join(OUT, "route-" + i + ".png");
+        await page.screenshot({ path: screenshot, fullPage: true }).catch(() => {});
+        fs.writeFileSync(path.join(OUT, "route-" + i + ".json"), JSON.stringify({ finalUrl: page.url(), status, pageErrors, consoleErrors, screenshot, expectMissing }));
+      }
+    });
+  });
+});
+`;
+
+// ---- impure ----
+const sh = (cmd, args, opts = {}) => spawnSync(cmd, args, { encoding: "utf8", ...opts });
+const portOpen = (port) => new Promise((res) => { const s = net.connect(port, "127.0.0.1"); s.once("connect", () => { s.destroy(); res(true); }); s.once("error", () => res(false)); });
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+export function repoRoot(wt) {
+  const common = sh("git", ["-C", wt, "rev-parse", "--path-format=absolute", "--git-common-dir"]).stdout.trim();
+  return path.dirname(common);
+}
+
+// One check per thing that makes a proof meaningless. fix is what the user runs.
+export function preflight({ wt, profile }) {
+  const root = repoRoot(wt);
+  const checks = [];
+  const add = (name, ok, detail, fix) => checks.push({ name, ok, detail, fix: ok ? "" : fix });
+  const want = fs.existsSync(path.join(wt, ".nvmrc")) ? fs.readFileSync(path.join(wt, ".nvmrc"), "utf8").trim().replace(/^v/, "") : null;
+  const fnm = sh("fnm", ["list"]).stdout ?? "";
+  add("node " + (want ?? "?"), !want || fnm.includes("v" + want), want ? "fnm has " + want : "no .nvmrc", "fnm install " + want);
+  const envName = profile.env_file ?? ".env.local.qa";
+  const envHere = path.join(wt, envName), envMain = path.join(root, envName);
+  if (!fs.existsSync(envHere) && fs.existsSync(envMain)) fs.copyFileSync(envMain, envHere);
+  add(envName, fs.existsSync(envHere), "test-account and Auth0 settings", "cd " + root + " && ./localenv_generator.sh   (Vault SSO, once)");
+  const lock = sh("diff", ["-q", path.join(wt, "package-lock.json"), path.join(root, "package-lock.json")]);
+  add("lockfile matches main", lock.status === 0, lock.status === 0 ? "same" : "differs: node_modules may not match", "cd " + wt + " && npm ci");
+  return checks;
+}
+
+const LOCK = path.join(os.homedir(), ".local/state/ticket-lab/prove.lock");
+async function takeLock(maxWaitMs) {
+  fs.mkdirSync(path.dirname(LOCK), { recursive: true });
+  const t0 = Date.now();
+  for (;;) {
+    try { fs.mkdirSync(LOCK); fs.writeFileSync(path.join(LOCK, "pid"), String(process.pid)); return true; } catch { /* held */ }
+    const pid = Number(fs.readFileSync(path.join(LOCK, "pid"), "utf8") || 0);
+    let alive = false; try { process.kill(pid, 0); alive = true; } catch { /* dead */ }
+    if (!alive) { fs.rmSync(LOCK, { recursive: true, force: true }); continue; }
+    if (Date.now() - t0 > maxWaitMs) return false;
+    await sleep(5000);
+  }
+}
+
+export async function prove({ wt, routes, expects = {}, profile, readyTimeoutMs = 240000, lockWaitMs = 20 * 60000 }) {
+  const out = path.join(wt, ".ticket", "proof");
+  fs.rmSync(out, { recursive: true, force: true }); fs.mkdirSync(out, { recursive: true });
+  const write = (r) => { fs.writeFileSync(path.join(out, "result.json"), JSON.stringify(r, null, 1)); return r; };
+  const fail = (reason) => write(summarize({ routes, routeData: [], failure: reason, output: "" }));
+
+  const bad = preflight({ wt, profile }).filter((c) => !c.ok);
+  if (bad.length) return fail("preflight: " + bad.map((c) => c.name + " (" + c.fix + ")").join("; "));
+  if (!(await takeLock(lockWaitMs))) return fail("another proof run holds the machine lock (port 3000)");
+  const base = profile.base_url ?? "http://localhost:3000", port = Number(new URL(base).port || 3000);
+  const node = fs.existsSync(path.join(wt, ".nvmrc")) ? fs.readFileSync(path.join(wt, ".nvmrc"), "utf8").trim().replace(/^v/, "") : null;
+  const wrap = (cmd) => (node ? ["fnm", "exec", "--using=" + node, "sh", "-c", cmd] : ["sh", "-c", cmd]);
+  let server = null;
+  const logFile = path.join(out, "server.log");
+  try {
+    if (await portOpen(port)) return fail("port " + port + " already in use by something prove did not start");
+    const [c, ...a] = wrap(profile.start ?? "npm run start:qa");
+    server = spawn(c, a, { cwd: wt, detached: true, stdio: ["ignore", fs.openSync(logFile, "w"), fs.openSync(logFile, "a")] });
+    let exited = false; server.once("exit", () => { exited = true; });
+    const t0 = Date.now();
+    while (!(await portOpen(port))) {
+      if (exited) return fail(classify(fs.readFileSync(logFile, "utf8")) ?? "app exited before listening: see .ticket/proof/server.log");
+      if (Date.now() - t0 > readyTimeoutMs) return fail(classify(fs.readFileSync(logFile, "utf8")) ?? "app not listening on :" + port + " after " + readyTimeoutMs / 1000 + "s");
+      await sleep(2000);
+    }
+    const specRel = "playwright/tests/zz-ticket-proof.spec.ts", specAbs = path.join(wt, specRel);
+    const ex = sh("git", ["-C", wt, "rev-parse", "--git-path", "info/exclude"]).stdout.trim();
+    const exAbs = path.isAbsolute(ex) ? ex : path.join(wt, ex);
+    if (!fs.readFileSync(exAbs, "utf8").includes(specRel)) fs.appendFileSync(exAbs, "\n" + specRel + "\n.ticket/\n");
+    fs.writeFileSync(specAbs, routeSpec({ routes, expects, outDir: out }));
+    let output;
+    try {
+      const [pc, ...pa] = wrap("npx playwright test " + specRel + " --project=" + (profile.project ?? "desktop-chrome") + " --reporter=line --retries=0");
+      const r = spawnSync(pc, pa, { cwd: wt, encoding: "utf8", env: { ...process.env, ENV: profile.env ?? "local-qa" }, timeout: 15 * 60000 });
+      output = (r.stdout ?? "") + (r.stderr ?? "");
+      fs.writeFileSync(path.join(out, "playwright.log"), output);
+    } finally { fs.rmSync(specAbs, { force: true }); }
+    const routeData = routes.map((_, i) => { try { return JSON.parse(fs.readFileSync(path.join(out, "route-" + i + ".json"), "utf8")); } catch { return null; } });
+    return write(summarize({ routes, routeData, failure: null, output }));
+  } finally {
+    if (server?.pid) { try { process.kill(-server.pid, "SIGTERM"); } catch { /* gone */ } }
+    fs.rmSync(LOCK, { recursive: true, force: true });
+  }
+}
