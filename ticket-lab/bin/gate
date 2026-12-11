@@ -1,0 +1,3 @@
+#!/bin/sh
+# gate: is the evidence on record before a push? See lib/gate.mjs.
+exec node -e 'import("'"$(dirname "$0")"'/../lib/gate.mjs").then(({gate})=>{const p=gate(require("path").resolve(process.argv[1]));p.forEach(x=>console.log("BLOCKED: "+x));if(!p.length)console.log("gate ok");process.exit(p.length?1:0)})' "$@"

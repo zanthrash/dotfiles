@@ -78,7 +78,7 @@ Repeat, at most 3 rounds:
 3. Run the `intent-validator` and the `code-reviewer` agents (in-session subagents, never `claude -p`) with the base ref. Run them in parallel.
 4. Any check failure, FAIL verdict or BLOCKING finding: fix it, next round. Skip a finding only with a one-line reason in the ticket file.
 
-**Self-review before prove.** Read `~/.config/ticket-lab/repos/<repo folder>-review.md` if it exists (what this repo's human reviewers push back on). Check the diff against each rule, fix what fits, and note in the ticket file one line per rule you checked and found clean or fixed. Pass the file path to `code-reviewer` so it checks the same list. No file: skip.
+**Self-review before prove.** Read `~/.config/ticket-lab/repos/<repo folder>-review.md` if it exists (what this repo's human reviewers push back on). Check the diff against each rule, fix what fits, and write one line per rule in the ticket file, exactly `Review N: clean - <why>` or `Review N: fixed - <what>` (N is the rule number). `bin/gate <worktree>` blocks the push without them. Pass the file path to `code-reviewer` so it checks the same list. No file: skip.
 
 **Pick the routes first.** Take each file you moved or changed, and walk its importers upward (`rg -l "<module name>" apps packages`, repeat on each hit) until you reach a page or route file. Map each page file to its URL by the repo's router convention. Write them on one line in the ticket file: `Proof: routes /a,/b`, and pass exactly that list to prove. Keep it to the 1-3 screens that use the changed code most directly. Nothing reaches a page: use `--na` below. Never leave the list empty or ask the user which screens.
 
