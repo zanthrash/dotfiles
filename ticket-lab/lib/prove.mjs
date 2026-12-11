@@ -98,10 +98,16 @@ export function preflight({ wt, profile }) {
   const want = fs.existsSync(path.join(wt, ".nvmrc")) ? fs.readFileSync(path.join(wt, ".nvmrc"), "utf8").trim().replace(/^v/, "") : null;
   const fnm = sh("fnm", ["list"]).stdout ?? "";
   add("node " + (want ?? "?"), !want || fnm.includes("v" + want), want ? "fnm has " + want : "no .nvmrc", "fnm install " + want);
+  // Ignored env files are copied into a worktree once, at creation, and go stale (EMFTD-126: LOCALIZATION_DOMAIN=uat crashed the app).
+  // Refresh each from the main checkout when the main one is newer.
   const envName = profile.env_file ?? ".env.local.qa";
-  const envHere = path.join(wt, envName), envMain = path.join(root, envName);
-  if (!fs.existsSync(envHere) && fs.existsSync(envMain)) fs.copyFileSync(envMain, envHere);
-  add(envName, fs.existsSync(envHere), "test-account and Auth0 settings", "cd " + root + " && ./localenv_generator.sh   (Vault SSO, once)");
+  const synced = [];
+  for (const f of new Set([envName, ...(profile.env_sync ?? "").split(",").map((s) => s.trim()).filter(Boolean)])) {
+    const here = path.join(wt, f), main = path.join(root, f);
+    if (fs.existsSync(main) && (!fs.existsSync(here) || fs.statSync(main).mtimeMs > fs.statSync(here).mtimeMs)) { fs.copyFileSync(main, here); synced.push(f); }
+  }
+  const envHere = path.join(wt, envName);
+  add(envName + (synced.length ? " (refreshed from main: " + synced.join(", ") + ")" : ""), fs.existsSync(envHere), "test-account and Auth0 settings", "cd " + root + " && ./localenv_generator.sh   (Vault SSO, once)");
   const lock = sh("diff", ["-q", path.join(wt, "package-lock.json"), path.join(root, "package-lock.json")]);
   add("lockfile matches main", lock.status === 0, lock.status === 0 ? "same" : "differs: node_modules may not match", "cd " + wt + " && npm ci");
   return checks;
@@ -145,6 +151,10 @@ export async function prove({ wt, routes, expects = {}, profile, readyTimeoutMs 
       if (exited) return fail(classify(fs.readFileSync(logFile, "utf8")) ?? "app exited before listening: see .ticket/proof/server.log");
       if (Date.now() - t0 > readyTimeoutMs) return fail(classify(fs.readFileSync(logFile, "utf8")) ?? "app not listening on :" + port + " after " + readyTimeoutMs / 1000 + "s");
       await sleep(2000);
+    }
+    // Next dev compiles a page on its first request (minutes for "/"); the repo's setup gives goto 15s. Compile first.
+    for (const p of ["/", ...routes]) {
+      try { await fetch(base + p, { redirect: "follow", signal: AbortSignal.timeout(300000) }); } catch { /* the test reports it */ }
     }
     const specRel = "playwright/tests/zz-ticket-proof.spec.ts", specAbs = path.join(wt, specRel);
     const ex = sh("git", ["-C", wt, "rev-parse", "--git-path", "info/exclude"]).stdout.trim();

@@ -18,7 +18,7 @@ Per-repo "how to run and prove" lives in `~/.config/ticket-lab/repos/<repo folde
 
 - `bin/prove <worktree> --routes /a,/b [--expect /a=text]`: starts the app (profile `start:`), logs in through the repo's own Playwright login setup, loads each route, writes `.ticket/proof/result.json` (`proven` or `not-proven` with a reason), screenshots and logs. One proof run at a time per machine (port 3000 lock). `--preflight` lists what is missing, with the fix. Screenshots stay local (QA data).
 - `bin/pr-body <worktree> --base REF --link URL`: PR body from the ticket file, the proof result and the diff. Says "NOT PROVEN: reason" when it is.
-- Tests: `node --test test/*.test.*`. The Playwright side (generated spec, real login) is **not run yet**: it needs `.env.local.qa` from `./localenv_generator.sh`.
+- Tests: `node --test test/*.test.*`. First real run 2026-12-11 on EMFTD-126: PROVEN on `/myaccount/payment` (card form visible, logged in as the shared test account) and `/myaccount/deposits-and-payments/make-a-payment`. Found on the way: a worktree's copied `.env.qa.generated.local` goes stale (`LOCALIZATION_DOMAIN=uat` crashed the app), so preflight refreshes env files from the main checkout (profile `env_sync`); and the first request of a Next dev page compiles for minutes, so `prove` warms each route before Playwright. Needs `.env.local.qa` (`./localenv_generator.sh`) and `rbctl login --env nonprod`.
 
 ## On a personal machine (no Jira)
 
