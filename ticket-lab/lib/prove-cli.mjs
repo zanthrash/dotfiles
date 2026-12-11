@@ -1,0 +1,30 @@
+// bin/prove <worktree> [--routes /a,/b] [--expect /a=text] [--preflight]
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { markNotApplicable, parseProfile, preflight, prove, repoRoot } from "./prove.mjs";
+
+const [wt0, ...rest] = process.argv.slice(2);
+if (!wt0) { console.error("usage: prove <worktree> --routes /a,/b [--expect /a=text] [--preflight]"); process.exit(2); }
+const wt = path.resolve(wt0);
+const arg = (n) => { const i = rest.indexOf(n); return i < 0 ? null : rest[i + 1]; };
+const profFile = path.join(os.homedir(), ".config/ticket-lab/repos", path.basename(repoRoot(wt)) + ".md");
+const profile = fs.existsSync(profFile) ? parseProfile(fs.readFileSync(profFile, "utf8")) : {};
+
+if (rest.includes("--preflight")) {
+  const checks = preflight({ wt, profile });
+  for (const c of checks) console.log((c.ok ? "ok       " : "MISSING  ") + c.name + (c.ok ? "" : "\n         fix: " + c.fix));
+  process.exit(checks.every((c) => c.ok) ? 0 : 1);
+}
+if (arg("--na")) { // no screen consumes the changed code: say so, with the reason, on the record
+  const r = markNotApplicable(wt, arg("--na"));
+  console.log("N/A recorded: " + r.reason);
+  process.exit(0);
+}
+const routes = (arg("--routes") ?? profile.routes ?? "/").split(",").map((s) => s.trim()).filter(Boolean);
+const expects = Object.fromEntries(rest.flatMap((a, i) => (a === "--expect" ? [rest[i + 1].split(/=(.*)/s).slice(0, 2)] : [])));
+const r = await prove({ wt, routes, expects, profile });
+console.log(r.status === "proven" ? "PROVEN in the real app" : "NOT PROVEN: " + r.reason);
+for (const x of r.routes) console.log("  " + (x.ok ? "ok " : "BAD") + " " + x.route + "  " + (x.status ?? "-") + "  " + (x.ok ? x.finalUrl ?? "" : x.why));
+console.log("evidence: " + path.join(wt, ".ticket/proof"));
+process.exit(r.status === "proven" ? 0 : 1);

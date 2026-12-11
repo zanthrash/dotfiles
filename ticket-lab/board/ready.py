@@ -106,19 +106,140 @@ def branch_ids(name):
     return re.sub(r"ticket-(\d+)", lambda x: f"ticket-{int(x.group(1)):02d}", m.group(1)) if m else None
 
 
-def git_facts(repo, base):
-    """(merged ids, in-flight ids) from git and, when it works, gh."""
+JIRA_KEY = re.compile(r"(?:^|/)([A-Z][A-Z0-9]*-\d+)(?![0-9])")
+EPIC_KEY = re.compile(r"^[A-Z][A-Z0-9]*-\d+$")
+
+
+def jira_ids(name):
+    m = JIRA_KEY.search(name)
+    return m.group(1) if m else None
+
+
+def epics_file(repo):
+    """Where a repo's named epics are remembered: a local file in the shared .git dir (never committed, same for every worktree)."""
+    rc, out = run(["git", "-C", repo, "rev-parse", "--path-format=absolute", "--git-common-dir"])
+    return os.path.join(out if rc == 0 and out else os.path.join(repo, ".git"), "ticket-lab-epics")
+
+
+def read_epics(repo):
+    try:
+        return [l.strip() for l in open(epics_file(repo), encoding="utf-8") if EPIC_KEY.match(l.strip())]
+    except OSError:
+        return []
+
+
+def remember_epic(repo, key):
+    keys = read_epics(repo)
+    if key not in keys:
+        with open(epics_file(repo), "w", encoding="utf-8") as fh:
+            fh.write("\n".join(keys + [key]) + "\n")
+
+
+def forget_epics(repo):
+    try:
+        os.remove(epics_file(repo))
+    except OSError:
+        pass
+
+
+def jira_slug(key, title):
+    """Branch name for a Jira ticket: KEY-short-words (leading [tags] dropped)."""
+    words = re.sub(r"[^a-z0-9]+", "-", re.sub(r"\[[^\]]*\]", "", title).lower()).strip("-")
+    out = ""
+    for w in filter(None, words.split("-")):
+        if len(out) + len(w) + 1 > 40:
+            break
+        out += "-" + w
+    return key + out
+
+
+def jira_tickets(issues):
+    """Pure. issues: Jira issue JSON (key, fields.summary, fields.status, fields.issuelinks).
+    Returns (tickets, in_progress ids). Done category -> status done; the rest -> ready-for-agent.
+    Blockers are the 'is blocked by' links. A blocker outside the epic is never done here, so it makes its ticket wait (safe side)."""
+    tickets, active = [], set()
+    for i in issues:
+        f, st = i["fields"], i["fields"].get("status") or {}
+        cat = (st.get("statusCategory") or {}).get("key")
+        blockers = [l["inwardIssue"]["key"] for l in f.get("issuelinks") or []
+                    if (l.get("type") or {}).get("inward") == "is blocked by" and l.get("inwardIssue")]
+        tickets.append({"id": i["key"], "num": int(i["key"].rsplit("-", 1)[1]), "title": f.get("summary", ""), "file": "",
+                        "status": "done" if cat == "done" else READY_STATUS, "blocked_by": blockers})
+        if cat == "indeterminate":
+            active.add(i["key"])  # ponytail: In Progress with no local branch counts as in flight, even if the work is on another machine
+    return tickets, active
+
+
+JIRA_ENV = os.path.expanduser("~/.config/ticket-lab/jira.env")
+
+
+def jira_config(path=JIRA_ENV, environ=None):
+    """(url, user, token) from the environment, else the private file ~/.config/ticket-lab/jira.env (lines: [export ]KEY=VALUE).
+    Needs JIRA_URL, JIRA_USERNAME, JIRA_API_TOKEN. The file must not be readable by group or others. The token is never printed."""
+    env = dict(os.environ if environ is None else environ)
+    if os.path.exists(path):
+        if os.stat(path).st_mode & 0o077:
+            sys.exit(f"ready: {path} is readable by others; run: chmod 600 {path}")
+        for line in open(path, encoding="utf-8"):
+            m = re.match(r"\s*(?:export\s+)?(JIRA_\w+)=(.*)$", line)
+            if m:
+                env.setdefault(m.group(1), m.group(2).strip().strip("'\""))
+    cfg = [env.get(k) for k in ("JIRA_URL", "JIRA_USERNAME", "JIRA_API_TOKEN")]
+    if not all(cfg):
+        sys.exit(f"ready: Jira is not set up. Put JIRA_URL, JIRA_USERNAME and JIRA_API_TOKEN in {path} (chmod 600); see ticket-lab/README.md, 'Jira epics'")
+    return cfg[0].rstrip("/"), cfg[1], cfg[2]
+
+
+def http_get(url, user, token):
+    import base64, urllib.error, urllib.request
+    req = urllib.request.Request(url, headers={"Authorization": "Basic " + base64.b64encode(f"{user}:{token}".encode()).decode(), "Accept": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            return json.loads(r.read())
+    except urllib.error.HTTPError as e:
+        sys.exit(f"ready: Jira answered {e.code}" + (" (token wrong or expired?)" if e.code in (401, 403) else ""))
+    except (urllib.error.URLError, OSError, ValueError) as e:
+        sys.exit(f"ready: could not reach Jira: {e}")
+
+
+def fetch_epic(epic, get=http_get, cfg=None):
+    """Child issues of an epic with status and Blocks links, read-only. One REST search per 100 children (about a second).
+    ponytail: acli cannot return issuelinks on a search, which cost one call per ticket (80s for 35); the REST search needs the API token."""
+    import urllib.parse
+    if not EPIC_KEY.match(epic):
+        sys.exit(f"ready: {epic!r} is not a Jira key")
+    url, user, token = cfg or jira_config()
+    issues, page = [], None
+    while True:
+        q = {"jql": f"parent = {epic}", "fields": "summary,status,issuelinks", "maxResults": "100"}
+        if page:
+            q["nextPageToken"] = page
+        d = get(f"{url}/rest/api/3/search/jql?" + urllib.parse.urlencode(q), user, token)
+        issues += d.get("issues", [])
+        page = d.get("nextPageToken")
+        if d.get("isLast", True) or not page:
+            if not issues:   # a wrong token can answer 200 with nothing, so an empty epic is reported, never shown as "nothing to start"
+                sys.exit(f"ready: {epic} has no children visible to this token (wrong token, no access, or an empty epic)")
+            return issues
+
+
+def git_facts(repo, base, ids=None):
+    """(merged ids, in-flight ids) from git and, when it works, gh. ids: branch name -> ticket id (default ticket-NN)."""
+    branch_ids_ = ids or branch_ids
     merged, inflight = set(), set()
     has_origin = run(["git", "-C", repo, "rev-parse", "--verify", "--quiet", f"origin/{base}"])[0] == 0
     base_ref = f"origin/{base}" if has_origin else base
     _, base_tip = run(["git", "-C", repo, "rev-parse", "--verify", "--quiet", base_ref])
     _, out = run(["git", "-C", repo, "for-each-ref", "--format=%(refname:short) %(objectname)", "refs/heads", "refs/remotes/origin"])
+    # one call lists every ref already contained in base (was one merge-base process per branch: seconds on a monorepo)
+    _, mout = run(["git", "-C", repo, "for-each-ref", "--merged", base_ref, "--format=%(refname:short)", "refs/heads", "refs/remotes/origin"])
+    contained = set(mout.splitlines())
     for line in out.splitlines():
         name, _, sha = line.partition(" ")
-        tid = branch_ids(name)
+        tid = branch_ids_(name)
         if not tid:
             continue
-        anc = run(["git", "-C", repo, "merge-base", "--is-ancestor", sha, base_ref])[0] == 0
+        anc = name in contained
         if anc and sha != base_tip:
             merged.add(tid)        # merged, with commits of its own
         elif not anc:
@@ -129,7 +250,7 @@ def git_facts(repo, base):
     if rc == 0 and prs:
         try:
             for p in json.loads(prs):
-                tid = branch_ids(p["headRefName"])
+                tid = branch_ids_(p["headRefName"])
                 if not tid:
                     continue
                 if p["state"] == "MERGED":
@@ -154,10 +275,42 @@ def main(argv=None):
     ap = argparse.ArgumentParser(prog="ready")
     ap.add_argument("repo")
     ap.add_argument("--map")
+    ap.add_argument("--epic", metavar="KEY", help="Jira epic: its children and their Blocks links are the graph (read-only REST call; needs ~/.config/ticket-lab/jira.env). Remembered for this repo, so plain 'ready REPO' and the board use it; '--epic done' forgets all")
     ap.add_argument("--json", action="store_true")
     ap.add_argument("--next", type=int, metavar="N", help="print only the first N tickets to start")
     a = ap.parse_args(argv)
     repo = os.path.abspath(os.path.expanduser(a.repo))
+    if a.epic == "done":
+        forget_epics(repo)
+        print("forgot the remembered epics for this repo")
+        return
+    named = [a.epic] if a.epic else read_epics(repo)   # ponytail: a repo with remembered epics ignores its .scratch map; both at once is not supported
+    if named:
+        try:
+            for k in named:
+                if not EPIC_KEY.match(k):
+                    sys.exit(f"ready: {k!r} is not a Jira key")
+            fetched = [(k, jira_tickets(fetch_epic(k))) for k in named]
+        except SystemExit as e:
+            if a.epic or not a.json:
+                raise
+            print(json.dumps({"error": str(e.code)}))   # the board shows this instead of silently dropping the epic's rows
+            return
+        for k in named:
+            remember_epic(repo, k)
+        merged, inflight = git_facts(repo, default_branch(repo), jira_ids)
+        rows = []
+        for k, (tickets, active) in fetched:
+            keys = {t["id"] for t in tickets}
+            part = classify(tickets, merged & keys, (inflight & keys) | active)
+            for r in part:
+                r["slug"] = jira_slug(r["id"], r["title"])
+                r["epic"] = k
+            rows += part
+        if a.next is not None:
+            rows = next_up(rows, a.next)
+        print(json.dumps(rows, indent=2) if a.json else (render(rows) if rows else "nothing to start"))
+        return
     if os.path.isdir(os.path.join(repo, ".beads")) and not find_maps(repo):
         sys.exit("ready: this repo uses bd (.beads); bd support is not built yet (untested against a real .beads repo)")
     maps = find_maps(repo)

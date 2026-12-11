@@ -7,7 +7,7 @@ import { v_flex, h_flex, ScrollHandle } from "gpui-base";
 import { exec, theme, home, spaces, panes, run, closeOverlay, props, checking, notify } from "herdr";
 import {
   buildRows, attentionCount, repoChips, pickRepo, filterRepo, prLabel, actionsFor, agoLabel, ageLabel,
-  withSections, subtitle, changeLabel, removeBlocker, localOnlyCommits, cleanupChoice, submitTarget, SUBMIT_KEYS, readable, keyCommand, moveSel, cycleRepo, ticketSlug, baseFor, parseCleanup,
+  withSections, subtitle, changeLabel, removeBlocker, localOnlyCommits, cleanupChoice, submitTarget, SUBMIT_KEYS, answerKeys, badgeCounts, detailLines, cl, CONFIRM_STYLE, readable, keyCommand, moveSel, cycleRepo, ticketSlug, baseFor, parseCleanup,
 } from "./logic.js";
 
 const HOME = home();
@@ -22,8 +22,9 @@ const COMPACT = Boolean(props()?.compact);
 // Panes with the space they live in, for matching worktree paths to spaces.
 const panesBySpace = () => {
   const spaceOfTab = new Map(spaces().flatMap((s) => (s.tabs ?? []).map((t) => [t.id, s.id])));
-  return panes().filter((p) => p.cwd && spaceOfTab.has(p.tab)).map((p) => ({ space: spaceOfTab.get(p.tab), cwd: p.cwd }));
+  return panes().filter((p) => p.cwd && spaceOfTab.has(p.tab)).map((p) => ({ space: spaceOfTab.get(p.tab), cwd: p.cwd, status: p.status }));
 };
+const CACHE = `${HOME}/.cache/ticket-lab/board.json`;
 const nodeCli = (args) => sh('L="$1"; shift; exec node "$L/bin/new-worktree" "$@"', LAB, ...args);
 
 export default class TicketBoard extends View {
@@ -33,12 +34,20 @@ export default class TicketBoard extends View {
     this.confirm = null;   // { title, lines[], yes: async () => string }
     this.note = null;      // { text, bad } one line under the list
     this.working = false;
+    this.busy = new Set();  // row keys being acted on: the row itself says so instead of a message at the bottom
     this.scroll = ScrollHandle.new();
     this.handle = cx.focus_handle();
     this.handle.focus();
     cx.spawn(async (cx) => { await cx.sleep(60); this.handle.focus(); });
     if (checking()) return;
-    this.refresh(cx);
+    // Paint the last result at once, then refresh behind it: a cold refresh takes seconds, the cache file takes milliseconds.
+    cx.spawn(async (cx) => {
+      try {
+        const c = json(await sh('cat "$1" 2>/dev/null', CACHE));
+        if (c && Array.isArray(c.board) && !this.board.length) { this.board = c.board; this.ready = c.ready ?? []; this.at = c.at ?? 0; cx.notify(); }
+      } catch { /* no cache yet */ }
+      this.refresh(cx);
+    });
     cx.timer.every(60000, (cx) => this.refresh(cx));
     cx.timer.every(15000, (cx) => cx.notify());
   }
@@ -48,14 +57,24 @@ export default class TicketBoard extends View {
     this.loading = true; cx.notify();
     cx.spawn(async (cx) => {
       try {
+        const bad = [];
+        const readyFor = async (rp) => {
+          const rows = json(await sh('"$1/bin/ready" "$2" --json', LAB, rp));
+          if (rows?.error) bad.push(`${rp.split("/").pop()}: ${rows.error.replace(/^ready: /, "")}`);   // a remembered Jira epic that cannot be read
+          return Array.isArray(rows) ? { repo: rp.split("/").pop(), repo_path: rp, rows } : null;
+        };
+        // The board (git, gh) and each repo's ready set (git, Jira) do not need each other: start the ready sets for the repos we
+        // already know (cache or last refresh) now, and show the board the moment it arrives.
+        const known = [...new Set(this.board.map((w) => w.repo_path))];
+        const early = Promise.all(known.map(readyFor));
         const b = json(await sh('"$1/bin/board" --json', LAB));
         if (!b) throw new Error("bin/board --json gave no JSON (run ticket-lab/bin/doctor)");
+        this.board = b; this.at = Date.now(); cx.notify();
         const repos = [...new Set(b.map((w) => w.repo_path))];
-        const sets = await Promise.all(repos.map(async (rp) => {
-          const rows = json(await sh('"$1/bin/ready" "$2" --json', LAB, rp));
-          return Array.isArray(rows) ? { repo: rp.split("/").pop(), repo_path: rp, rows } : null;
-        }));
-        this.board = b; this.ready = sets.filter(Boolean); this.at = Date.now(); this.err = null;
+        const more = await Promise.all(repos.filter((r) => !known.includes(r)).map(readyFor));
+        const sets = [...(await early), ...more].filter((s) => s && repos.includes(s.repo_path));
+        this.ready = sets; this.err = bad[0] ?? null;
+        await sh('mkdir -p "$(dirname "$1")" && printf %s "$2" > "$1"', CACHE, JSON.stringify({ board: this.board, ready: this.ready, at: this.at }));
       } catch (e) { this.err = e.message; }
       this.loading = false; cx.notify();
     });
@@ -114,7 +133,7 @@ export default class TicketBoard extends View {
   // Row action by key. `enter` means the row's first action.
   act(row, cmd, v, cx) {
     const acts = actionsFor(row);
-    const want = cmd === "enter" ? acts[0] : acts.find((a) => a.key === ({ "open-pr": "o", submit: "s", clean: "c", remove: "x" }[cmd]));
+    const want = cmd === "enter" ? acts[0] : acts.find((a) => a.key === ({ "open-pr": "o", submit: "s", clean: "c", remove: "x", accept: "a" }[cmd]));
     if (!want) return this.say(`Not available for this row`, true);
     switch (want.id) {
       case "open-pr": if (/^https:\/\//.test(String(row.pr?.url))) exec("open", [row.pr.url]); break;
@@ -123,6 +142,7 @@ export default class TicketBoard extends View {
         this.leave(); run("space.select", { id: row.space }); break;
       case "open-space": this.openSpace(row, cx); break;
       case "submit": this.submit(row, cx); break;
+      case "accept": this.askAccept(row, cx); break;
       case "clean": case "close-then-clean": this.askClean(row, cx); break;
       case "start": this.askStart(row, v, cx); break;
       case "remove-agent": this.askRemoveAgent(row, cx); break;
@@ -169,9 +189,31 @@ export default class TicketBoard extends View {
     });
   }
 
+  // a: answer the agent's card with its recommended answer. Shows the card, needs an explicit y, then types the answer
+  // (letters and digits only, checked again here) plus Enter into that space's terminal and removes the card file.
+  askAccept(row, cx) {
+    const keys = answerKeys(row.card?.answer);
+    const target = submitTarget(panes(), row.path);
+    if (!keys || !target) return this.say("No card answer to type, or no terminal in that space", true);
+    this.note = null; this.mode = "confirm";
+    this.confirm = {
+      strict: true,
+      title: `Answer ${row.ticket ?? row.branch}?`,
+      lines: [row.card.title, ...(row.card.context ?? []), ...(row.card.recommend ? [`Recommend: ${row.card.recommend}`] : []), ...(row.card.alternative ? [`Alternative: ${row.card.alternative}`] : []), `Types "${row.card.answer}" and Enter into the agent.`],
+      yes: async (cx) => {
+        run("space.select", { id: row.space });
+        await cx.sleep(300);
+        for (const k of keys) { run("terminal.send_key", { keys: k, terminal: target }); await cx.sleep(30); }
+        await sh('rm -f "$1/.ticket/card.json" "$1/.ticket/needs-you"', row.path);
+        return `Answered ${row.card.answer}`;
+      },
+    };
+    cx.notify();
+  }
+
   // ---- start a ready ticket (creates a local worktree and a Claude space; nothing is pushed) ----
   askStart(row, v, cx) {
-    const slug = ticketSlug(row.ticket, row.file);
+    const slug = ticketSlug(row.ticket, row.file, row.slug);
     this.working = true; this.say("Reading branches…");
     this.task(cx, async (cx) => {
       const d = json(await nodeCli(["branches", row.repoPath]));
@@ -215,35 +257,45 @@ export default class TicketBoard extends View {
   askClean(row, cx) {
     this.working = true; this.say(`Checking ${row.repo}…`);
     this.task(cx, async (cx) => {
-      const dry = await sh('"$1/bin/cleanup" --only "$2"', LAB, row.repo);
+      const dry = await sh('"$1/bin/cleanup" --only "$2" --branch "$3"', LAB, row.repo, row.branch ?? "");
       const plan = parseCleanup(dry.stdout);
       const pick = cleanupChoice(plan, row);
       this.working = false;
       if (!pick.total) {
-        this.say(plan.skip.length ? `Nothing to remove. ${plan.skip[0].branch}: ${plan.skip[0].why}` : "Nothing to remove", true);
+        this.say(pick.mine ? `Not removed. ${pick.mine.branch}: ${pick.mine.why}` : "Nothing to remove", true);
         cx.notify(); return;
       }
       this.note = null; this.mode = "confirm";
-      const b = pick.blocked;
+      const b = pick.asked;
+      const closeSpace = Boolean(row.space) && (Boolean(b) || pick.remove.some((x) => x.branch === row.branch));
+      const LOSE = { changes: "lose", commits: "lose", processes: "stop" };
       this.confirm = {
-        strict: Boolean(b), // ending a running agent needs an explicit y
-        warn: b ? `An agent is running in ${b.branch}'s space. Confirming closes that space and ends it.` : null,
-        title: `${b ? "Close the space and remove" : "Remove"} ${pick.total} merged worktree${pick.total === 1 ? "" : "s"} in ${row.repo}?`,
+        strict: Boolean(b), // stopping processes or dropping unsaved work needs an explicit y
+        warn: b ? `${b.branch} still has ${b.items.map((i) => ({ changes: "uncommitted changes", commits: "unpushed commits", processes: "running processes" })[i.kind] ?? i.kind).join(", ")}. y stops and discards them.` : null,
+        busy: row.key,
+        title: `Clean up ${row.ticket ?? row.branch} in ${row.repo}?`,
         lines: [
-          ...(b ? [`close   ${b.branch}  (its space, then the worktree)`] : []),
-          ...pick.remove.map((x) => `remove  ${x.branch}  ${x.pr}`),
-          ...pick.others.map((x) => `skip    ${x.branch}  ${x.why}`),
-          "Remote branches are untouched.",
+          ...(b ? b.items.map((i) => cl(LOSE[i.kind] ?? "ask", `${i.text}`)) : []),
+          ...(closeSpace ? [cl("close", "its space and the agent running in it")] : []),
+          ...(b ? [cl("remove", `worktree and local branch ${b.branch}`)] : []),
+          ...pick.remove.map((x) => cl("remove", `worktree and local branch ${x.branch}  ${x.pr}`)),
+          cl("keep", "the remote branch and every other worktree"),
         ],
         yes: async (cx) => {
-          if (b) {
+          if (closeSpace) {
             run("space.close", { id: row.space, confirmed: true });
             for (let i = 0; i < 20 && spaces().some((s) => s.id === row.space); i++) await cx.sleep(250);
             await cx.sleep(1000); // let the agent's process exit before cleanup looks for it
           }
-          const r = await sh('"$1/bin/cleanup" --only "$2" --apply', LAB, row.repo);
+          const r = await sh('"$1/bin/cleanup" --only "$2" --branch "$4" --apply ${3:+--force "$3"}', LAB, row.repo, b?.branch ?? "", row.branch ?? "");
           if (r.code !== 0) throw new Error((r.stderr || r.stdout).trim().split("\n").pop());
-          if (b && (await sh('test -e "$1"', row.path)).code === 0) throw new Error(`Closed the space, but ${b.branch} is still in use, so it was not removed. Try c again in a moment.`);
+          // Still there: say why (re-run the dry run) instead of claiming it was removed.
+          for (const x of pick.remove.map((y) => ({ branch: y.branch, path: y.path })).concat(b ? [{ branch: b.branch, path: row.path }] : [])) {
+            if (!x.path || (await sh('test -e "$1"', x.path)).code !== 0) continue;
+            const pl = parseCleanup((await sh('"$1/bin/cleanup" --only "$2" --branch "$3"', LAB, row.repo, row.branch ?? "")).stdout);
+            const why = pl.skip.find((s) => s.branch === x.branch)?.why ?? pl.ask.find((s) => s.branch === x.branch)?.items.map((i) => i.text).join("; ");
+            throw new Error(`${x.branch} was not removed: ${why ?? "unknown reason, run ticket-lab/bin/cleanup"}`);
+          }
           return `Removed ${pick.total} in ${row.repo}`;
         },
       };
@@ -294,7 +346,9 @@ export default class TicketBoard extends View {
 
   runConfirmed(cx) {
     const c = this.confirm; if (!c) return;
-    this.mode = "normal"; this.confirm = null; this.working = true; this.say("Working…");
+    this.mode = "normal"; this.confirm = null; this.working = true;
+    const key = c.busy;
+    if (key) { this.busy.add(key); this.note = null; } else this.say("Working…");
     this.task(cx, async (cx) => {
       try {
         const out = await c.yes(cx);
@@ -303,6 +357,7 @@ export default class TicketBoard extends View {
         if (typeof out === "object" && out.next) { this.confirm = out.next; this.mode = "confirm"; } // e.g. then: delete the branch too?
       }
       catch (e) { this.working = false; this.say(e.message, true); }
+      this.busy.delete(key);
       cx.notify();
     });
   }
@@ -316,7 +371,7 @@ export default class TicketBoard extends View {
     const { all, repo, rows, items, chips } = this.view();
     if (this.sel >= rows.length) this.sel = Math.max(0, rows.length - 1);
     const tone = { bad: t.blocked, good: t.ansi2 ?? t.done, warn: t.working, info: t.accent, dim: t.dim };
-    const attn = attentionCount(all);
+    const bc = badgeCounts(all);
     const cur = rows[this.sel];
 
     const kbd = (k) => div().px(7).h(22).flex().items_center().rounded(5).bg(t.raised).border_1().border_color(t.border).text_size(FONT.sub).font_semibold().text_color(t.foreground).child(k);
@@ -338,9 +393,11 @@ export default class TicketBoard extends View {
     const section = (s) => h_flex().px(14).pt(14).pb(4).gap(8).items_center().text_size(FONT.sub).font_semibold().text_color(t.dim)
       .child(s.label.toUpperCase()).child(div().font_normal().child(String(s.count)));
 
-    const stageText = (r, color) => div().flex_none().text_size(FONT.sub).text_color(color).child(r.stage);
+    const stageOf = (r) => (this.busy.has(r.key) ? "⏳ Cleaning up…" : r.stage);
+    const toneOf = (r) => (this.busy.has(r.key) ? t.working : tone[r.tone] ?? t.dim);
+    const stageText = (r, color) => div().flex_none().text_size(FONT.sub).text_color(color).child(stageOf(r));
     const compactLine = (r, i) => {
-      const color = tone[r.tone] ?? t.dim;
+      const color = toneOf(r);
       const on = i === this.sel;
       const meta = [prLabel(r.pr) || changeLabel(r), ageLabel(r.ageDays)].filter(Boolean).join(" · ");
       return h_flex().id(r.key).flex_none().px(10).py(7).gap(10).items_center().rounded(8).cursor_pointer()
@@ -349,7 +406,7 @@ export default class TicketBoard extends View {
         .child(div().w(4).h(34).flex_none().rounded_full().bg(on ? color : t.surface))
         .child(v_flex().flex_1().min_w(0).gap(1)
           .child(h_flex().gap(8).items_center()
-            .child(div().flex_1().min_w(0).truncate().text_size(FONT.body).font_medium().text_color(t.foreground).child([r.jira, r.ticket ?? r.branch].filter(Boolean).join(" ") || "(no ticket)"))
+            .child(div().flex_1().min_w(0).truncate().text_size(FONT.body).font_medium().text_color(t.foreground).child([...new Set([r.jira, r.ticket ?? r.branch].filter(Boolean))].join(" ") || "(no ticket)"))
             .child(div().flex_none().text_size(FONT.sub).text_color(r.space ? tone.good : t.dim).child(r.kind === "ready" ? "" : r.space ? "● open" : "○ none")))
           .child(h_flex().gap(8).items_center()
             .child(div().size(8).flex_none().rounded_full().bg(color))
@@ -358,7 +415,7 @@ export default class TicketBoard extends View {
           .when(!!subtitle(r), (el) => el.child(div().min_w(0).truncate().text_size(FONT.sub).text_color(t.dim).child(subtitle(r)))));
     };
     const wideLine = (r, i) => {
-      const color = tone[r.tone] ?? t.dim;
+      const color = toneOf(r);
       const on = i === this.sel;
       return h_flex().id(r.key).h(64).flex_none().px(14).gap(14).items_center().rounded(8).cursor_pointer()
         .when(on, (el) => el.bg(t.selected)).hover((s) => s.bg(t.hover))
@@ -366,10 +423,10 @@ export default class TicketBoard extends View {
         .child(div().w(4).h(30).flex_none().rounded_full().bg(on ? color : t.surface))
         .child(h_flex().w(COL.stage).flex_none().gap(8).items_center()
           .child(div().size(10).flex_none().rounded_full().bg(color))
-          .child(div().truncate().text_size(FONT.body).text_color(color).child(r.stage)))
+          .child(div().truncate().text_size(FONT.body).text_color(color).child(stageOf(r))))
         .child(v_flex().flex_1().min_w(0).gap(3)
           .child(h_flex().gap(10).items_center().min_w(0)
-            .child(div().min_w(0).truncate().text_size(FONT.body).font_medium().text_color(t.foreground).child([r.jira, r.ticket ?? r.branch].filter(Boolean).join(" ") || "(no ticket)"))
+            .child(div().min_w(0).truncate().text_size(FONT.body).font_medium().text_color(t.foreground).child([...new Set([r.jira, r.ticket ?? r.branch].filter(Boolean))].join(" ") || "(no ticket)"))
             .child(div().flex_none().h(22).px(8).flex().items_center().rounded(11).border_1().border_color(t.border).text_size(FONT.sub).text_color(t.dim).child(r.repo)))
           .when(!!subtitle(r), (el) => el.child(div().truncate().text_size(FONT.sub).text_color(t.dim).child(subtitle(r)))))
         .child(div().w(COL.pr).flex_none().truncate().text_size(FONT.sub).text_color(t.muted ?? t.dim).child(prLabel(r.pr) || changeLabel(r)))
@@ -387,10 +444,28 @@ export default class TicketBoard extends View {
       ? v_flex().flex_none().gap(6).p(14).rounded(8).bg(t.raised).border_1().border_color(t.accent)
           .child(div().text_size(FONT.body).font_semibold().text_color(t.foreground).child(this.confirm.title))
           .when(!!this.confirm.warn, (el) => el.child(div().text_size(FONT.sub).font_semibold().text_color(t.working).child("⚠ " + this.confirm.warn)))
-          .children(this.confirm.lines.map((l) => div().truncate().text_size(FONT.sub).text_color(t.dim).child(l)))
+          .children(this.confirm.lines.map((l) => {
+            if (typeof l === "string") return div().truncate().text_size(FONT.sub).text_color(t.dim).child(l);
+            const s = CONFIRM_STYLE[l.kind] ?? CONFIRM_STYLE.info;
+            const col = tone[s.tone] ?? t.dim;
+            const strong = s.tone === "bad" || s.tone === "warn";
+            return h_flex().gap(10).items_center()
+              .child(div().w(22).flex_none().text_size(FONT.body).font_semibold().text_color(col).child(s.icon))
+              .child(div().w(64).flex_none().text_size(FONT.sub).font_semibold().text_color(col).child(l.kind.toUpperCase()))
+              .child(div().min_w(0).truncate().text_size(FONT.sub).when(strong, (el) => el.font_semibold()).text_color(strong ? col : t.dim).child(l.text));
+          }))
           .child(h_flex().gap(16).pt(4).child(hint("y", "yes, do it")).child(hint("n", "cancel")))
       : this.note
       ? div().flex_none().px(14).py(8).text_size(FONT.body).text_color(this.note.bad ? t.blocked : t.foreground).child(this.note.text)
+      : null;
+
+    const dl = detailLines(cur);
+    const detail = dl.length
+      ? v_flex().flex_none().gap(3).px(14).py(10).rounded(8).bg(t.raised).border_1().border_color(t.border)
+          .child(div().truncate().text_size(FONT.sub).text_color(t.dim).child(dl[0]))
+          .child(div().text_size(FONT.body).font_semibold().text_color(tone[cur.tone] ?? t.foreground).child(dl[1]))
+          .children(dl.slice(2, -1).map((l) => div().text_size(FONT.sub).text_color(t.foreground).child(l)))
+          .child(div().text_size(FONT.sub).text_color(t.dim).child(dl[dl.length - 1]))
       : null;
 
     const helpPanel = this.help
@@ -399,7 +474,7 @@ export default class TicketBoard extends View {
           .child(h_flex().gap(24).flex_wrap()
             .child(v_flex().gap(4).child(hint("j k", "down, up")).child(hint("g g", "first row")).child(hint("G", "last row")).child(hint("ctrl-d u", "half a page")))
             .child(v_flex().gap(4).child(hint("h l", "previous, next repo")).child(hint("r", "refresh")).child(hint("q", "close")).child(hint("?", "this help")))
-            .child(v_flex().gap(4).child(hint("enter", "go to space, or start a ready ticket")).child(hint("o", "open the PR")).child(hint("s", "type /submit and send it")).child(hint("c", "clean up merged worktrees")).child(hint("x", "remove an agent worktree")).child(hint("n", "start the next N tickets"))))
+            .child(v_flex().gap(4).child(hint("enter", "go to space, or start a ready ticket")).child(hint("o", "open the PR")).child(hint("s", "type /submit and send it")).child(hint("a", "answer the agent's card with its recommendation")).child(hint("c", "clean up merged worktrees")).child(hint("x", "remove an agent worktree")).child(hint("n", "start the next N tickets"))))
       : null;
 
     const acts = cur ? actionsFor(cur) : [];
@@ -414,7 +489,8 @@ export default class TicketBoard extends View {
       .when(COMPACT, (el) => el.size_full()).when(!COMPACT, (el) => el.w_full().h(820)).min_h(0).bg(t.surface).p(COMPACT ? 12 : 20).gap(12)
       .child(h_flex().flex_none().gap(COMPACT ? 4 : 12).when(COMPACT, (el) => el.flex_wrap()).items_center()
         .child(div().text_size(FONT.head).font_semibold().text_color(t.foreground).child("Tickets"))
-        .when(attn > 0, (el) => el.child(div().px(10).h(26).flex().items_center().rounded(13).bg(t.blocked).text_size(FONT.sub).font_semibold().text_color(t.surface).child(`${attn} need${attn === 1 ? "s" : ""} attention`)))
+        .when(bc.needs > 0, (el) => el.child(div().px(10).h(26).flex().items_center().rounded(13).bg(t.blocked).text_size(FONT.sub).font_semibold().text_color(t.surface).child(`${bc.needs} need${bc.needs === 1 ? "s" : ""} you`)))
+        .when(bc.cleanup > 0, (el) => el.child(div().px(10).h(26).flex().items_center().rounded(13).border_1().border_color(t.border).text_size(FONT.sub).text_color(t.dim).child(`${bc.cleanup} to clean up`)))
         .child(div().flex_1())
         .child(div().flex_none().text_size(FONT.sub).text_color(t.dim).child(this.loading ? "refreshing…" : this.at ? `updated ${agoLabel(Date.now() - this.at)}` : "loading…")))
       .child(h_flex().flex_none().gap(4).flex_wrap().child(chip("all", "All repos", all.length, !repo, null))
@@ -422,6 +498,7 @@ export default class TicketBoard extends View {
       .when(!!this.err, (el) => el.child(div().text_size(FONT.body).text_color(t.blocked).child(this.err)))
       .when(!COMPACT, (el) => el.child(colHead))
       .child(list)
+      .when(!!detail, (el) => el.child(detail))
       .when(!!helpPanel, (el) => el.child(helpPanel))
       .when(!!panel, (el) => el.child(panel))
       .child(footer);

@@ -46,6 +46,8 @@ def ticket_key(branch):
 def stage(wt):
     """One word for where a worktree is. Pure function of the facts gathered."""
     pr = wt.get("pr")
+    if wt.get("needs_you") and not (pr and pr["state"] in ("MERGED", "CLOSED")):
+        return "needs you"
     clean = not wt["dirty"] and wt["unpushed"] in (0, None)
     if pr:
         if pr["state"] == "MERGED":
@@ -61,6 +63,8 @@ def stage(wt):
         if pr["review"] == "APPROVED":
             return "PR: approved"
         return "PR: in review"
+    if wt.get("agent_state"):
+        return wt["agent_state"]  # planning, building, verifying, proved, or done (ended without a PR)
     if wt["age_days"] is not None and wt["age_days"] > STALE_DAYS:
         return "stale"
     if wt["dirty"] or wt["ahead"]:
@@ -101,23 +105,139 @@ def worktrees(repo):
     return items
 
 
+CARD_TYPES = {"decision", "access", "conflict", "design-comment", "approval", "note", "waiting", "unproven"}
+ANSWER_RE = re.compile(r"^[A-Za-z0-9]{1,24}$")  # typed into the agent's terminal by the board: letters and digits only
+AGENT_STATES = {"planning", "building", "verifying", "proved", "done"}
+
+
+def read_card(path):
+    """The human-needed card an agent left: <worktree>/.ticket/card.json (type, title, recommend, alternative, answer),
+    else the older one-line .ticket/needs-you. None when neither. Agent-written, so every field is clipped and checked."""
+    d = os.path.join(path, ".ticket")
+    try:
+        with open(os.path.join(d, "card.json")) as f:
+            c = json.load(f)
+        title = str(c.get("title", "")).strip()[:120]
+        if title:
+            ans = str(c.get("answer", ""))
+            return {"type": c.get("type") if c.get("type") in CARD_TYPES else "note", "title": title,
+                    "recommend": str(c.get("recommend", ""))[:200] or None, "alternative": str(c.get("alternative", ""))[:200] or None,
+                    "answer": ans if ANSWER_RE.match(ans) else None,
+                    "context": [str(x)[:160] for x in (c["context"] if isinstance(c.get("context"), list) else [c.get("context")] if c.get("context") else [])][:8]}
+    except (OSError, ValueError, AttributeError):
+        pass
+    try:
+        with open(os.path.join(d, "needs-you")) as f:
+            line = f.readline().strip()[:120]
+        return {"type": "note", "title": line, "recommend": None, "alternative": None, "answer": None, "context": []} if line else None
+    except OSError:
+        return None
+
+
+def fingerprint(path):
+    """Identity of the code a proof ran against: HEAD plus the uncommitted diff. Same recipe as lib/prove.mjs."""
+    import hashlib
+    head = subprocess.run(["git", "-C", path, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+    diff = subprocess.run(["git", "-C", path, "diff", "HEAD"], capture_output=True).stdout
+    return hashlib.sha1(head.encode() + b"\n" + diff).hexdigest()
+
+
+def proof_ok(path):
+    """(ok, why): did a proof run (or an n/a with a reason) cover exactly this code? Self-reported state never counts."""
+    try:
+        with open(os.path.join(path, ".ticket", "proof", "result.json")) as f:
+            r = json.load(f)
+    except (OSError, ValueError):
+        return False, "no proof run"
+    if r.get("status") not in ("proven", "n/a"):
+        return False, "proof said " + str(r.get("status"))
+    if r.get("fingerprint") != fingerprint(path):
+        return False, "proof is stale: code changed since"
+    return True, ""
+
+
+def agent_state(path):
+    """One word an agent keeps current in <worktree>/.ticket/state: planning, building, verifying, proved."""
+    try:
+        with open(os.path.join(path, ".ticket", "state")) as f:
+            w = f.readline().strip().lower()
+        return w if w in AGENT_STATES else None
+    except OSError:
+        return None
+
+
 def facts(repo, wt, base):
     path, branch = wt["path"], wt.get("branch")
+    card = read_card(path)
+    state = agent_state(path)
+    if state == "proved" and not card:  # "proved" is a claim; the board wants the evidence
+        ok, why = proof_ok(path)
+        if not ok:
+            card = {"type": "unproven", "title": "says proved, but " + why, "recommend": None, "alternative": None, "answer": None, "context": []}
     _, st = run(["git", "-C", path, "status", "--porcelain"])
-    _, ct = run(["git", "-C", path, "log", "-1", "--format=%ct"])
-    _, subject = run(["git", "-C", path, "log", "-1", "--format=%s"])
+    _, last = run(["git", "-C", path, "log", "-1", "--format=%H%x1f%ct%x1f%s"])  # one process, not three
+    head, _, rest = last.partition("\x1f")
+    ct, _, subject = rest.partition("\x1f")
     rc, ahead = run(["git", "-C", path, "rev-list", "--count", f"origin/{base}..HEAD"])
     rc2, unp = run(["git", "-C", path, "rev-list", "--count", "@{u}..HEAD"])
     return {
         "repo": os.path.basename(repo), "repo_path": repo, "path": path,
-        "head": run(["git", "-C", path, "rev-parse", "HEAD"])[1], "branch": branch,
+        "head": head, "branch": branch,
         "jira": ticket_parts(branch)[0], "ticket": ticket_key(branch), "dirty": bool(st),
         "ahead": int(ahead) if rc == 0 and ahead.isdigit() else 0,
         "unpushed": int(unp) if rc2 == 0 and unp.isdigit() else None,  # None: no upstream
-        "subject": subject,  # the last commit's subject line
+        "subject": subject if (ahead.isdigit() and int(ahead) > 0) or not ahead.isdigit() else "",  # only when the branch has commits of its own (else it is the base's)
+        "managed": os.path.isdir(os.path.join(path, ".ticket")),  # the ticket tools have touched this worktree
         "age_days": int((time.time() - int(ct)) / 86400) if ct.isdigit() else None,
-        "pr": None,
+        "pr": None, "card": card, "needs_you": card["title"] if card else None, "agent_state": state,
     }
+
+
+PR_FIELDS = "number,state,isDraft,url,title,reviewDecision,statusCheckRollup,headRefOid,headRefName"
+
+
+def pr_from(p):
+    states = [c.get("conclusion") or c.get("state") or "" for c in p.get("statusCheckRollup") or []]
+    checks = ("" if "statusCheckRollup" not in p else "FAILING" if any(s in ("FAILURE", "ERROR", "TIMED_OUT", "CANCELLED") for s in states)
+              else "PENDING" if any(s in ("", "PENDING", "IN_PROGRESS", "QUEUED") for s in states)
+              else "PASSING" if states else "NONE")
+    return {"number": p["number"], "state": p["state"], "isDraft": p["isDraft"], "url": p["url"],
+            "title": p.get("title") or "", "review": p.get("reviewDecision") or "", "checks": checks,
+            "head": p.get("headRefOid")}
+
+
+PR_CHEAP = "number,state,isDraft,url,title,headRefOid,headRefName"  # reviewDecision and statusCheckRollup are what make gh slow (measured 1.4s without, 5.8s with the first, 11s+ with the second, for 200 PRs)
+
+
+def _gh_list(repo, state, limit, fields):
+    rc, out = run(["gh", "pr", "list", "--state", state, "--limit", str(limit), "--json", fields], cwd=repo, timeout=90)
+    try:
+        return json.loads(out) if rc == 0 and out else []
+    except ValueError:
+        return []
+
+
+def prs_by_branch(repo):
+    """{head branch: pr} for the newest 200 PRs of a repo in one gh call (not one per worktree), without check results."""
+    m = {}
+    try:
+        for p in _gh_list(repo, "all", 200, PR_CHEAP):  # newest first: the first PR seen for a branch wins
+            m.setdefault(p["headRefName"], pr_from(p))
+    except KeyError:
+        pass
+    return m
+
+
+def with_checks(repo, pr):
+    """CI state for one open PR (its own gh call; only the few PRs that have a local worktree pay for it)."""
+    rc, out = run(["gh", "pr", "view", str(pr["number"]), "--json", "statusCheckRollup,reviewDecision"], cwd=repo, timeout=60)
+    try:
+        d = json.loads(out) if rc == 0 and out else None
+        if not d:
+            return pr
+        return {**pr, "review": d.get("reviewDecision") or "", "checks": pr_from({**pr, "statusCheckRollup": d.get("statusCheckRollup")})["checks"]}
+    except (ValueError, KeyError, TypeError):
+        return pr
 
 
 def pr_for(repo, branch):
@@ -131,14 +251,7 @@ def pr_for(repo, branch):
         return None
     if not prs:
         return None
-    p = prs[0]
-    states = [c.get("conclusion") or c.get("state") or "" for c in p.get("statusCheckRollup") or []]
-    checks = ("FAILING" if any(s in ("FAILURE", "ERROR", "TIMED_OUT", "CANCELLED") for s in states)
-              else "PENDING" if any(s in ("", "PENDING", "IN_PROGRESS", "QUEUED") for s in states)
-              else "PASSING" if states else "NONE")
-    return {"number": p["number"], "state": p["state"], "isDraft": p["isDraft"], "url": p["url"],
-            "title": p.get("title") or "", "review": p.get("reviewDecision") or "", "checks": checks,
-            "head": p.get("headRefOid")}
+    return pr_from(prs[0])
 
 
 def collect(roots, want_pr=True, show_all=False):
@@ -150,11 +263,22 @@ def collect(roots, want_pr=True, show_all=False):
                 continue  # the main checkout is not in-flight work
             jobs.append((repo, wt, base))
 
+    pr_maps = {}
+    if want_pr:  # one gh call per repo, in parallel, instead of one per worktree
+        repos = sorted({j[0] for j in jobs})
+        with ThreadPoolExecutor(max_workers=8) as ex:
+            pr_maps = dict(zip(repos, ex.map(prs_by_branch, repos)))
+
     def one(j):
         repo, wt, base = j
         f = facts(repo, wt, base)
         if want_pr and f["branch"] and f["branch"] != base:
-            f["pr"] = pr_for(repo, f["branch"])
+            f["pr"] = pr_maps.get(repo, {}).get(f["branch"])
+            # not in the newest 200: ask for it by name, but only when the branch has something a PR could hold
+            if f["pr"] is None and (f["ahead"] > 0 or f["dirty"]):
+                f["pr"] = pr_for(repo, f["branch"])
+            if f["pr"] and f["pr"]["state"] == "OPEN":
+                f["pr"] = with_checks(repo, f["pr"])
         if f["pr"]:  # a key added to the PR title after the branch was pushed
             f["jira"] = ticket_parts(f["branch"], f["pr"].get("title"))[0]
             if f["ticket"] == "-":
@@ -162,7 +286,7 @@ def collect(roots, want_pr=True, show_all=False):
         f["stage"] = stage(f)
         return f
 
-    with ThreadPoolExecutor(max_workers=8) as ex:
+    with ThreadPoolExecutor(max_workers=12) as ex:
         return sorted(ex.map(one, jobs), key=lambda f: (f["jira"] is None, f["jira"] or "", f["repo"], f["ticket"], f["age_days"] or 0))
 
 

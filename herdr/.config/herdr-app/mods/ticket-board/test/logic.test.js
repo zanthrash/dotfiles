@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { stageInfo, spaceFor, buildRows, attentionCount, repoChips, pickRepo, filterRepo, prLabel, actionsFor, agoLabel, ageLabel, sectionOf, withSections, keyCommand, moveSel, cycleRepo, ticketSlug, baseFor, parseCleanup, contrast, readable, subtitle, changeLabel, isAgentPath, AGENT_RANK, removeBlocker, localOnlyCommits, cleanupChoice, submitTarget, SUBMIT_KEYS } from "../logic.js";
+import { cl, CONFIRM_STYLE, nextAction, badgeCounts, detailLines, agentStatusFor, answerKeys, stageInfo, spaceFor, buildRows, attentionCount, repoChips, pickRepo, filterRepo, prLabel, actionsFor, agoLabel, ageLabel, sectionOf, withSections, keyCommand, moveSel, cycleRepo, ticketSlug, baseFor, parseCleanup, contrast, readable, subtitle, changeLabel, isAgentPath, AGENT_RANK, removeBlocker, localOnlyCommits, cleanupChoice, submitTarget, SUBMIT_KEYS } from "../logic.js";
 
 const fx = (n) => JSON.parse(readFileSync(new URL(`./fixtures/${n}.json`, import.meta.url)));
 const wt = (o) => ({ repo: "r", repo_path: "/w/r", path: "/w/wt/" + (o.ticket ?? "x"), branch: "b", jira: null, ticket: "ticket-01", dirty: false, ahead: 0, unpushed: 0, age_days: 1, pr: null, stage: "building", ...o });
@@ -188,6 +188,14 @@ test("cycleRepo: all, then repos by chip order; stops at both ends", () => {
   assert.equal(cycleRepo(chips, "gone", 1), "a");
 });
 
+test("Jira ready rows: slug and key come from ready", () => {
+  const set = { repo: "r", repo_path: "/w/r", rows: [{ id: "EMFTD-123", title: "t", file: "", state: "ready", on: null, slug: "EMFTD-123-move-x" }] };
+  const [row] = buildRows({ board: [], ready: [set] });
+  assert.equal(row.jira, "EMFTD-123");
+  assert.equal(ticketSlug(row.ticket, row.file, row.slug), "EMFTD-123-move-x");
+  assert.equal(ticketSlug("ticket-10", "10-x.md", null), "ticket-10-x");   // scratch rows unchanged
+});
+
 test("ticketSlug and baseFor", () => {
   assert.equal(ticketSlug("ticket-10", "10-stock-vocabulary-tell.md"), "ticket-10-stock-vocabulary-tell");
   assert.equal(ticketSlug("ticket-10", null), "ticket-10");
@@ -215,7 +223,7 @@ Re-run with --apply to remove the lines marked 'remove'.`;
   const p = parseCleanup(text);
   assert.deepEqual(p.remove, [{ repo: "meat-proxy-cli", branch: "ticket-09-scaffold-module-and-interfaces", pr: "#1", path: "/Users/zan/work/.worktrees/a" }]);
   assert.deepEqual(p.skip, [{ repo: "software-factory", branch: "claude/pin-be1685f", why: "a running process is using it" }]);
-  assert.deepEqual(parseCleanup(""), { remove: [], skip: [] });
+  assert.deepEqual(parseCleanup(""), { remove: [], ask: [], skip: [] });
 });
 
 test("contrast: black on white is 21, same colour is 1, non-hex is null", () => {
@@ -317,24 +325,24 @@ test("keyCommand: real Herdr key events carry control characters in key_char for
   assert.equal(keyCommand({ key: "d", key_char: undefined, modifiers: { control: true } }).cmd, "half-down");
 });
 
-test("cleanupChoice: a worktree skipped for a running process whose space is open can be removed after closing it", () => {
+test("cleanupChoice: the row's live processes and unsaved work are offered with details; other rows' are not", () => {
   const plan = parseCleanup(`  remove  r   ticket-09-a  #1  /p/9
-  skip    r   ticket-12-b  a running process is using it
-  skip    r   ticket-13-c  could not check for running processes
-  skip    r   ticket-14-d  uncommitted changes`);
-  const row = (o) => buildRows({ board: [wt({ branch: "ticket-12-b", path: "/p/12", ...o })], panes: o.space ? [{ space: "s1", cwd: "/p/12" }] : [] })[0];
-  const withSpace = cleanupChoice(plan, row({ space: true }));
-  assert.equal(withSpace.blocked.branch, "ticket-12-b");
-  assert.equal(withSpace.total, 2);
-  assert.deepEqual(withSpace.others.map((x) => x.branch), ["ticket-13-c", "ticket-14-d"]);
-  // no open space: the process is outside Herdr, so the board cannot close it: stays skipped
-  const noSpace = cleanupChoice(plan, row({}));
-  assert.equal(noSpace.blocked, null); assert.equal(noSpace.total, 1); assert.equal(noSpace.others.length, 3);
-  // skipped for another reason (dirty): never offered, even with a space open
-  const dirty = cleanupChoice(plan, { ...row({ space: true }), branch: "ticket-14-d" });
-  assert.equal(dirty.blocked, null);
-  // nothing to remove at all
-  assert.equal(cleanupChoice({ remove: [], skip: [] }, row({ space: true })).total, 0);
+  ask     r   ticket-12-b  changes: uncommitted, lost if removed: M a.js | processes: claude pid 1, nx pid 2
+  ask     r   ticket-15-e  processes: zsh pid 3
+  skip    r   ticket-13-c  could not check for running processes`);
+  assert.deepEqual(plan.ask[0].items, [{ kind: "changes", text: "uncommitted, lost if removed: M a.js" }, { kind: "processes", text: "claude pid 1, nx pid 2" }]);
+  const row = (branch) => ({ ...buildRows({ board: [wt({ branch, path: "/p/12" })], panes: [] })[0] });
+  const mine = cleanupChoice(plan, row("ticket-12-b"));
+  assert.equal(mine.asked.branch, "ticket-12-b");
+  assert.equal(mine.total, 2);
+  assert.equal(mine.mine, null);
+  assert.deepEqual(mine.others.map((x) => x.branch), ["ticket-15-e", "ticket-13-c"]);
+  // a hard skip is never offered
+  const hard = cleanupChoice(plan, row("ticket-13-c"));
+  assert.equal(hard.asked, null); assert.equal(hard.mine.why, "could not check for running processes"); assert.equal(hard.total, 1);
+  // not in the plan at all
+  assert.equal(cleanupChoice(plan, row("ticket-99")).mine, null);
+  assert.equal(cleanupChoice({ remove: [], ask: [], skip: [] }, row("x")).total, 0);
 });
 
 test("submitTarget: the worktree's terminal, preferring the agent; never a sibling folder or a mod pane", () => {
@@ -350,4 +358,78 @@ test("submitTarget: the worktree's terminal, preferring the agent; never a sibli
   assert.equal(submitTarget(panes, ""), null);
   assert.equal(submitTarget(undefined, "/x"), null);
   assert.deepEqual(SUBMIT_KEYS.join(""), "/submitenter");
+});
+
+test("needs-you reason shows in the stage and sorts first", () => {
+  const rows = buildRows({ board: [{ path: "/w/a", repo: "r", repo_path: "/r", branch: "b", stage: "needs you", needs_you: "plan approval" }] });
+  assert.equal(rows[0].stage, "needs you");
+  assert.equal(rows[0].reason, "plan approval");
+  assert.equal(rows[0].rank, 0);
+});
+
+test("card: accept action only with an answer and a space; answerKeys refuses anything but letters and digits", () => {
+  const base = { kind: "worktree", agent: false, pr: null, stage: "needs you: decision: pick", space: "s1", card: { answer: "yes" } };
+  assert.ok(actionsFor(base).some((a) => a.id === "accept" && a.key === "a" && a.needsConfirm));
+  assert.ok(!actionsFor({ ...base, space: null }).some((a) => a.id === "accept"));
+  assert.ok(!actionsFor({ ...base, card: { answer: null } }).some((a) => a.id === "accept"));
+  assert.deepEqual(answerKeys("y2"), ["y", "2", "enter"]);
+  assert.equal(answerKeys("rm -rf /"), null);
+  assert.equal(answerKeys(null), null);
+  assert.equal(keyCommand({ key: "a", key_char: "a" }).cmd, "accept");
+});
+
+test("a stopped agent with no card still shows as needing you; a working one does not", () => {
+  const w = { path: "/w/a", repo: "r", repo_path: "/r", branch: "b", stage: "building", pr: null, card: null, managed: true };
+  const row = (status) => buildRows({ board: [w], panes: [{ space: "s1", cwd: "/w/a", status }] })[0];
+  assert.equal(row("idle").stage, "waiting");
+  assert.match(row("idle").reason, /^agent stopped/);
+  assert.equal(buildRows({ board: [{ ...w, managed: false }], panes: [{ space: "s1", cwd: "/w/a", status: "idle" }] })[0].stage, "building"); // not a lab worktree
+  assert.equal(row("idle").rank, 0);
+  assert.match(row("blocked").reason, /blocked/);
+  assert.equal(row("working").stage, "building");
+  // after a PR opens, an idle agent is just babysitting; blocked still needs you
+  const pr = { state: "OPEN", isDraft: true, checks: "PENDING", review: "" };
+  assert.equal(buildRows({ board: [{ ...w, pr, stage: "draft PR" }], panes: [{ space: "s1", cwd: "/w/a", status: "idle" }] })[0].stage, "draft PR");
+});
+
+test("row title comes from the epic data, subtitle leads with the reason, badge splits needs-you from clean-up, detail lists context", () => {
+  const w = { path: "/w/a", repo: "r", repo_path: "/r", branch: "b", jira: "EMFTD-9", ticket: "EMFTD-9", stage: "building", pr: null, subject: "", managed: true,
+    card: { type: "decision", title: "pick one", context: ["why", "evidence"], recommend: "1", alternative: "2", answer: "1" } };
+  const rows = buildRows({ board: [w, { path: "/w/b", repo: "r", repo_path: "/r", branch: "c", stage: "merged: safe to remove", pr: { state: "MERGED" } }], ready: [{ repo: "r", repo_path: "/r", rows: [{ id: "EMFTD-9", title: "Move X", state: "in-flight" }] }], panes: [{ space: "s1", cwd: "/w/a", status: "working" }] });
+  const r = rows.find((x) => x.jira === "EMFTD-9");
+  assert.equal(r.title, "Move X");
+  assert.equal(subtitle(r), "pick one  ·  Move X");
+  assert.deepEqual(badgeCounts(rows), { needs: 1, cleanup: 1 });
+  const d = detailLines(r);
+  assert.equal(d[0], "EMFTD-9  Move X");
+  assert.ok(d.includes("evidence") && d.includes("Recommend: 1"));
+  assert.match(d.at(-1), /^a  answers "1"/);
+  assert.match(d.at(-2), /^→ Press a to answer "1"/);
+  assert.deepEqual(detailLines({ card: null }), []);
+});
+
+test("a finished ticket (Jira done, no PR) is not waiting; next action says what to do, from the situation", () => {
+  const w = { path: "/w/a", repo: "r", repo_path: "/r", branch: "b", jira: "EMFTD-9", ticket: "EMFTD-9", stage: "building", pr: null, managed: true, agent_state: "planning" };
+  const panes = [{ space: "s1", cwd: "/w/a", status: "idle" }];
+  const ready = (state) => [{ repo: "r", repo_path: "/r", rows: [{ id: "EMFTD-9", title: "T", state }] }];
+  const live = buildRows({ board: [w], ready: ready("in-flight"), panes })[0];
+  assert.equal(live.stage, "waiting");
+  assert.match(nextAction(live), /plan is ready/i);
+  assert.match(subtitle(live), /^Its plan is ready/);
+  const done = buildRows({ board: [w], ready: ready("done"), panes })[0];
+  assert.equal(done.stage, "done in Jira");
+  assert.equal(done.card, null);
+  assert.ok(actionsFor(done).some((a) => a.id === "remove-agent"));
+  assert.match(nextAction(done), /Nothing to do/);
+  assert.equal(buildRows({ board: [{ ...w, agent_state: "done" }], ready: ready("in-flight"), panes })[0].stage, "done");
+  assert.match(nextAction(buildRows({ board: [{ ...w, agent_state: "proved" }], panes })[0]), /Press s/);
+  assert.match(nextAction({ card: { type: "unproven" } }), /ticket-lab\/bin\/prove/);
+});
+
+test("confirm lines carry a kind with an icon; destructive kinds are red or amber, untouched is green", () => {
+  assert.deepEqual(cl("lose", "3 commits"), { kind: "lose", text: "3 commits" });
+  for (const k of ["lose", "remove"]) assert.equal(CONFIRM_STYLE[k].tone, "bad");
+  for (const k of ["stop", "close"]) assert.equal(CONFIRM_STYLE[k].tone, "warn");
+  assert.equal(CONFIRM_STYLE.keep.tone, "good");
+  assert.ok(Object.values(CONFIRM_STYLE).every((s) => s.icon));
 });

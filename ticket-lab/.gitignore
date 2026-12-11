@@ -1,2 +1,4 @@
 evals/results/
 labs/*/evals/results/
+__pycache__/
+*.pyc
