@@ -20,6 +20,10 @@ Per-repo "how to run and prove" lives in `~/.config/ticket-lab/repos/<repo folde
 - `bin/pr-body <worktree> --base REF --link URL`: PR body from the ticket file, the proof result and the diff. Says "NOT PROVEN: reason" when it is.
 - Tests: `node --test test/*.test.*`. First real run 2026-12-11 on EMFTD-126: PROVEN on `/myaccount/payment` (card form visible, logged in as the shared test account) and `/myaccount/deposits-and-payments/make-a-payment`. Found on the way: a worktree's copied `.env.qa.generated.local` goes stale (`LOCALIZATION_DOMAIN=uat` crashed the app), so preflight refreshes env files from the main checkout (profile `env_sync`); and the first request of a Next dev page compiles for minutes, so `prove` warms each route before Playwright. Needs `.env.local.qa` (`./localenv_generator.sh`) and `rbctl login --env nonprod`.
 
+## Board speed (2026-12-11)
+
+Measured on 58 worktrees in experience-marketplace plus 8 other repos: board 7.5s and ready 11.8s, one after the other, nothing shown until both finished (about 20s). Now: ready 2.6s (one `git for-each-ref --merged` replaces a `merge-base` process per branch), the board makes one cheap `gh pr list` per repo instead of one per worktree (`reviewDecision` and `statusCheckRollup` cost 4s and 11s+ for 200 PRs, so CI state is fetched only for the open PRs that have a worktree), the mod starts the ready sets while the board runs, paints the board when it arrives, and paints the last result from `~/.cache/ticket-lab/board.json` before any of it finishes.
+
 ## On a personal machine (no Jira)
 
 1. Clone dotfiles to `~/dotfiles`, `stow claude`, run `ticket-lab/bin/doctor`. Jira, `acli` and the token file are optional.

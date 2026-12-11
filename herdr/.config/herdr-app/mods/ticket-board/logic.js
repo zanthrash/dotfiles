@@ -52,7 +52,12 @@ const num = (s) => { const m = /(\d+)\s*$/.exec(s ?? ""); return m ? Number(m[1]
 
 // board rows + ready sets + panes -> one flat list. Worktree rows come from the board; "ready to start" rows
 // come from the ready sets (only `ready` and `stackable`; done, in-flight and waiting are not shown again).
+const CARD_LABEL = { waiting: "waiting", unproven: "unproven", decision: "decision", access: "access", conflict: "conflict", "design-comment": "design comment", approval: "approval", note: "needs you" };
+
 export function buildRows({ board = [], ready = [], panes = [] }) {
+  // Ticket titles from the epic data, so a branch with no commits of its own still says what the ticket is (not main's last commit).
+  const titles = new Map();
+  for (const set of ready) for (const t of set.rows ?? []) if (t.title) titles.set(t.id, t.title);
   const rows = board.map((w) => {
     // An agent worktree with no PR is not ticket work: it gets its own section and stays out of the badge.
     const agent = isAgentPath(w.path) && !w.pr;
@@ -61,17 +66,19 @@ export function buildRows({ board = [], ready = [], panes = [] }) {
     const st = agentStatusFor(w.path, panes);
     const open = !w.pr || w.pr.state === "OPEN";
     let card = w.card ?? (w.needs_you ? { type: "note", title: w.needs_you, context: [], answer: null } : null);
-    if (!agent && !card && space && open && (st === "blocked" || (st === "idle" && !w.pr))) {
+    // Only worktrees the ticket tools manage (.ticket/): an idle session someone left open is not a ticket waiting.
+    if (!agent && !card && space && w.managed && open && (st === "blocked" || (st === "idle" && !w.pr))) {
       card = { type: "waiting", title: st === "blocked" ? "agent is blocked (a permission or a question)" : "agent stopped and is waiting for your reply", context: [], answer: null };
     }
     const needs = Boolean(card) && open;
     const info = agent ? { rank: AGENT_RANK, tone: "dim", attention: false } : needs ? stageInfo("needs you") : stageInfo(w.stage);
-    const stage = needs ? `needs you: ${card.type && card.type !== "note" ? card.type + ": " : ""}${card.title}` : w.stage;
+    const stage = needs ? CARD_LABEL[card.type] ?? "needs you" : w.stage;
+    const reason = needs ? card.title : null;
     return {
       agent,
       kind: "worktree", key: `wt:${w.path}`, repo: w.repo, repoPath: w.repo_path, jira: w.jira ?? null,
-      ticket: w.ticket && w.ticket !== "-" ? w.ticket : null, title: w.pr?.title ?? null, branch: w.branch ?? null,
-      path: w.path, card, stage, tone: info.tone, rank: info.rank, attention: info.attention,
+      ticket: w.ticket && w.ticket !== "-" ? w.ticket : null, title: w.pr?.title ?? titles.get(w.jira) ?? titles.get(w.ticket) ?? null, branch: w.branch ?? null,
+      path: w.path, card, reason, stage, tone: info.tone, rank: info.rank, attention: info.attention,
       pr: w.pr ?? null, dirty: Boolean(w.dirty), unpushed: w.unpushed ?? null, ahead: w.ahead ?? 0,
       ageDays: w.age_days ?? null, subject: w.subject ?? null, space,
     };
@@ -94,6 +101,27 @@ export function buildRows({ board = [], ready = [], panes = [] }) {
 }
 
 export const attentionCount = (rows) => rows.filter((r) => r.attention).length;
+
+// The header badge: what needs a decision (rank 0) apart from housekeeping (merged worktrees to remove).
+export function badgeCounts(rows) {
+  const att = rows.filter((r) => r.attention);
+  return { needs: att.filter((r) => r.rank === 0).length, cleanup: att.filter((r) => r.rank !== 0).length };
+}
+
+// The strip under the list for the selected row: what it needs and what each key does. [] when there is nothing to add.
+export function detailLines(row) {
+  if (!row?.card) return [];
+  const c = row.card;
+  const head = [row.jira ?? row.ticket ?? row.branch, row.title].filter(Boolean).join("  ");
+  return [
+    head,
+    c.title,
+    ...(c.context ?? []).slice(0, 5),
+    ...(c.recommend ? [`Recommend: ${c.recommend}`] : []),
+    ...(c.alternative ? [`Alternative: ${c.alternative}`] : []),
+    c.answer && row.space ? `a  answers "${c.answer}" for you (asks first)    ⏎  go to the space` : row.space ? "⏎  go to the space to answer" : "⏎  open the space to answer",
+  ].filter(Boolean);
+}
 
 // Repo chips: most rows first, then by name.
 export function repoChips(rows) {
@@ -294,6 +322,7 @@ export function readable(color, bgs, toward, min = 4.5) {
 
 // The row's second line: the PR title when there is a PR, else the branch's last commit subject. Nothing else is mixed in.
 export function subtitle(row) {
+  if (row.reason) return row.title ? `${row.reason}  ·  ${row.title}` : row.reason;
   if (row.title) return row.title;
   return row.kind === "worktree" ? row.subject ?? "" : "";
 }

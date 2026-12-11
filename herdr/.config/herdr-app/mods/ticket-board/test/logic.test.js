@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { agentStatusFor, answerKeys, stageInfo, spaceFor, buildRows, attentionCount, repoChips, pickRepo, filterRepo, prLabel, actionsFor, agoLabel, ageLabel, sectionOf, withSections, keyCommand, moveSel, cycleRepo, ticketSlug, baseFor, parseCleanup, contrast, readable, subtitle, changeLabel, isAgentPath, AGENT_RANK, removeBlocker, localOnlyCommits, cleanupChoice, submitTarget, SUBMIT_KEYS } from "../logic.js";
+import { badgeCounts, detailLines, agentStatusFor, answerKeys, stageInfo, spaceFor, buildRows, attentionCount, repoChips, pickRepo, filterRepo, prLabel, actionsFor, agoLabel, ageLabel, sectionOf, withSections, keyCommand, moveSel, cycleRepo, ticketSlug, baseFor, parseCleanup, contrast, readable, subtitle, changeLabel, isAgentPath, AGENT_RANK, removeBlocker, localOnlyCommits, cleanupChoice, submitTarget, SUBMIT_KEYS } from "../logic.js";
 
 const fx = (n) => JSON.parse(readFileSync(new URL(`./fixtures/${n}.json`, import.meta.url)));
 const wt = (o) => ({ repo: "r", repo_path: "/w/r", path: "/w/wt/" + (o.ticket ?? "x"), branch: "b", jira: null, ticket: "ticket-01", dirty: false, ahead: 0, unpushed: 0, age_days: 1, pr: null, stage: "building", ...o });
@@ -362,7 +362,8 @@ test("submitTarget: the worktree's terminal, preferring the agent; never a sibli
 
 test("needs-you reason shows in the stage and sorts first", () => {
   const rows = buildRows({ board: [{ path: "/w/a", repo: "r", repo_path: "/r", branch: "b", stage: "needs you", needs_you: "plan approval" }] });
-  assert.equal(rows[0].stage, "needs you: plan approval");
+  assert.equal(rows[0].stage, "needs you");
+  assert.equal(rows[0].reason, "plan approval");
   assert.equal(rows[0].rank, 0);
 });
 
@@ -378,13 +379,30 @@ test("card: accept action only with an answer and a space; answerKeys refuses an
 });
 
 test("a stopped agent with no card still shows as needing you; a working one does not", () => {
-  const w = { path: "/w/a", repo: "r", repo_path: "/r", branch: "b", stage: "building", pr: null, card: null };
+  const w = { path: "/w/a", repo: "r", repo_path: "/r", branch: "b", stage: "building", pr: null, card: null, managed: true };
   const row = (status) => buildRows({ board: [w], panes: [{ space: "s1", cwd: "/w/a", status }] })[0];
-  assert.match(row("idle").stage, /^needs you: waiting: agent stopped/);
+  assert.equal(row("idle").stage, "waiting");
+  assert.match(row("idle").reason, /^agent stopped/);
+  assert.equal(buildRows({ board: [{ ...w, managed: false }], panes: [{ space: "s1", cwd: "/w/a", status: "idle" }] })[0].stage, "building"); // not a lab worktree
   assert.equal(row("idle").rank, 0);
-  assert.match(row("blocked").stage, /blocked/);
+  assert.match(row("blocked").reason, /blocked/);
   assert.equal(row("working").stage, "building");
   // after a PR opens, an idle agent is just babysitting; blocked still needs you
   const pr = { state: "OPEN", isDraft: true, checks: "PENDING", review: "" };
   assert.equal(buildRows({ board: [{ ...w, pr, stage: "draft PR" }], panes: [{ space: "s1", cwd: "/w/a", status: "idle" }] })[0].stage, "draft PR");
+});
+
+test("row title comes from the epic data, subtitle leads with the reason, badge splits needs-you from clean-up, detail lists context", () => {
+  const w = { path: "/w/a", repo: "r", repo_path: "/r", branch: "b", jira: "EMFTD-9", ticket: "EMFTD-9", stage: "building", pr: null, subject: "", managed: true,
+    card: { type: "decision", title: "pick one", context: ["why", "evidence"], recommend: "1", alternative: "2", answer: "1" } };
+  const rows = buildRows({ board: [w, { path: "/w/b", repo: "r", repo_path: "/r", branch: "c", stage: "merged: safe to remove", pr: { state: "MERGED" } }], ready: [{ repo: "r", repo_path: "/r", rows: [{ id: "EMFTD-9", title: "Move X", state: "in-flight" }] }], panes: [{ space: "s1", cwd: "/w/a", status: "working" }] });
+  const r = rows.find((x) => x.jira === "EMFTD-9");
+  assert.equal(r.title, "Move X");
+  assert.equal(subtitle(r), "pick one  ·  Move X");
+  assert.deepEqual(badgeCounts(rows), { needs: 1, cleanup: 1 });
+  const d = detailLines(r);
+  assert.equal(d[0], "EMFTD-9  Move X");
+  assert.ok(d.includes("evidence") && d.includes("Recommend: 1"));
+  assert.match(d.at(-1), /^a  answers "1"/);
+  assert.deepEqual(detailLines({ card: null }), []);
 });

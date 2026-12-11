@@ -231,12 +231,15 @@ def git_facts(repo, base, ids=None):
     base_ref = f"origin/{base}" if has_origin else base
     _, base_tip = run(["git", "-C", repo, "rev-parse", "--verify", "--quiet", base_ref])
     _, out = run(["git", "-C", repo, "for-each-ref", "--format=%(refname:short) %(objectname)", "refs/heads", "refs/remotes/origin"])
+    # one call lists every ref already contained in base (was one merge-base process per branch: seconds on a monorepo)
+    _, mout = run(["git", "-C", repo, "for-each-ref", "--merged", base_ref, "--format=%(refname:short)", "refs/heads", "refs/remotes/origin"])
+    contained = set(mout.splitlines())
     for line in out.splitlines():
         name, _, sha = line.partition(" ")
         tid = branch_ids_(name)
         if not tid:
             continue
-        anc = run(["git", "-C", repo, "merge-base", "--is-ancestor", sha, base_ref])[0] == 0
+        anc = name in contained
         if anc and sha != base_tip:
             merged.add(tid)        # merged, with commits of its own
         elif not anc:

@@ -7,7 +7,7 @@ import { v_flex, h_flex, ScrollHandle } from "gpui-base";
 import { exec, theme, home, spaces, panes, run, closeOverlay, props, checking, notify } from "herdr";
 import {
   buildRows, attentionCount, repoChips, pickRepo, filterRepo, prLabel, actionsFor, agoLabel, ageLabel,
-  withSections, subtitle, changeLabel, removeBlocker, localOnlyCommits, cleanupChoice, submitTarget, SUBMIT_KEYS, answerKeys, readable, keyCommand, moveSel, cycleRepo, ticketSlug, baseFor, parseCleanup,
+  withSections, subtitle, changeLabel, removeBlocker, localOnlyCommits, cleanupChoice, submitTarget, SUBMIT_KEYS, answerKeys, badgeCounts, detailLines, readable, keyCommand, moveSel, cycleRepo, ticketSlug, baseFor, parseCleanup,
 } from "./logic.js";
 
 const HOME = home();
@@ -24,6 +24,7 @@ const panesBySpace = () => {
   const spaceOfTab = new Map(spaces().flatMap((s) => (s.tabs ?? []).map((t) => [t.id, s.id])));
   return panes().filter((p) => p.cwd && spaceOfTab.has(p.tab)).map((p) => ({ space: spaceOfTab.get(p.tab), cwd: p.cwd, status: p.status }));
 };
+const CACHE = `${HOME}/.cache/ticket-lab/board.json`;
 const nodeCli = (args) => sh('L="$1"; shift; exec node "$L/bin/new-worktree" "$@"', LAB, ...args);
 
 export default class TicketBoard extends View {
@@ -38,7 +39,14 @@ export default class TicketBoard extends View {
     this.handle.focus();
     cx.spawn(async (cx) => { await cx.sleep(60); this.handle.focus(); });
     if (checking()) return;
-    this.refresh(cx);
+    // Paint the last result at once, then refresh behind it: a cold refresh takes seconds, the cache file takes milliseconds.
+    cx.spawn(async (cx) => {
+      try {
+        const c = json(await sh('cat "$1" 2>/dev/null', CACHE));
+        if (c && Array.isArray(c.board) && !this.board.length) { this.board = c.board; this.ready = c.ready ?? []; this.at = c.at ?? 0; cx.notify(); }
+      } catch { /* no cache yet */ }
+      this.refresh(cx);
+    });
     cx.timer.every(60000, (cx) => this.refresh(cx));
     cx.timer.every(15000, (cx) => cx.notify());
   }
@@ -48,16 +56,24 @@ export default class TicketBoard extends View {
     this.loading = true; cx.notify();
     cx.spawn(async (cx) => {
       try {
-        const b = json(await sh('"$1/bin/board" --json', LAB));
-        if (!b) throw new Error("bin/board --json gave no JSON (run ticket-lab/bin/doctor)");
-        const repos = [...new Set(b.map((w) => w.repo_path))];
         const bad = [];
-        const sets = await Promise.all(repos.map(async (rp) => {
+        const readyFor = async (rp) => {
           const rows = json(await sh('"$1/bin/ready" "$2" --json', LAB, rp));
           if (rows?.error) bad.push(`${rp.split("/").pop()}: ${rows.error.replace(/^ready: /, "")}`);   // a remembered Jira epic that cannot be read
           return Array.isArray(rows) ? { repo: rp.split("/").pop(), repo_path: rp, rows } : null;
-        }));
-        this.board = b; this.ready = sets.filter(Boolean); this.at = Date.now(); this.err = bad[0] ?? null;
+        };
+        // The board (git, gh) and each repo's ready set (git, Jira) do not need each other: start the ready sets for the repos we
+        // already know (cache or last refresh) now, and show the board the moment it arrives.
+        const known = [...new Set(this.board.map((w) => w.repo_path))];
+        const early = Promise.all(known.map(readyFor));
+        const b = json(await sh('"$1/bin/board" --json', LAB));
+        if (!b) throw new Error("bin/board --json gave no JSON (run ticket-lab/bin/doctor)");
+        this.board = b; this.at = Date.now(); cx.notify();
+        const repos = [...new Set(b.map((w) => w.repo_path))];
+        const more = await Promise.all(repos.filter((r) => !known.includes(r)).map(readyFor));
+        const sets = [...(await early), ...more].filter((s) => s && repos.includes(s.repo_path));
+        this.ready = sets; this.err = bad[0] ?? null;
+        await sh('mkdir -p "$(dirname "$1")" && printf %s "$2" > "$1"', CACHE, JSON.stringify({ board: this.board, ready: this.ready, at: this.at }));
       } catch (e) { this.err = e.message; }
       this.loading = false; cx.notify();
     });
@@ -346,7 +362,7 @@ export default class TicketBoard extends View {
     const { all, repo, rows, items, chips } = this.view();
     if (this.sel >= rows.length) this.sel = Math.max(0, rows.length - 1);
     const tone = { bad: t.blocked, good: t.ansi2 ?? t.done, warn: t.working, info: t.accent, dim: t.dim };
-    const attn = attentionCount(all);
+    const bc = badgeCounts(all);
     const cur = rows[this.sel];
 
     const kbd = (k) => div().px(7).h(22).flex().items_center().rounded(5).bg(t.raised).border_1().border_color(t.border).text_size(FONT.sub).font_semibold().text_color(t.foreground).child(k);
@@ -423,6 +439,15 @@ export default class TicketBoard extends View {
       ? div().flex_none().px(14).py(8).text_size(FONT.body).text_color(this.note.bad ? t.blocked : t.foreground).child(this.note.text)
       : null;
 
+    const dl = detailLines(cur);
+    const detail = dl.length
+      ? v_flex().flex_none().gap(3).px(14).py(10).rounded(8).bg(t.raised).border_1().border_color(t.border)
+          .child(div().truncate().text_size(FONT.sub).text_color(t.dim).child(dl[0]))
+          .child(div().text_size(FONT.body).font_semibold().text_color(tone[cur.tone] ?? t.foreground).child(dl[1]))
+          .children(dl.slice(2, -1).map((l) => div().text_size(FONT.sub).text_color(t.foreground).child(l)))
+          .child(div().text_size(FONT.sub).text_color(t.dim).child(dl[dl.length - 1]))
+      : null;
+
     const helpPanel = this.help
       ? v_flex().flex_none().gap(8).p(14).rounded(8).bg(t.raised).border_1().border_color(t.border)
           .child(div().text_size(FONT.body).font_semibold().text_color(t.foreground).child("Keys"))
@@ -444,7 +469,8 @@ export default class TicketBoard extends View {
       .when(COMPACT, (el) => el.size_full()).when(!COMPACT, (el) => el.w_full().h(820)).min_h(0).bg(t.surface).p(COMPACT ? 12 : 20).gap(12)
       .child(h_flex().flex_none().gap(COMPACT ? 4 : 12).when(COMPACT, (el) => el.flex_wrap()).items_center()
         .child(div().text_size(FONT.head).font_semibold().text_color(t.foreground).child("Tickets"))
-        .when(attn > 0, (el) => el.child(div().px(10).h(26).flex().items_center().rounded(13).bg(t.blocked).text_size(FONT.sub).font_semibold().text_color(t.surface).child(`${attn} need${attn === 1 ? "s" : ""} attention`)))
+        .when(bc.needs > 0, (el) => el.child(div().px(10).h(26).flex().items_center().rounded(13).bg(t.blocked).text_size(FONT.sub).font_semibold().text_color(t.surface).child(`${bc.needs} need${bc.needs === 1 ? "s" : ""} you`)))
+        .when(bc.cleanup > 0, (el) => el.child(div().px(10).h(26).flex().items_center().rounded(13).border_1().border_color(t.border).text_size(FONT.sub).text_color(t.dim).child(`${bc.cleanup} to clean up`)))
         .child(div().flex_1())
         .child(div().flex_none().text_size(FONT.sub).text_color(t.dim).child(this.loading ? "refreshing…" : this.at ? `updated ${agoLabel(Date.now() - this.at)}` : "loading…")))
       .child(h_flex().flex_none().gap(4).flex_wrap().child(chip("all", "All repos", all.length, !repo, null))
@@ -452,6 +478,7 @@ export default class TicketBoard extends View {
       .when(!!this.err, (el) => el.child(div().text_size(FONT.body).text_color(t.blocked).child(this.err)))
       .when(!COMPACT, (el) => el.child(colHead))
       .child(list)
+      .when(!!detail, (el) => el.child(detail))
       .when(!!helpPanel, (el) => el.child(helpPanel))
       .when(!!panel, (el) => el.child(panel))
       .child(footer);
