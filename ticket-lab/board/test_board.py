@@ -1,4 +1,4 @@
-import os, subprocess, sys, tempfile, unittest
+import json, os, subprocess, sys, tempfile, unittest
 sys.path.insert(0, os.path.dirname(__file__))
 import board
 
@@ -124,3 +124,35 @@ class CardTest(unittest.TestCase):
         self.assertIsNone(board.agent_state(self._wt({"state": "bogus"})))
         base = {"dirty": False, "unpushed": 0, "age_days": 1, "ahead": 1, "pr": None}
         self.assertEqual(board.stage({**base, "agent_state": "verifying"}), "verifying")
+
+
+class ProofHonestyTest(unittest.TestCase):
+    def _git_wt(self, result=None):
+        d = tempfile.mkdtemp()
+        for a in (["init", "-q"], ["-c", "user.email=a@b", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "x"]):
+            subprocess.run(["git", "-C", d] + a, check=True, capture_output=True)
+        os.makedirs(os.path.join(d, ".ticket", "proof"))
+        if result is not None:
+            with open(os.path.join(d, ".ticket", "proof", "result.json"), "w") as f:
+                json.dump(result, f)
+        return d
+
+    def test_no_result_means_not_ok(self):
+        self.assertEqual(board.proof_ok(self._git_wt()), (False, "no proof run"))
+
+    def test_matching_fingerprint_ok_and_edit_makes_it_stale(self):
+        d = self._git_wt()
+        with open(os.path.join(d, ".ticket", "proof", "result.json"), "w") as f:
+            json.dump({"status": "proven", "fingerprint": board.fingerprint(d)}, f)
+        self.assertEqual(board.proof_ok(d), (True, ""))
+        with open(os.path.join(d, "a.txt"), "w") as f:
+            f.write("x")
+        subprocess.run(["git", "-C", d, "add", "-N", "a.txt"], check=True)
+        self.assertFalse(board.proof_ok(d)[0])
+
+    def test_not_proven_and_card_context(self):
+        d = self._git_wt({"status": "not-proven", "fingerprint": "x"})
+        self.assertEqual(board.proof_ok(d), (False, "proof said not-proven"))
+        with open(os.path.join(d, ".ticket", "card.json"), "w") as f:
+            json.dump({"title": "t", "context": ["a", "b"]}, f)
+        self.assertEqual(board.read_card(d)["context"], ["a", "b"])

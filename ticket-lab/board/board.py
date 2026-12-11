@@ -122,15 +122,38 @@ def read_card(path):
             ans = str(c.get("answer", ""))
             return {"type": c.get("type") if c.get("type") in CARD_TYPES else "note", "title": title,
                     "recommend": str(c.get("recommend", ""))[:200] or None, "alternative": str(c.get("alternative", ""))[:200] or None,
-                    "answer": ans if ANSWER_RE.match(ans) else None}
+                    "answer": ans if ANSWER_RE.match(ans) else None,
+                    "context": [str(x)[:160] for x in (c["context"] if isinstance(c.get("context"), list) else [c.get("context")] if c.get("context") else [])][:8]}
     except (OSError, ValueError, AttributeError):
         pass
     try:
         with open(os.path.join(d, "needs-you")) as f:
             line = f.readline().strip()[:120]
-        return {"type": "note", "title": line, "recommend": None, "alternative": None, "answer": None} if line else None
+        return {"type": "note", "title": line, "recommend": None, "alternative": None, "answer": None, "context": []} if line else None
     except OSError:
         return None
+
+
+def fingerprint(path):
+    """Identity of the code a proof ran against: HEAD plus the uncommitted diff. Same recipe as lib/prove.mjs."""
+    import hashlib
+    head = subprocess.run(["git", "-C", path, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+    diff = subprocess.run(["git", "-C", path, "diff", "HEAD"], capture_output=True).stdout
+    return hashlib.sha1(head.encode() + b"\n" + diff).hexdigest()
+
+
+def proof_ok(path):
+    """(ok, why): did a proof run (or an n/a with a reason) cover exactly this code? Self-reported state never counts."""
+    try:
+        with open(os.path.join(path, ".ticket", "proof", "result.json")) as f:
+            r = json.load(f)
+    except (OSError, ValueError):
+        return False, "no proof run"
+    if r.get("status") not in ("proven", "n/a"):
+        return False, "proof said " + str(r.get("status"))
+    if r.get("fingerprint") != fingerprint(path):
+        return False, "proof is stale: code changed since"
+    return True, ""
 
 
 def agent_state(path):
@@ -146,6 +169,11 @@ def agent_state(path):
 def facts(repo, wt, base):
     path, branch = wt["path"], wt.get("branch")
     card = read_card(path)
+    state = agent_state(path)
+    if state == "proved" and not card:  # "proved" is a claim; the board wants the evidence
+        ok, why = proof_ok(path)
+        if not ok:
+            card = {"type": "note", "title": "says proved, but " + why, "recommend": None, "alternative": None, "answer": None, "context": []}
     _, st = run(["git", "-C", path, "status", "--porcelain"])
     _, ct = run(["git", "-C", path, "log", "-1", "--format=%ct"])
     _, subject = run(["git", "-C", path, "log", "-1", "--format=%s"])
@@ -159,7 +187,7 @@ def facts(repo, wt, base):
         "unpushed": int(unp) if rc2 == 0 and unp.isdigit() else None,  # None: no upstream
         "subject": subject,  # the last commit's subject line
         "age_days": int((time.time() - int(ct)) / 86400) if ct.isdigit() else None,
-        "pr": None, "card": card, "needs_you": card["title"] if card else None, "agent_state": agent_state(path),
+        "pr": None, "card": card, "needs_you": card["title"] if card else None, "agent_state": state,
     }
 
 

@@ -22,7 +22,7 @@ const COMPACT = Boolean(props()?.compact);
 // Panes with the space they live in, for matching worktree paths to spaces.
 const panesBySpace = () => {
   const spaceOfTab = new Map(spaces().flatMap((s) => (s.tabs ?? []).map((t) => [t.id, s.id])));
-  return panes().filter((p) => p.cwd && spaceOfTab.has(p.tab)).map((p) => ({ space: spaceOfTab.get(p.tab), cwd: p.cwd }));
+  return panes().filter((p) => p.cwd && spaceOfTab.has(p.tab)).map((p) => ({ space: spaceOfTab.get(p.tab), cwd: p.cwd, status: p.status }));
 };
 const nodeCli = (args) => sh('L="$1"; shift; exec node "$L/bin/new-worktree" "$@"', LAB, ...args);
 
@@ -182,7 +182,7 @@ export default class TicketBoard extends View {
     this.confirm = {
       strict: true,
       title: `Answer ${row.ticket ?? row.branch}?`,
-      lines: [row.card.title, ...(row.card.recommend ? [`Recommend: ${row.card.recommend}`] : []), ...(row.card.alternative ? [`Alternative: ${row.card.alternative}`] : []), `Types "${row.card.answer}" and Enter into the agent.`],
+      lines: [row.card.title, ...(row.card.context ?? []), ...(row.card.recommend ? [`Recommend: ${row.card.recommend}`] : []), ...(row.card.alternative ? [`Alternative: ${row.card.alternative}`] : []), `Types "${row.card.answer}" and Enter into the agent.`],
       yes: async (cx) => {
         run("space.select", { id: row.space });
         await cx.sleep(300);

@@ -39,6 +39,14 @@ export function spaceFor(path, panes) {
   return null;
 }
 
+// The most active status of the agent terminals in `path`: working > blocked > idle. null when no pane is there.
+// Herdr tracks it, so the board knows an agent stopped even when the agent wrote no card.
+export function agentStatusFor(path, panes) {
+  const root = (path ?? "").replace(/\/+$/, "");
+  const s = (panes ?? []).filter((p) => root && p.status && ((p.cwd ?? "").replace(/\/+$/, "") === root || (p.cwd ?? "").startsWith(root + "/"))).map((p) => p.status);
+  return s.includes("working") ? "working" : s.includes("blocked") || s.includes("error") ? "blocked" : s.length ? "idle" : null;
+}
+
 // "ticket-09" < "ticket-10" < "ticket-100"; anything else compares as text.
 const num = (s) => { const m = /(\d+)\s*$/.exec(s ?? ""); return m ? Number(m[1]) : Infinity; };
 
@@ -48,14 +56,22 @@ export function buildRows({ board = [], ready = [], panes = [] }) {
   const rows = board.map((w) => {
     // An agent worktree with no PR is not ticket work: it gets its own section and stays out of the badge.
     const agent = isAgentPath(w.path) && !w.pr;
-    const info = agent ? { rank: AGENT_RANK, tone: "dim", attention: false } : stageInfo(w.stage);
-    const stage = w.stage === "needs you" && w.needs_you ? `needs you: ${w.card?.type && w.card.type !== "note" ? w.card.type + ": " : ""}${w.needs_you}` : w.stage;
     const space = spaceFor(w.path, panes);
+    // A stopped agent with no card still needs you: before a PR any stop is for the human, after one only "blocked" is.
+    const st = agentStatusFor(w.path, panes);
+    const open = !w.pr || w.pr.state === "OPEN";
+    let card = w.card ?? (w.needs_you ? { type: "note", title: w.needs_you, context: [], answer: null } : null);
+    if (!agent && !card && space && open && (st === "blocked" || (st === "idle" && !w.pr))) {
+      card = { type: "waiting", title: st === "blocked" ? "agent is blocked (a permission or a question)" : "agent stopped and is waiting for your reply", context: [], answer: null };
+    }
+    const needs = Boolean(card) && open;
+    const info = agent ? { rank: AGENT_RANK, tone: "dim", attention: false } : needs ? stageInfo("needs you") : stageInfo(w.stage);
+    const stage = needs ? `needs you: ${card.type && card.type !== "note" ? card.type + ": " : ""}${card.title}` : w.stage;
     return {
       agent,
       kind: "worktree", key: `wt:${w.path}`, repo: w.repo, repoPath: w.repo_path, jira: w.jira ?? null,
       ticket: w.ticket && w.ticket !== "-" ? w.ticket : null, title: w.pr?.title ?? null, branch: w.branch ?? null,
-      path: w.path, card: w.card ?? null, stage, tone: info.tone, rank: info.rank, attention: info.attention,
+      path: w.path, card, stage, tone: info.tone, rank: info.rank, attention: info.attention,
       pr: w.pr ?? null, dirty: Boolean(w.dirty), unpushed: w.unpushed ?? null, ahead: w.ahead ?? 0,
       ageDays: w.age_days ?? null, subject: w.subject ?? null, space,
     };

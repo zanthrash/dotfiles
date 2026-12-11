@@ -2,7 +2,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { parseProfile, preflight, prove, repoRoot } from "./prove.mjs";
+import { markNotApplicable, parseProfile, preflight, prove, repoRoot } from "./prove.mjs";
 
 const [wt0, ...rest] = process.argv.slice(2);
 if (!wt0) { console.error("usage: prove <worktree> --routes /a,/b [--expect /a=text] [--preflight]"); process.exit(2); }
@@ -15,6 +15,11 @@ if (rest.includes("--preflight")) {
   const checks = preflight({ wt, profile });
   for (const c of checks) console.log((c.ok ? "ok       " : "MISSING  ") + c.name + (c.ok ? "" : "\n         fix: " + c.fix));
   process.exit(checks.every((c) => c.ok) ? 0 : 1);
+}
+if (arg("--na")) { // no screen consumes the changed code: say so, with the reason, on the record
+  const r = markNotApplicable(wt, arg("--na"));
+  console.log("N/A recorded: " + r.reason);
+  process.exit(0);
 }
 const routes = (arg("--routes") ?? profile.routes ?? "/").split(",").map((s) => s.trim()).filter(Boolean);
 const expects = Object.fromEntries(rest.flatMap((a, i) => (a === "--expect" ? [rest[i + 1].split(/=(.*)/s).slice(0, 2)] : [])));

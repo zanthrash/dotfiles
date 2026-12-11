@@ -5,6 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import net from "node:net";
+import { createHash } from "node:crypto";
 import { spawn, spawnSync } from "node:child_process";
 
 // ---- pure ----
@@ -85,6 +86,20 @@ const sh = (cmd, args, opts = {}) => spawnSync(cmd, args, { encoding: "utf8", ..
 const portOpen = (port) => new Promise((res) => { const s = net.connect(port, "127.0.0.1"); s.once("connect", () => { s.destroy(); res(true); }); s.once("error", () => res(false)); });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+// Identity of the code a proof ran against: HEAD plus the uncommitted diff (bin/board recomputes it the same way).
+export function fingerprint(wt) {
+  const head = sh("git", ["-C", wt, "rev-parse", "HEAD"]).stdout.trim();
+  const diff = spawnSync("git", ["-C", wt, "diff", "HEAD"], { maxBuffer: 1 << 28 }).stdout ?? Buffer.alloc(0);
+  return createHash("sha1").update(Buffer.concat([Buffer.from(head + "\n"), diff])).digest("hex");
+}
+
+export function markNotApplicable(wt, reason) {
+  const out = path.join(wt, ".ticket", "proof"); fs.mkdirSync(out, { recursive: true });
+  const r = { status: "n/a", reason, routes: [], fingerprint: fingerprint(wt) };
+  fs.writeFileSync(path.join(out, "result.json"), JSON.stringify(r, null, 1));
+  return r;
+}
+
 export function repoRoot(wt) {
   const common = sh("git", ["-C", wt, "rev-parse", "--path-format=absolute", "--git-common-dir"]).stdout.trim();
   return path.dirname(common);
@@ -130,7 +145,7 @@ async function takeLock(maxWaitMs) {
 export async function prove({ wt, routes, expects = {}, profile, readyTimeoutMs = 240000, lockWaitMs = 20 * 60000 }) {
   const out = path.join(wt, ".ticket", "proof");
   fs.rmSync(out, { recursive: true, force: true }); fs.mkdirSync(out, { recursive: true });
-  const write = (r) => { fs.writeFileSync(path.join(out, "result.json"), JSON.stringify(r, null, 1)); return r; };
+  const write = (r) => { r = { ...r, fingerprint: fingerprint(wt) }; fs.writeFileSync(path.join(out, "result.json"), JSON.stringify(r, null, 1)); return r; };
   const fail = (reason) => write(summarize({ routes, routeData: [], failure: reason, output: "" }));
 
   const bad = preflight({ wt, profile }).filter((c) => !c.ok);

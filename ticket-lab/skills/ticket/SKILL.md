@@ -78,7 +78,7 @@ Repeat, at most 3 rounds:
 3. Run the `intent-validator` and the `code-reviewer` agents (in-session subagents, never `claude -p`) with the base ref. Run them in parallel.
 4. Any check failure, FAIL verdict or BLOCKING finding: fix it, next round. Skip a finding only with a one-line reason in the ticket file.
 
-Then **prove it**: `~/dotfiles/ticket-lab/bin/prove <worktree> --routes <the touched screens>` (run `prove <worktree> --preflight` first; each MISSING line carries its fix). It starts the app, logs in with the repo's own test accounts, loads each route, and writes `.ticket/proof/result.json` and screenshots. Record its one-line verdict in the ticket file. NOT PROVEN is a result, never a pass: put its reason in an `access` card when it needs the user (login env, cluster session), otherwise fix and rerun. Never describe "the server started" as proof.
+Then **prove it** (never skip it by writing "proved" in the state file; the board checks the evidence): `~/dotfiles/ticket-lab/bin/prove <worktree> --routes <the touched screens>` (run `prove <worktree> --preflight` first; each MISSING line carries its fix). It starts the app, logs in with the repo's own test accounts, loads each route, and writes `.ticket/proof/result.json` and screenshots. Record its one-line verdict in the ticket file. NOT PROVEN is a result, never a pass: put its reason in an `access` card when it needs the user (login env, cluster session), otherwise fix and rerun. Never describe "the server started" as proof. When no screen consumes the changed code (a library-only move with no UI importer), say so on the record: `prove <worktree> --na "<why no screen uses this>"`. That is an allowed result for risk none, shown in the PR as "Not run in the app: <reason>". The result is tied to the exact code: any later edit makes it stale and the board flags it.
 
 If the user changes the plan mid-build (a different destination, a dropped criterion), update the criteria in the ticket file first, then rerun the validator. A validator run against stale criteria is not a PASS.
 
@@ -89,10 +89,13 @@ After 3 rounds with a FAIL left, stop and report the remaining findings. Do not 
 Whenever you stop for the user (a question, a failed gate, a blocked decision, ready-to-submit), first write a **card** to `.ticket/card.json` in the worktree, then ask the same thing in the chat as a decision line:
 
 ```json
-{"type":"decision","title":"lint: import cycle, pick option","recommend":"1: move the hook with the form","alternative":"2: add a platform re-export","answer":"1"}
+{"type":"decision","title":"lint: import cycle, pick option","context":["platform/http imports shared/ui (new), shared may not import platform: 59 cycle errors","1 moves usePaysafeHostedFields into shared: +0 lines, 2 more files move, checkout importer repointed","2 keeps it and adds a platform re-export: smaller diff, but keeps the cycle risk"],"recommend":"1: move the hook with the form","alternative":"2: add a platform re-export","answer":"1"}
 ```
 
-`type` is decision, access, conflict, design-comment or approval. `answer` is what the user's "yes" means: letters and digits only, exactly what the chat prompt expects them to type (`yes`, `1`). Leave it out when no single answer fits. The board shows the card under "Needs you", and its `a` key types `answer` plus Enter into this session after the user confirms. Delete the card when you resume. Also keep `.ticket/state` one word current: `planning`, `building`, `verifying`, `proved`.
+`context` is what the user needs to decide without opening this session: up to 6 short lines of what happened, the evidence, and what each option costs or changes. A card without context is not enough.
+`type` is decision, access, conflict, design-comment or approval. `answer` is what the user's "yes" means: letters and digits only, exactly what the chat prompt expects them to type (`yes`, `1`). Leave it out when no single answer fits. The board shows the card under "Needs you", and its `a` key types `answer` plus Enter into this session after the user confirms. Delete the card when you resume. Also keep `.ticket/state` one word current: `planning`, `building`, `verifying`, `proved`. "proved" is only believed by the board when `.ticket/proof/result.json` covers the current code (see Build loop). The board also notices when this session stops without a card, but that only says "waiting for your reply", with no context, so write the card.
+
+**A ticket that is already done, stale or wrong** (its source path is gone, a merged PR did it, the real fix is something else) is a decision, not a chat remark: write a card with options (close with a Jira comment, re-scope to the remaining delta, split off a new ticket), your recommendation, and put any drafted Jira comment or new-ticket text in `.ticket/jira-draft.md`. Then stop.
 
 ## Jira (key from branch or ticket)
 

@@ -9,6 +9,7 @@ export function renderPrBody({ ticketMd, result, files = [], link = "" }) {
   const title = (/^# (.+)$/m.exec(ticketMd) ?? [, ""])[1];
   const intent = (/Intent:\s*(.+)/.exec(ticketMd) ?? [, title])[1];
   const proof = !result ? "**NOT PROVEN:** no proof run recorded."
+    : result.status === "n/a" ? "**Not run in the app:** " + result.reason
     : result.status === "proven" ? "**Proven in the real app** (logged in, local shell, QA services)."
     : "**NOT PROVEN:** " + result.reason;
   const rows = (result?.routes ?? []).map((r) => "| " + r.route + " | " + (r.status ?? "-") + " | " + (r.ok ? "ok" : r.why) + " | " + (r.pageErrors?.length ?? 0) + " | " + (r.consoleErrors?.length ?? 0) + " |");

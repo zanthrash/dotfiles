@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { answerKeys, stageInfo, spaceFor, buildRows, attentionCount, repoChips, pickRepo, filterRepo, prLabel, actionsFor, agoLabel, ageLabel, sectionOf, withSections, keyCommand, moveSel, cycleRepo, ticketSlug, baseFor, parseCleanup, contrast, readable, subtitle, changeLabel, isAgentPath, AGENT_RANK, removeBlocker, localOnlyCommits, cleanupChoice, submitTarget, SUBMIT_KEYS } from "../logic.js";
+import { agentStatusFor, answerKeys, stageInfo, spaceFor, buildRows, attentionCount, repoChips, pickRepo, filterRepo, prLabel, actionsFor, agoLabel, ageLabel, sectionOf, withSections, keyCommand, moveSel, cycleRepo, ticketSlug, baseFor, parseCleanup, contrast, readable, subtitle, changeLabel, isAgentPath, AGENT_RANK, removeBlocker, localOnlyCommits, cleanupChoice, submitTarget, SUBMIT_KEYS } from "../logic.js";
 
 const fx = (n) => JSON.parse(readFileSync(new URL(`./fixtures/${n}.json`, import.meta.url)));
 const wt = (o) => ({ repo: "r", repo_path: "/w/r", path: "/w/wt/" + (o.ticket ?? "x"), branch: "b", jira: null, ticket: "ticket-01", dirty: false, ahead: 0, unpushed: 0, age_days: 1, pr: null, stage: "building", ...o });
@@ -375,4 +375,16 @@ test("card: accept action only with an answer and a space; answerKeys refuses an
   assert.equal(answerKeys("rm -rf /"), null);
   assert.equal(answerKeys(null), null);
   assert.equal(keyCommand({ key: "a", key_char: "a" }).cmd, "accept");
+});
+
+test("a stopped agent with no card still shows as needing you; a working one does not", () => {
+  const w = { path: "/w/a", repo: "r", repo_path: "/r", branch: "b", stage: "building", pr: null, card: null };
+  const row = (status) => buildRows({ board: [w], panes: [{ space: "s1", cwd: "/w/a", status }] })[0];
+  assert.match(row("idle").stage, /^needs you: waiting: agent stopped/);
+  assert.equal(row("idle").rank, 0);
+  assert.match(row("blocked").stage, /blocked/);
+  assert.equal(row("working").stage, "building");
+  // after a PR opens, an idle agent is just babysitting; blocked still needs you
+  const pr = { state: "OPEN", isDraft: true, checks: "PENDING", review: "" };
+  assert.equal(buildRows({ board: [{ ...w, pr, stage: "draft PR" }], panes: [{ space: "s1", cwd: "/w/a", status: "idle" }] })[0].stage, "draft PR");
 });
