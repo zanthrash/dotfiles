@@ -70,7 +70,7 @@ export function buildRows({ board = [], ready = [], panes = [] }) {
     let card = w.card ?? (w.needs_you ? { type: "note", title: w.needs_you, context: [], answer: null } : null);
     // Only worktrees the ticket tools manage (.ticket/): an idle session someone left open is not a ticket waiting.
     if (!agent && !card && space && w.managed && open && (st === "blocked" || (st === "idle" && !w.pr))) {
-      card = { type: "waiting", title: st === "blocked" ? "agent is blocked (a permission or a question)" : "agent stopped and is waiting for your reply", context: [], answer: null };
+      card = { type: "waiting", title: st === "blocked" ? "agent is blocked (a permission or a question)" : "agent stopped and is waiting for your reply", context: ["agent wrote no card, so this is a guess from its state", `state: ${w.agent_state ?? "not recorded"}`, w.dirty ? "uncommitted changes in the worktree" : "worktree clean", w.pr ? "PR is open" : "no PR yet"], answer: null };
     }
     // The ticket is finished with no open PR (Jira says done, or the agent recorded state "done"): nothing is waiting on you, however idle the agent looks.
     const finished = !agent && !w.pr && (jiraState.get(w.jira) === "done" || jiraState.get(w.ticket) === "done" || w.agent_state === "done");

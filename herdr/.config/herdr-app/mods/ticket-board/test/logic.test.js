@@ -383,6 +383,8 @@ test("a stopped agent with no card still shows as needing you; a working one doe
   const row = (status) => buildRows({ board: [w], panes: [{ space: "s1", cwd: "/w/a", status }] })[0];
   assert.equal(row("idle").stage, "waiting");
   assert.match(row("idle").reason, /^agent stopped/);
+  const ctx = row("idle").card.context.join("|"); // says what the board knows, so the human is not left guessing
+  assert.match(ctx, /wrote no card/); assert.match(ctx, /no PR yet/); assert.match(ctx, /worktree clean/);
   assert.equal(buildRows({ board: [{ ...w, managed: false }], panes: [{ space: "s1", cwd: "/w/a", status: "idle" }] })[0].stage, "building"); // not a lab worktree
   assert.equal(row("idle").rank, 0);
   assert.match(row("blocked").reason, /blocked/);
