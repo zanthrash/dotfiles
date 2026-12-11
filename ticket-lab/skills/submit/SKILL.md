@@ -65,7 +65,10 @@ Never create or edit a Jira issue. Done when you hold a key or a skip.
 
 ## 4. Push
 
-**Auto-push** when every gate is green (checks, validator PASS, reviewer PASS, proof) and the risk class in `.ticket/<slug>.md` is none or low: show the card, then push without asking. Open the PR as a **draft**; mark it ready when CI is green. **Ask first** when any gate is not green, the risk class is migration, auth or money, or the user asked for approval. Never push to the default branch, never force-push except `--force-with-lease` on this ticket's own branch after a rebase.
+Run `~/dotfiles/ticket-lab/bin/lane <worktree>` first. It prints the lane from the diff (the agent's own risk class alone is not trusted). Never push to the default branch, never force-push except `--force-with-lease` on this ticket's own branch after a rebase. Every lane needs every gate green (checks, validator PASS, reviewer PASS, `bin/gate`), otherwise stop and write a card.
+- **Lane A** (pure move, no sensitive path, risk none): push as a **draft** without asking, mark it ready when CI is green, babysit unattended, overnight included.
+- **Lane B** (small logic change, or risk not recorded or low): push as a draft without asking, but leave it draft: the user marks it ready. Babysit CI and conflicts unattended.
+- **Lane C** (migration, auth, money, or logic in a sensitive path): show the card and ask before the push. After the push only rebase and report; never fix review comments without the user.
 
 Steps:
 
@@ -91,5 +94,5 @@ Use in-session waits (ScheduleWakeup, about every 5 minutes, up to 7 days), neve
 - **Review comments:** fix clear requests and push; reply once per thread saying what changed. A comment that asks for a design change or that you disagree with: stop and ping the user, do not argue.
 - **Bot comments (qlty, Copilot, unblocked):** check each finding against `git diff -M --stat <base>...HEAD`. On a moved file (rename, few changed lines) a smell like complexity or duplication is inherited: post ONE PR comment saying so, with the rename evidence, and change nothing. A finding on lines this PR wrote: fix it like a human comment. Never reply to the bot thread itself. Check the check run state too: qlty status is green and advisory.
 - **Stacked child:** after its parent merges, retarget the child's base to the default branch and rebase.
-- **Draft and CI green:** mark ready.
+- **Draft and CI green:** mark ready only in lane A.
 - **Merged or closed:** stop. Never merge it yourself.

@@ -1,0 +1,3 @@
+#!/bin/sh
+# lane: A (pure move) / B / C (sensitive) from the diff. See lib/lane.mjs.
+exec node -e 'import("'"$(dirname "$0")"'/../lib/lane.mjs").then(({lane})=>{const r=lane(require("path").resolve(process.argv[1]),process.argv[2]);console.log(r.lane+" "+r.reason)})' "$@"
