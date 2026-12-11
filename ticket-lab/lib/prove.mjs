@@ -71,6 +71,12 @@ test.describe("ticket proof @local", () => {
           try { await expect(page.getByText(EXPECTS[route]).first()).toBeVisible({ timeout: 20000 }); }
           catch { expectMissing = EXPECTS[route]; }
         }
+        // a 200 on a spinner proves nothing: the changed UI never rendered
+        if (!expectMissing) {
+          const spin = page.locator('[role="progressbar"]:visible').first();
+          try { await expect(spin).toBeHidden({ timeout: 20000 }); }
+          catch { expectMissing = "the page finished loading (a spinner is still showing)"; }
+        }
       } finally {
         const screenshot = path.join(OUT, "route-" + i + ".png");
         await page.screenshot({ path: screenshot, fullPage: true }).catch(() => {});
