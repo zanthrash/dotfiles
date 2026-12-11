@@ -223,7 +223,7 @@ Re-run with --apply to remove the lines marked 'remove'.`;
   const p = parseCleanup(text);
   assert.deepEqual(p.remove, [{ repo: "meat-proxy-cli", branch: "ticket-09-scaffold-module-and-interfaces", pr: "#1", path: "/Users/zan/work/.worktrees/a" }]);
   assert.deepEqual(p.skip, [{ repo: "software-factory", branch: "claude/pin-be1685f", why: "a running process is using it" }]);
-  assert.deepEqual(parseCleanup(""), { remove: [], skip: [] });
+  assert.deepEqual(parseCleanup(""), { remove: [], ask: [], skip: [] });
 });
 
 test("contrast: black on white is 21, same colour is 1, non-hex is null", () => {
@@ -325,27 +325,24 @@ test("keyCommand: real Herdr key events carry control characters in key_char for
   assert.equal(keyCommand({ key: "d", key_char: undefined, modifiers: { control: true } }).cmd, "half-down");
 });
 
-test("cleanupChoice: a worktree skipped for a running process whose space is open can be removed after closing it", () => {
+test("cleanupChoice: the row's live processes and unsaved work are offered with details; other rows' are not", () => {
   const plan = parseCleanup(`  remove  r   ticket-09-a  #1  /p/9
-  skip    r   ticket-12-b  a running process is using it
-  skip    r   ticket-13-c  could not check for running processes
-  skip    r   ticket-14-d  uncommitted changes`);
-  const row = (o) => buildRows({ board: [wt({ branch: "ticket-12-b", path: "/p/12", ...o })], panes: o.space ? [{ space: "s1", cwd: "/p/12" }] : [] })[0];
-  const withSpace = cleanupChoice(plan, row({ space: true }));
-  assert.equal(withSpace.blocked.branch, "ticket-12-b");
-  assert.equal(withSpace.total, 2);
-  assert.deepEqual(withSpace.others.map((x) => x.branch), ["ticket-13-c", "ticket-14-d"]);
-  // no open space: the process is outside Herdr, so the board cannot close it: stays skipped
-  const noSpace = cleanupChoice(plan, row({}));
-  assert.equal(noSpace.blocked, null); assert.equal(noSpace.total, 1); assert.equal(noSpace.others.length, 3);
-  // skipped for another reason (dirty): never offered, even with a space open
-  const dirty = cleanupChoice(plan, { ...row({ space: true }), branch: "ticket-14-d" });
-  assert.equal(dirty.blocked, null);
-  // nothing to remove at all
-  assert.equal(cleanupChoice({ remove: [], skip: [] }, row({ space: true })).total, 0);
-  // the skip reason belongs to the selected row, not the repo's first skip
-  assert.equal(noSpace.mine.branch, "ticket-12-b");
-  assert.equal(cleanupChoice(plan, { ...row({}), branch: "ticket-99" }).mine, null);
+  ask     r   ticket-12-b  changes: uncommitted, lost if removed: M a.js | processes: claude pid 1, nx pid 2
+  ask     r   ticket-15-e  processes: zsh pid 3
+  skip    r   ticket-13-c  could not check for running processes`);
+  assert.deepEqual(plan.ask[0].items, [{ kind: "changes", text: "uncommitted, lost if removed: M a.js" }, { kind: "processes", text: "claude pid 1, nx pid 2" }]);
+  const row = (branch) => ({ ...buildRows({ board: [wt({ branch, path: "/p/12" })], panes: [] })[0] });
+  const mine = cleanupChoice(plan, row("ticket-12-b"));
+  assert.equal(mine.asked.branch, "ticket-12-b");
+  assert.equal(mine.total, 2);
+  assert.equal(mine.mine, null);
+  assert.deepEqual(mine.others.map((x) => x.branch), ["ticket-15-e", "ticket-13-c"]);
+  // a hard skip is never offered
+  const hard = cleanupChoice(plan, row("ticket-13-c"));
+  assert.equal(hard.asked, null); assert.equal(hard.mine.why, "could not check for running processes"); assert.equal(hard.total, 1);
+  // not in the plan at all
+  assert.equal(cleanupChoice(plan, row("ticket-99")).mine, null);
+  assert.equal(cleanupChoice({ remove: [], ask: [], skip: [] }, row("x")).total, 0);
 });
 
 test("submitTarget: the worktree's terminal, preferring the agent; never a sibling folder or a mod pane", () => {

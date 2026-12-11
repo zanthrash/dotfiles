@@ -265,29 +265,34 @@ export default class TicketBoard extends View {
         cx.notify(); return;
       }
       this.note = null; this.mode = "confirm";
-      const b = pick.blocked;
+      const b = pick.asked;
+      const closeSpace = Boolean(row.space) && (Boolean(b) || pick.remove.some((x) => x.branch === row.branch));
+      const LOSE = { changes: "lose    ", commits: "lose    ", processes: "stop    " };
       this.confirm = {
-        strict: Boolean(b), // ending a running agent needs an explicit y
-        warn: b ? `An agent is running in ${b.branch}'s space. Confirming closes that space and ends it. Cleanup may still refuse: ${b.why}` : null,
-        title: `${b ? "Close the space and remove" : "Remove"} ${pick.total} merged worktree${pick.total === 1 ? "" : "s"} in ${row.repo}?`,
+        strict: Boolean(b), // stopping processes or dropping unsaved work needs an explicit y
+        warn: b ? `${b.branch} still has ${b.items.map((i) => ({ changes: "uncommitted changes", commits: "unpushed commits", processes: "running processes" })[i.kind] ?? i.kind).join(", ")}. y stops and discards them.` : null,
+        title: `Remove ${pick.total} merged worktree${pick.total === 1 ? "" : "s"} in ${row.repo}${closeSpace ? " and close its space" : ""}?`,
         lines: [
-          ...(b ? [`close   ${b.branch}  (its space, then the worktree)`] : []),
+          ...(b ? b.items.map((i) => `${LOSE[i.kind] ?? "ask     "}${b.branch}  ${i.text}`) : []),
+          ...(closeSpace ? [`close   ${row.branch}  (its space and agent)`] : []),
+          ...(b ? [`remove  ${b.branch}  (worktree and local branch)`] : []),
           ...pick.remove.map((x) => `remove  ${x.branch}  ${x.pr}`),
           ...pick.others.map((x) => `skip    ${x.branch}  ${x.why}`),
           "Remote branches are untouched.",
         ],
         yes: async (cx) => {
-          if (b) {
+          if (closeSpace) {
             run("space.close", { id: row.space, confirmed: true });
             for (let i = 0; i < 20 && spaces().some((s) => s.id === row.space); i++) await cx.sleep(250);
             await cx.sleep(1000); // let the agent's process exit before cleanup looks for it
           }
-          const r = await sh('"$1/bin/cleanup" --only "$2" --apply', LAB, row.repo);
+          const r = await sh('"$1/bin/cleanup" --only "$2" --apply ${3:+--force "$3"}', LAB, row.repo, b?.branch ?? "");
           if (r.code !== 0) throw new Error((r.stderr || r.stdout).trim().split("\n").pop());
           // Still there: say why (re-run the dry run) instead of claiming it was removed.
           for (const x of pick.remove.map((y) => ({ branch: y.branch, path: y.path })).concat(b ? [{ branch: b.branch, path: row.path }] : [])) {
             if (!x.path || (await sh('test -e "$1"', x.path)).code !== 0) continue;
-            const why = parseCleanup((await sh('"$1/bin/cleanup" --only "$2"', LAB, row.repo)).stdout).skip.find((s) => s.branch === x.branch)?.why;
+            const pl = parseCleanup((await sh('"$1/bin/cleanup" --only "$2"', LAB, row.repo)).stdout);
+            const why = pl.skip.find((s) => s.branch === x.branch)?.why ?? pl.ask.find((s) => s.branch === x.branch)?.items.map((i) => i.text).join("; ");
             throw new Error(`${x.branch} was not removed: ${why ?? "unknown reason, run ticket-lab/bin/cleanup"}`);
           }
           return `Removed ${pick.total} in ${row.repo}`;

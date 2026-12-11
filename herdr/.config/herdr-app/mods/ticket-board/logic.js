@@ -283,12 +283,13 @@ export function baseFor(row, rows, defaultRef) {
 // ---- cleanup dry run ----
 // `bin/cleanup` output -> what it would remove and skip.
 export function parseCleanup(text) {
-  const out = { remove: [], skip: [] };
+  const out = { remove: [], ask: [], skip: [] };
   for (const line of (text ?? "").split("\n")) {
-    const m = /^\s+(remove|skip)\s+(\S+)\s+(\S+)\s+(.*)$/.exec(line);
+    const m = /^\s+(remove|ask|skip)\s+(\S+)\s+(\S+)\s+(.*)$/.exec(line);
     if (!m) continue;
     const [, verb, repo, branch, rest] = m;
     if (verb === "remove") { const pr = /(#\d+)\s+(\/\S+)\s*$/.exec(rest); out.remove.push({ repo, branch, pr: pr?.[1] ?? "", path: pr?.[2] ?? "" }); }
+    else if (verb === "ask") out.ask.push({ repo, branch, items: rest.split(" | ").map((s) => { const i = s.indexOf(": "); return { kind: s.slice(0, i), text: s.slice(i + 2).trim() }; }) });
     else out.skip.push({ repo, branch, why: rest.trim() });
   }
   return out;
@@ -374,12 +375,13 @@ export function localOnlyCommits(text) {
   return { count: lines.length, lines };
 }
 
-// What `c` can do for a row, given the dry run. A worktree skipped only because "a running process is using it" whose Herdr
-// space is open can still be removed after that space is closed (the person confirms); anything else skipped stays skipped.
+// What `c` can do for a row, given the dry run. `ask` = removable only after the person confirms stopping live processes
+// and/or losing uncommitted or unpushed work (listed in items); the row's own ask is offered, other rows' asks stay out.
 export function cleanupChoice(plan, row) {
-  const running = (x) => /running process/i.test(x.why);
-  const blocked = row.space && row.branch ? plan.skip.find((x) => x.branch === row.branch && running(x)) ?? null : null;
-  return { remove: plan.remove, mine: plan.skip.find((x) => x.branch === row.branch) ?? null, blocked, others: plan.skip.filter((x) => x !== blocked), total: plan.remove.length + (blocked ? 1 : 0) };
+  const asked = plan.ask.find((x) => x.branch === row.branch) ?? null;
+  const mine = asked ?? plan.skip.find((x) => x.branch === row.branch) ?? null;
+  const others = [...plan.ask.filter((x) => x !== asked).map((x) => ({ ...x, why: x.items.map((i) => i.kind).join(" + ") + ": clean it up from its own row" })), ...plan.skip.filter((x) => x !== mine)];
+  return { remove: plan.remove, asked, mine: asked ? null : mine, others, total: plan.remove.length + (asked ? 1 : 0) };
 }
 
 // The terminal to type /submit into: a terminal pane whose folder is the worktree (or below it), preferring one running an agent.

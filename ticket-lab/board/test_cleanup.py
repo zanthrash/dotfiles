@@ -50,6 +50,37 @@ class Verdict(unittest.TestCase):
         self.assertTrue(self.ok(row(), busy={"/w/other"})[0])
 
 
+class Assess(unittest.TestCase):
+    def test_soft_problems_are_listed_not_refused(self):
+        here = os.path.realpath(os.path.dirname(__file__))
+        hard, ask = cleanup.assess(row(path=here, dirty=True, unpushed=2, head="zzz"), {here: ["1"]}, False)
+        self.assertIsNone(hard)
+        self.assertEqual([k for k, _ in ask], ["changes", "commits", "processes"])
+
+    def test_hard_problems_stay_hard_even_with_soft_ones(self):
+        self.assertEqual(cleanup.assess(row(dirty=True), {}, True), ("an open PR is stacked on it", []))
+        self.assertEqual(cleanup.assess(row(pr=None), {}, False), ("no PR", []))
+        self.assertEqual(cleanup.assess(row(), None, False)[0], "could not check for running processes")
+
+    def test_clean_has_nothing_to_ask(self):
+        self.assertEqual(cleanup.assess(row(), {}, False), (None, []))
+
+
+class Stop(unittest.TestCase):
+    def test_stops_only_processes_inside_the_worktree(self):
+        with tempfile.TemporaryDirectory() as d:
+            d = os.path.realpath(d)
+            # an orphan (not our child), as real processes are: a killed child would linger as a zombie and look alive
+            pid = int(subprocess.run(["sh", "-c", "sleep 30 >/dev/null 2>&1 & echo $!"], cwd=d, capture_output=True, text=True).stdout)
+            outside = subprocess.Popen(["sleep", "30"])
+            try:
+                left = cleanup.stop({"path": d}, {d: [str(pid)]})
+                self.assertEqual(left, set())
+                self.assertIsNone(outside.poll())
+            finally:
+                outside.kill(); outside.wait()
+
+
 class Remove(unittest.TestCase):
     def setUp(self):
         self.d = tempfile.TemporaryDirectory()
@@ -79,6 +110,13 @@ class Remove(unittest.TestCase):
         self.assertEqual([(w, ok) for w, ok, _ in steps], [("worktree", False)])
         self.assertTrue(os.path.exists(self.wt))
         self.assertIn("T-1-x", self.g("branch").stdout)       # branch kept when worktree was kept
+
+    def test_force_removes_dirty_worktree_and_branch(self):
+        open(os.path.join(self.wt, "f"), "w").write("x")
+        subprocess.run(["git", "-C", self.wt, "add", "f"], check=True)
+        steps = cleanup.remove(self.r(), remote=False, force=True)
+        self.assertTrue(all(ok for _, ok, _ in steps), steps)
+        self.assertFalse(os.path.exists(self.wt))
 
 
 if __name__ == "__main__":
