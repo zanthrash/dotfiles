@@ -121,3 +121,12 @@ class Remove(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SelectTest(unittest.TestCase):
+    ROWS = [{"repo": "experience-marketplace", "branch": "a"}, {"repo": "experience-marketplace", "branch": "b"}, {"repo": "other", "branch": "a"}]
+
+    def test_repo_and_branch_scope(self):
+        self.assertEqual(len(cleanup.select(self.ROWS, "experience")), 2)
+        self.assertEqual(cleanup.select(self.ROWS, "experience", "b"), [self.ROWS[1]])
+        self.assertEqual(len(cleanup.select(self.ROWS)), 3)

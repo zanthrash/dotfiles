@@ -377,6 +377,18 @@ export function localOnlyCommits(text) {
 
 // What `c` can do for a row, given the dry run. `ask` = removable only after the person confirms stopping live processes
 // and/or losing uncommitted or unpushed work (listed in items); the row's own ask is offered, other rows' asks stay out.
+// A confirm line that says what will happen and how serious it is: icon, word and colour by kind.
+export const CONFIRM_STYLE = {
+  lose:   { icon: "✖", tone: "bad" },   // work that will be gone
+  remove: { icon: "✕", tone: "bad" },   // folder and local branch
+  stop:   { icon: "■", tone: "warn" },  // running processes
+  close:  { icon: "⊗", tone: "warn" },  // the Herdr space and its agent
+  ask:    { icon: "?", tone: "warn" },
+  keep:   { icon: "✓", tone: "good" },  // what is not touched
+  info:   { icon: "·", tone: "dim" },
+};
+export const cl = (kind, text) => ({ kind, text });
+
 export function cleanupChoice(plan, row) {
   const asked = plan.ask.find((x) => x.branch === row.branch) ?? null;
   const mine = asked ?? plan.skip.find((x) => x.branch === row.branch) ?? null;

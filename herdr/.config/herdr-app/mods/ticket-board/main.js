@@ -7,7 +7,7 @@ import { v_flex, h_flex, ScrollHandle } from "gpui-base";
 import { exec, theme, home, spaces, panes, run, closeOverlay, props, checking, notify } from "herdr";
 import {
   buildRows, attentionCount, repoChips, pickRepo, filterRepo, prLabel, actionsFor, agoLabel, ageLabel,
-  withSections, subtitle, changeLabel, removeBlocker, localOnlyCommits, cleanupChoice, submitTarget, SUBMIT_KEYS, answerKeys, badgeCounts, detailLines, readable, keyCommand, moveSel, cycleRepo, ticketSlug, baseFor, parseCleanup,
+  withSections, subtitle, changeLabel, removeBlocker, localOnlyCommits, cleanupChoice, submitTarget, SUBMIT_KEYS, answerKeys, badgeCounts, detailLines, cl, CONFIRM_STYLE, readable, keyCommand, moveSel, cycleRepo, ticketSlug, baseFor, parseCleanup,
 } from "./logic.js";
 
 const HOME = home();
@@ -256,7 +256,7 @@ export default class TicketBoard extends View {
   askClean(row, cx) {
     this.working = true; this.say(`Checking ${row.repo}…`);
     this.task(cx, async (cx) => {
-      const dry = await sh('"$1/bin/cleanup" --only "$2"', LAB, row.repo);
+      const dry = await sh('"$1/bin/cleanup" --only "$2" --branch "$3"', LAB, row.repo, row.branch ?? "");
       const plan = parseCleanup(dry.stdout);
       const pick = cleanupChoice(plan, row);
       this.working = false;
@@ -267,18 +267,17 @@ export default class TicketBoard extends View {
       this.note = null; this.mode = "confirm";
       const b = pick.asked;
       const closeSpace = Boolean(row.space) && (Boolean(b) || pick.remove.some((x) => x.branch === row.branch));
-      const LOSE = { changes: "lose    ", commits: "lose    ", processes: "stop    " };
+      const LOSE = { changes: "lose", commits: "lose", processes: "stop" };
       this.confirm = {
         strict: Boolean(b), // stopping processes or dropping unsaved work needs an explicit y
         warn: b ? `${b.branch} still has ${b.items.map((i) => ({ changes: "uncommitted changes", commits: "unpushed commits", processes: "running processes" })[i.kind] ?? i.kind).join(", ")}. y stops and discards them.` : null,
-        title: `Remove ${pick.total} merged worktree${pick.total === 1 ? "" : "s"} in ${row.repo}${closeSpace ? " and close its space" : ""}?`,
+        title: `Clean up ${row.ticket ?? row.branch} in ${row.repo}?`,
         lines: [
-          ...(b ? b.items.map((i) => `${LOSE[i.kind] ?? "ask     "}${b.branch}  ${i.text}`) : []),
-          ...(closeSpace ? [`close   ${row.branch}  (its space and agent)`] : []),
-          ...(b ? [`remove  ${b.branch}  (worktree and local branch)`] : []),
-          ...pick.remove.map((x) => `remove  ${x.branch}  ${x.pr}`),
-          ...pick.others.map((x) => `skip    ${x.branch}  ${x.why}`),
-          "Remote branches are untouched.",
+          ...(b ? b.items.map((i) => cl(LOSE[i.kind] ?? "ask", `${i.text}`)) : []),
+          ...(closeSpace ? [cl("close", "its space and the agent running in it")] : []),
+          ...(b ? [cl("remove", `worktree and local branch ${b.branch}`)] : []),
+          ...pick.remove.map((x) => cl("remove", `worktree and local branch ${x.branch}  ${x.pr}`)),
+          cl("keep", "the remote branch and every other worktree"),
         ],
         yes: async (cx) => {
           if (closeSpace) {
@@ -286,12 +285,12 @@ export default class TicketBoard extends View {
             for (let i = 0; i < 20 && spaces().some((s) => s.id === row.space); i++) await cx.sleep(250);
             await cx.sleep(1000); // let the agent's process exit before cleanup looks for it
           }
-          const r = await sh('"$1/bin/cleanup" --only "$2" --apply ${3:+--force "$3"}', LAB, row.repo, b?.branch ?? "");
+          const r = await sh('"$1/bin/cleanup" --only "$2" --branch "$4" --apply ${3:+--force "$3"}', LAB, row.repo, b?.branch ?? "", row.branch ?? "");
           if (r.code !== 0) throw new Error((r.stderr || r.stdout).trim().split("\n").pop());
           // Still there: say why (re-run the dry run) instead of claiming it was removed.
           for (const x of pick.remove.map((y) => ({ branch: y.branch, path: y.path })).concat(b ? [{ branch: b.branch, path: row.path }] : [])) {
             if (!x.path || (await sh('test -e "$1"', x.path)).code !== 0) continue;
-            const pl = parseCleanup((await sh('"$1/bin/cleanup" --only "$2"', LAB, row.repo)).stdout);
+            const pl = parseCleanup((await sh('"$1/bin/cleanup" --only "$2" --branch "$3"', LAB, row.repo, row.branch ?? "")).stdout);
             const why = pl.skip.find((s) => s.branch === x.branch)?.why ?? pl.ask.find((s) => s.branch === x.branch)?.items.map((i) => i.text).join("; ");
             throw new Error(`${x.branch} was not removed: ${why ?? "unknown reason, run ticket-lab/bin/cleanup"}`);
           }
@@ -438,7 +437,16 @@ export default class TicketBoard extends View {
       ? v_flex().flex_none().gap(6).p(14).rounded(8).bg(t.raised).border_1().border_color(t.accent)
           .child(div().text_size(FONT.body).font_semibold().text_color(t.foreground).child(this.confirm.title))
           .when(!!this.confirm.warn, (el) => el.child(div().text_size(FONT.sub).font_semibold().text_color(t.working).child("⚠ " + this.confirm.warn)))
-          .children(this.confirm.lines.map((l) => div().truncate().text_size(FONT.sub).text_color(t.dim).child(l)))
+          .children(this.confirm.lines.map((l) => {
+            if (typeof l === "string") return div().truncate().text_size(FONT.sub).text_color(t.dim).child(l);
+            const s = CONFIRM_STYLE[l.kind] ?? CONFIRM_STYLE.info;
+            const col = tone[s.tone] ?? t.dim;
+            const strong = s.tone === "bad" || s.tone === "warn";
+            return h_flex().gap(10).items_center()
+              .child(div().w(22).flex_none().text_size(FONT.body).font_semibold().text_color(col).child(s.icon))
+              .child(div().w(64).flex_none().text_size(FONT.sub).font_semibold().text_color(col).child(l.kind.toUpperCase()))
+              .child(div().min_w(0).truncate().text_size(FONT.sub).when(strong, (el) => el.font_semibold()).text_color(strong ? col : t.dim).child(l.text));
+          }))
           .child(h_flex().gap(16).pt(4).child(hint("y", "yes, do it")).child(hint("n", "cancel")))
       : this.note
       ? div().flex_none().px(14).py(8).text_size(FONT.body).text_color(this.note.bad ? t.blocked : t.foreground).child(this.note.text)

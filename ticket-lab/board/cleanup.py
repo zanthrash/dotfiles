@@ -149,6 +149,11 @@ def remove(row, remote, force=False):
     return steps
 
 
+def select(rows, only="", branch=""):
+    """Rows in scope: repos whose name contains `only`, and just `branch` when one is named (the board's c is for one ticket)."""
+    return [r for r in rows if only in r["repo"] and (not branch or r["branch"] == branch)]
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="cleanup")
     ap.add_argument("--roots", default=os.environ.get("BOARD_ROOTS", "~/work,~/play,~/spike"))
@@ -156,8 +161,9 @@ def main(argv=None):
     ap.add_argument("--remote", action="store_true", help="also delete the remote branch (a push)")
     ap.add_argument("--force", action="append", default=[], metavar="BRANCH", help="with --apply: also remove this branch's worktree despite live processes, uncommitted or unpushed work (the person confirmed)")
     ap.add_argument("--only", default="", help="limit to repos whose name contains this")
+    ap.add_argument("--branch", default="", help="limit to this one branch's worktree")
     a = ap.parse_args(argv)
-    rows = [r for r in board.collect(a.roots.split(",")) if a.only in r["repo"]]
+    rows = select(board.collect(a.roots.split(",")), a.only, a.branch)
     merged = [r for r in rows if r["pr"] and r["pr"]["state"] == "MERGED"]
     busy = busy_paths()
     plan, skipped, asks = [], {}, []

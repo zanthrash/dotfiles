@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { nextAction, badgeCounts, detailLines, agentStatusFor, answerKeys, stageInfo, spaceFor, buildRows, attentionCount, repoChips, pickRepo, filterRepo, prLabel, actionsFor, agoLabel, ageLabel, sectionOf, withSections, keyCommand, moveSel, cycleRepo, ticketSlug, baseFor, parseCleanup, contrast, readable, subtitle, changeLabel, isAgentPath, AGENT_RANK, removeBlocker, localOnlyCommits, cleanupChoice, submitTarget, SUBMIT_KEYS } from "../logic.js";
+import { cl, CONFIRM_STYLE, nextAction, badgeCounts, detailLines, agentStatusFor, answerKeys, stageInfo, spaceFor, buildRows, attentionCount, repoChips, pickRepo, filterRepo, prLabel, actionsFor, agoLabel, ageLabel, sectionOf, withSections, keyCommand, moveSel, cycleRepo, ticketSlug, baseFor, parseCleanup, contrast, readable, subtitle, changeLabel, isAgentPath, AGENT_RANK, removeBlocker, localOnlyCommits, cleanupChoice, submitTarget, SUBMIT_KEYS } from "../logic.js";
 
 const fx = (n) => JSON.parse(readFileSync(new URL(`./fixtures/${n}.json`, import.meta.url)));
 const wt = (o) => ({ repo: "r", repo_path: "/w/r", path: "/w/wt/" + (o.ticket ?? "x"), branch: "b", jira: null, ticket: "ticket-01", dirty: false, ahead: 0, unpushed: 0, age_days: 1, pr: null, stage: "building", ...o });
@@ -424,4 +424,12 @@ test("a finished ticket (Jira done, no PR) is not waiting; next action says what
   assert.equal(buildRows({ board: [{ ...w, agent_state: "done" }], ready: ready("in-flight"), panes })[0].stage, "done");
   assert.match(nextAction(buildRows({ board: [{ ...w, agent_state: "proved" }], panes })[0]), /Press s/);
   assert.match(nextAction({ card: { type: "unproven" } }), /ticket-lab\/bin\/prove/);
+});
+
+test("confirm lines carry a kind with an icon; destructive kinds are red or amber, untouched is green", () => {
+  assert.deepEqual(cl("lose", "3 commits"), { kind: "lose", text: "3 commits" });
+  for (const k of ["lose", "remove"]) assert.equal(CONFIRM_STYLE[k].tone, "bad");
+  for (const k of ["stop", "close"]) assert.equal(CONFIRM_STYLE[k].tone, "warn");
+  assert.equal(CONFIRM_STYLE.keep.tone, "good");
+  assert.ok(Object.values(CONFIRM_STYLE).every((s) => s.icon));
 });
