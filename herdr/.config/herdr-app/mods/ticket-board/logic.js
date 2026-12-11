@@ -4,6 +4,8 @@
 // Where each board stage sorts (lower = more urgent), its colour tone, and whether it counts toward the badge.
 export const STAGES = {
   "needs you":               { rank: 0, tone: "bad",  attention: true },
+  "done in Jira":            { rank: 2, tone: "good", attention: true },
+  "done":                    { rank: 2, tone: "good", attention: true },
   "PR: CI failing":          { rank: 0, tone: "bad",  attention: true },
   "PR: changes requested":   { rank: 0, tone: "bad",  attention: true },
   "PR: approved":            { rank: 1, tone: "good", attention: false },
@@ -56,8 +58,8 @@ const CARD_LABEL = { waiting: "waiting", unproven: "unproven", decision: "decisi
 
 export function buildRows({ board = [], ready = [], panes = [] }) {
   // Ticket titles from the epic data, so a branch with no commits of its own still says what the ticket is (not main's last commit).
-  const titles = new Map();
-  for (const set of ready) for (const t of set.rows ?? []) if (t.title) titles.set(t.id, t.title);
+  const titles = new Map(), jiraState = new Map();
+  for (const set of ready) for (const t of set.rows ?? []) { if (t.title) titles.set(t.id, t.title); jiraState.set(t.id, t.state); }
   const rows = board.map((w) => {
     // An agent worktree with no PR is not ticket work: it gets its own section and stays out of the badge.
     const agent = isAgentPath(w.path) && !w.pr;
@@ -70,15 +72,17 @@ export function buildRows({ board = [], ready = [], panes = [] }) {
     if (!agent && !card && space && w.managed && open && (st === "blocked" || (st === "idle" && !w.pr))) {
       card = { type: "waiting", title: st === "blocked" ? "agent is blocked (a permission or a question)" : "agent stopped and is waiting for your reply", context: [], answer: null };
     }
-    const needs = Boolean(card) && open;
-    const info = agent ? { rank: AGENT_RANK, tone: "dim", attention: false } : needs ? stageInfo("needs you") : stageInfo(w.stage);
-    const stage = needs ? CARD_LABEL[card.type] ?? "needs you" : w.stage;
+    // The ticket is finished with no open PR (Jira says done, or the agent recorded state "done"): nothing is waiting on you, however idle the agent looks.
+    const finished = !agent && !w.pr && (jiraState.get(w.jira) === "done" || jiraState.get(w.ticket) === "done" || w.agent_state === "done");
+    const needs = Boolean(card) && open && !finished;
+    const stage = finished ? (w.agent_state === "done" ? "done" : "done in Jira") : needs ? CARD_LABEL[card.type] ?? "needs you" : w.stage;
+    const info = agent ? { rank: AGENT_RANK, tone: "dim", attention: false } : stageInfo(stage === (CARD_LABEL[card?.type] ?? "needs you") && needs ? "needs you" : stage);
     const reason = needs ? card.title : null;
     return {
       agent,
       kind: "worktree", key: `wt:${w.path}`, repo: w.repo, repoPath: w.repo_path, jira: w.jira ?? null,
       ticket: w.ticket && w.ticket !== "-" ? w.ticket : null, title: w.pr?.title ?? titles.get(w.jira) ?? titles.get(w.ticket) ?? null, branch: w.branch ?? null,
-      path: w.path, card, reason, stage, tone: info.tone, rank: info.rank, attention: info.attention,
+      path: w.path, card: finished ? null : card, reason, agentState: w.agent_state ?? null, stage, tone: info.tone, rank: info.rank, attention: info.attention,
       pr: w.pr ?? null, dirty: Boolean(w.dirty), unpushed: w.unpushed ?? null, ahead: w.ahead ?? 0,
       ageDays: w.age_days ?? null, subject: w.subject ?? null, space,
     };
@@ -119,7 +123,8 @@ export function detailLines(row) {
     ...(c.context ?? []).slice(0, 5),
     ...(c.recommend ? [`Recommend: ${c.recommend}`] : []),
     ...(c.alternative ? [`Alternative: ${c.alternative}`] : []),
-    c.answer && row.space ? `a  answers "${c.answer}" for you (asks first)    ⏎  go to the space` : row.space ? "⏎  go to the space to answer" : "⏎  open the space to answer",
+    "→ " + nextAction(row),
+    c.answer && row.space ? `a  answers "${c.answer}" for you (asks first)    ⏎  go to the space` : row.space ? "⏎  go to the space" : "⏎  open the space",
   ].filter(Boolean);
 }
 
@@ -153,8 +158,8 @@ export function actionsFor(row) {
   const out = [{ id: row.space ? "focus-space" : "open-space", key: "enter", label: row.space ? "Go to space" : "Open space" }];
   if (row.pr?.url) out.push({ id: "open-pr", key: "o", label: "Open PR in browser" });
   if (row.card?.answer && row.space) out.push({ id: "accept", key: "a", label: `Accept: ${row.card.answer}`, needsConfirm: true });
-  if (!row.pr && !row.agent && row.stage === "building") out.push({ id: "submit", key: "s", label: "Submit (types /submit and sends it)" });
-  if (row.agent) out.push({ id: "remove-agent", key: "x", label: "Remove worktree (keeps branch)", needsConfirm: true });
+  if (!row.pr && !row.agent && (row.stage === "building" || row.agentState === "proved")) out.push({ id: "submit", key: "s", label: "Submit (types /submit and sends it)" });
+  if (row.agent || row.stage === "done" || row.stage === "done in Jira") out.push({ id: "remove-agent", key: "x", label: "Remove worktree (keeps branch)", needsConfirm: true });
   if (row.stage === "merged: safe to remove") {
     out.push(row.space
       ? { id: "close-then-clean", key: "c", label: "Close space, clean up merged", needsConfirm: true }
@@ -321,8 +326,27 @@ export function readable(color, bgs, toward, min = 4.5) {
 }
 
 // The row's second line: the PR title when there is a PR, else the branch's last commit subject. Nothing else is mixed in.
+// What the person should do about a row, in one sentence, from the situation (not from text the agent wrote). "" when nothing.
+export function nextAction(row) {
+  if (row?.stage === "done" || row?.stage === "done in Jira") return "Finished. Nothing to do. Press x to remove the worktree.";
+  const c = row?.card;
+  if (!c) return "";
+  if (c.type === "unproven") return "No proof exists for this code. In the space tell it: run ticket-lab/bin/prove (or prove --na with a reason).";
+  if (c.type === "waiting") {
+    if (row.agentState === "planning") return "Its plan is ready. Open the space, read it, then reply yes to start building or say what to change.";
+    if (row.agentState === "building" || row.agentState === "verifying") return "It stopped mid-work. Open the space and tell it to continue, or read why it stopped.";
+    if (row.agentState === "proved") return "Proved. Press s to send /submit.";
+    return "Open the space, read its last message and reply.";
+  }
+  if (c.answer) return `Press a to answer "${c.answer}", or open the space to answer in your own words.`;
+  return "Open the space and answer its question.";
+}
+
 export function subtitle(row) {
-  if (row.reason) return row.title ? `${row.reason}  ·  ${row.title}` : row.reason;
+  if (row.reason) {
+    const lead = row.card && (row.card.type === "waiting" || row.card.type === "unproven") ? nextAction(row) : row.reason;
+    return row.title ? `${lead}  ·  ${row.title}` : lead;
+  }
   if (row.title) return row.title;
   return row.kind === "worktree" ? row.subject ?? "" : "";
 }

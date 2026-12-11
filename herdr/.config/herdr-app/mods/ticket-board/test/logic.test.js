@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { badgeCounts, detailLines, agentStatusFor, answerKeys, stageInfo, spaceFor, buildRows, attentionCount, repoChips, pickRepo, filterRepo, prLabel, actionsFor, agoLabel, ageLabel, sectionOf, withSections, keyCommand, moveSel, cycleRepo, ticketSlug, baseFor, parseCleanup, contrast, readable, subtitle, changeLabel, isAgentPath, AGENT_RANK, removeBlocker, localOnlyCommits, cleanupChoice, submitTarget, SUBMIT_KEYS } from "../logic.js";
+import { nextAction, badgeCounts, detailLines, agentStatusFor, answerKeys, stageInfo, spaceFor, buildRows, attentionCount, repoChips, pickRepo, filterRepo, prLabel, actionsFor, agoLabel, ageLabel, sectionOf, withSections, keyCommand, moveSel, cycleRepo, ticketSlug, baseFor, parseCleanup, contrast, readable, subtitle, changeLabel, isAgentPath, AGENT_RANK, removeBlocker, localOnlyCommits, cleanupChoice, submitTarget, SUBMIT_KEYS } from "../logic.js";
 
 const fx = (n) => JSON.parse(readFileSync(new URL(`./fixtures/${n}.json`, import.meta.url)));
 const wt = (o) => ({ repo: "r", repo_path: "/w/r", path: "/w/wt/" + (o.ticket ?? "x"), branch: "b", jira: null, ticket: "ticket-01", dirty: false, ahead: 0, unpushed: 0, age_days: 1, pr: null, stage: "building", ...o });
@@ -404,5 +404,24 @@ test("row title comes from the epic data, subtitle leads with the reason, badge 
   assert.equal(d[0], "EMFTD-9  Move X");
   assert.ok(d.includes("evidence") && d.includes("Recommend: 1"));
   assert.match(d.at(-1), /^a  answers "1"/);
+  assert.match(d.at(-2), /^→ Press a to answer "1"/);
   assert.deepEqual(detailLines({ card: null }), []);
+});
+
+test("a finished ticket (Jira done, no PR) is not waiting; next action says what to do, from the situation", () => {
+  const w = { path: "/w/a", repo: "r", repo_path: "/r", branch: "b", jira: "EMFTD-9", ticket: "EMFTD-9", stage: "building", pr: null, managed: true, agent_state: "planning" };
+  const panes = [{ space: "s1", cwd: "/w/a", status: "idle" }];
+  const ready = (state) => [{ repo: "r", repo_path: "/r", rows: [{ id: "EMFTD-9", title: "T", state }] }];
+  const live = buildRows({ board: [w], ready: ready("in-flight"), panes })[0];
+  assert.equal(live.stage, "waiting");
+  assert.match(nextAction(live), /plan is ready/i);
+  assert.match(subtitle(live), /^Its plan is ready/);
+  const done = buildRows({ board: [w], ready: ready("done"), panes })[0];
+  assert.equal(done.stage, "done in Jira");
+  assert.equal(done.card, null);
+  assert.ok(actionsFor(done).some((a) => a.id === "remove-agent"));
+  assert.match(nextAction(done), /Nothing to do/);
+  assert.equal(buildRows({ board: [{ ...w, agent_state: "done" }], ready: ready("in-flight"), panes })[0].stage, "done");
+  assert.match(nextAction(buildRows({ board: [{ ...w, agent_state: "proved" }], panes })[0]), /Press s/);
+  assert.match(nextAction({ card: { type: "unproven" } }), /ticket-lab\/bin\/prove/);
 });

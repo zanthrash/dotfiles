@@ -64,7 +64,7 @@ def stage(wt):
             return "PR: approved"
         return "PR: in review"
     if wt.get("agent_state"):
-        return wt["agent_state"]
+        return wt["agent_state"]  # planning, building, verifying, proved, or done (ended without a PR)
     if wt["age_days"] is not None and wt["age_days"] > STALE_DAYS:
         return "stale"
     if wt["dirty"] or wt["ahead"]:
@@ -107,7 +107,7 @@ def worktrees(repo):
 
 CARD_TYPES = {"decision", "access", "conflict", "design-comment", "approval", "note", "waiting", "unproven"}
 ANSWER_RE = re.compile(r"^[A-Za-z0-9]{1,24}$")  # typed into the agent's terminal by the board: letters and digits only
-AGENT_STATES = {"planning", "building", "verifying", "proved"}
+AGENT_STATES = {"planning", "building", "verifying", "proved", "done"}
 
 
 def read_card(path):
