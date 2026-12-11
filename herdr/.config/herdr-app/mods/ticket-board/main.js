@@ -34,6 +34,7 @@ export default class TicketBoard extends View {
     this.confirm = null;   // { title, lines[], yes: async () => string }
     this.note = null;      // { text, bad } one line under the list
     this.working = false;
+    this.busy = new Set();  // row keys being acted on: the row itself says so instead of a message at the bottom
     this.scroll = ScrollHandle.new();
     this.handle = cx.focus_handle();
     this.handle.focus();
@@ -271,6 +272,7 @@ export default class TicketBoard extends View {
       this.confirm = {
         strict: Boolean(b), // stopping processes or dropping unsaved work needs an explicit y
         warn: b ? `${b.branch} still has ${b.items.map((i) => ({ changes: "uncommitted changes", commits: "unpushed commits", processes: "running processes" })[i.kind] ?? i.kind).join(", ")}. y stops and discards them.` : null,
+        busy: row.key,
         title: `Clean up ${row.ticket ?? row.branch} in ${row.repo}?`,
         lines: [
           ...(b ? b.items.map((i) => cl(LOSE[i.kind] ?? "ask", `${i.text}`)) : []),
@@ -344,7 +346,9 @@ export default class TicketBoard extends View {
 
   runConfirmed(cx) {
     const c = this.confirm; if (!c) return;
-    this.mode = "normal"; this.confirm = null; this.working = true; this.say("Working…");
+    this.mode = "normal"; this.confirm = null; this.working = true;
+    const key = c.busy;
+    if (key) { this.busy.add(key); this.note = null; } else this.say("Working…");
     this.task(cx, async (cx) => {
       try {
         const out = await c.yes(cx);
@@ -353,6 +357,7 @@ export default class TicketBoard extends View {
         if (typeof out === "object" && out.next) { this.confirm = out.next; this.mode = "confirm"; } // e.g. then: delete the branch too?
       }
       catch (e) { this.working = false; this.say(e.message, true); }
+      this.busy.delete(key);
       cx.notify();
     });
   }
@@ -388,9 +393,11 @@ export default class TicketBoard extends View {
     const section = (s) => h_flex().px(14).pt(14).pb(4).gap(8).items_center().text_size(FONT.sub).font_semibold().text_color(t.dim)
       .child(s.label.toUpperCase()).child(div().font_normal().child(String(s.count)));
 
-    const stageText = (r, color) => div().flex_none().text_size(FONT.sub).text_color(color).child(r.stage);
+    const stageOf = (r) => (this.busy.has(r.key) ? "⏳ Cleaning up…" : r.stage);
+    const toneOf = (r) => (this.busy.has(r.key) ? t.working : tone[r.tone] ?? t.dim);
+    const stageText = (r, color) => div().flex_none().text_size(FONT.sub).text_color(color).child(stageOf(r));
     const compactLine = (r, i) => {
-      const color = tone[r.tone] ?? t.dim;
+      const color = toneOf(r);
       const on = i === this.sel;
       const meta = [prLabel(r.pr) || changeLabel(r), ageLabel(r.ageDays)].filter(Boolean).join(" · ");
       return h_flex().id(r.key).flex_none().px(10).py(7).gap(10).items_center().rounded(8).cursor_pointer()
@@ -408,7 +415,7 @@ export default class TicketBoard extends View {
           .when(!!subtitle(r), (el) => el.child(div().min_w(0).truncate().text_size(FONT.sub).text_color(t.dim).child(subtitle(r)))));
     };
     const wideLine = (r, i) => {
-      const color = tone[r.tone] ?? t.dim;
+      const color = toneOf(r);
       const on = i === this.sel;
       return h_flex().id(r.key).h(64).flex_none().px(14).gap(14).items_center().rounded(8).cursor_pointer()
         .when(on, (el) => el.bg(t.selected)).hover((s) => s.bg(t.hover))
@@ -416,7 +423,7 @@ export default class TicketBoard extends View {
         .child(div().w(4).h(30).flex_none().rounded_full().bg(on ? color : t.surface))
         .child(h_flex().w(COL.stage).flex_none().gap(8).items_center()
           .child(div().size(10).flex_none().rounded_full().bg(color))
-          .child(div().truncate().text_size(FONT.body).text_color(color).child(r.stage)))
+          .child(div().truncate().text_size(FONT.body).text_color(color).child(stageOf(r))))
         .child(v_flex().flex_1().min_w(0).gap(3)
           .child(h_flex().gap(10).items_center().min_w(0)
             .child(div().min_w(0).truncate().text_size(FONT.body).font_medium().text_color(t.foreground).child([...new Set([r.jira, r.ticket ?? r.branch].filter(Boolean))].join(" ") || "(no ticket)"))
