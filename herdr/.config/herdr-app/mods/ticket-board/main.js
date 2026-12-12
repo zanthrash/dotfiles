@@ -467,7 +467,7 @@ export default class TicketBoard extends View {
       const rec = o.recommended;
       const fg = rec ? t.surface : t.foreground, sub = rec ? t.surface : t.dim;
       return h_flex().gap(12).items_center().px(14).py(rec ? 12 : 8).rounded(10).border_1().border_color(rec ? t.accent : t.border).bg(rec ? t.accent : t.surface)
-        .child(div().px(10).min_w(34).h(32).flex_none().flex().items_center().justify_center().rounded(6).bg(rec ? t.surface : t.raised).border_1().border_color(rec ? t.surface : t.border).text_size(FONT.body).font_semibold().text_color(rec ? t.accent : o.key ? t.foreground : t.muted).child(o.key ?? "·"))
+        .child(div().px(10).min_w(34).h(32).flex_none().flex().items_center().justify_center().rounded(6).bg(rec ? t.surface : t.raised).border_1().border_color(rec ? t.surface : t.border).text_size(FONT.body).font_semibold().text_color(rec ? t.accent : o.key ? t.foreground : t.muted).child(o.key ?? "or"))
         .child(v_flex().min_w(0).gap(2)
           .child(div().text_size(rec ? FONT.body + 1 : FONT.body).font_semibold().text_color(fg).child(o.label))
           .when(!!o.why, (e) => e.child(div().text_size(FONT.sub).text_color(sub).child(o.why)))
