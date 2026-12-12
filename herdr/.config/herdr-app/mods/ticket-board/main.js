@@ -7,7 +7,7 @@ import { v_flex, h_flex, ScrollHandle } from "gpui-base";
 import { exec, theme, home, spaces, panes, run, closeOverlay, props, checking, notify } from "herdr";
 import {
   buildRows, attentionCount, repoChips, pickRepo, filterRepo, prLabel, actionsFor, agoLabel, ageLabel,
-  withSections, subtitle, changeLabel, removeBlocker, localOnlyCommits, cleanupChoice, submitTarget, SUBMIT_KEYS, answerKeys, badgeCounts, detailLines, cardView, cl, CONFIRM_STYLE, readable, keyCommand, moveSel, cycleRepo, ticketSlug, baseFor, parseCleanup,
+  withSections, subtitle, changeLabel, removeBlocker, localOnlyCommits, cleanupChoice, submitTarget, SUBMIT_KEYS, answerKeys, answerFor, badgeCounts, detailLines, cardView, cl, CONFIRM_STYLE, readable, keyCommand, moveSel, cycleRepo, ticketSlug, baseFor, parseCleanup,
 } from "./logic.js";
 
 const HOME = home();
@@ -124,6 +124,7 @@ export default class TicketBoard extends View {
     else if (cmd === "confirm") this.runConfirmed(cx);
     else if (cmd === "count") this.startCount(row);
     else if (cmd === "start-next") this.startNext(row, r.n, cx);
+    else if (cmd === "pick") { const ans = row && answerFor(row, r.n); if (ans) this.askAccept(row, cx, ans); else this.say(`No option ${r.n} on this row`, true); }
     else if (row) this.act(row, cmd, v, cx);
     cx.notify();
   }
@@ -142,7 +143,7 @@ export default class TicketBoard extends View {
         this.leave(); run("space.select", { id: row.space }); break;
       case "open-space": this.openSpace(row, cx); break;
       case "submit": this.submit(row, cx); break;
-      case "accept": this.askAccept(row, cx); break;
+      case "accept": this.askAccept(row, cx, answerFor(row, "a") ?? row.card?.answer); break;
       case "clean": case "close-then-clean": this.askClean(row, cx); break;
       case "start": this.askStart(row, v, cx); break;
       case "remove-agent": this.askRemoveAgent(row, cx); break;
@@ -191,21 +192,21 @@ export default class TicketBoard extends View {
 
   // a: answer the agent's card with its recommended answer. Shows the card, needs an explicit y, then types the answer
   // (letters and digits only, checked again here) plus Enter into that space's terminal and removes the card file.
-  askAccept(row, cx) {
-    const keys = answerKeys(row.card?.answer);
+  askAccept(row, cx, answer = row.card?.answer) {
+    const keys = answerKeys(answer);
     const target = submitTarget(panes(), row.path);
     if (!keys || !target) return this.say("No card answer to type, or no terminal in that space", true);
     this.note = null; this.mode = "confirm";
     this.confirm = {
       strict: true,
       title: `Answer ${row.ticket ?? row.branch}?`,
-      lines: (() => { const cv = cardView(row); const o = cv.options.find((x) => x.n === row.card.answer); return [cl("ask", o ? `Option ${o.n}: ${o.label}` : row.card.title), ...(o?.note ? [cl("lose", o.note)] : []), cl("info", `Types "${row.card.answer}" and Enter into the agent's prompt`)]; })(),
+      lines: (() => { const cv = cardView(row); const o = cv.options.find((x) => x.n === answer); return [cl("ask", o ? `Option ${o.n}: ${o.label}` : row.card.title), ...(o?.note ? [cl("lose", o.note)] : []), cl("info", `Types "${answer}" and Enter into the agent's prompt`)]; })(),
       yes: async (cx) => {
         run("space.select", { id: row.space });
         await cx.sleep(300);
         for (const k of keys) { run("terminal.send_key", { keys: k, terminal: target }); await cx.sleep(30); }
         await sh('rm -f "$1/.ticket/card.json" "$1/.ticket/needs-you"', row.path);
-        return `Answered ${row.card.answer}`;
+        return `Answered ${answer}`;
       },
     };
     cx.notify();
@@ -462,34 +463,36 @@ export default class TicketBoard extends View {
     const dl = detailLines(cur);
     const cv = cur?.card ? cardView(cur) : null;
     const FACT = { bad: ["✗", t.blocked], ok: ["✓", tone.good], note: ["•", t.dim] };
+    const optionRow = (o) => {
+      const rec = o.recommended;
+      const fg = rec ? t.surface : t.foreground, sub = rec ? t.surface : t.dim;
+      return h_flex().gap(12).items_center().px(14).py(rec ? 12 : 8).rounded(10).border_1().border_color(rec ? t.accent : t.border).bg(rec ? t.accent : t.surface)
+        .child(div().px(10).min_w(34).h(32).flex_none().flex().items_center().justify_center().rounded(6).bg(rec ? t.surface : t.raised).border_1().border_color(rec ? t.surface : t.border).text_size(FONT.body).font_semibold().text_color(rec ? t.accent : o.key ? t.foreground : t.muted).child(o.key ?? "·"))
+        .child(v_flex().min_w(0).gap(2)
+          .child(div().text_size(rec ? FONT.body + 1 : FONT.body).font_semibold().text_color(fg).child(o.label))
+          .when(!!o.why, (e) => e.child(div().text_size(FONT.sub).text_color(sub).child(o.why)))
+          .when(!!o.note, (e) => e.child(div().text_size(FONT.sub).font_semibold().text_color(rec ? t.surface : t.working).child("⚠ " + o.note)))
+          .when(rec && !!o.key, (e) => e.child(div().text_size(FONT.sub).text_color(sub).child("asks you to confirm first"))))
+        .child(div().flex_1())
+        .when(rec, (e) => e.child(div().flex_none().px(10).h(22).flex().items_center().rounded(11).bg(t.surface).text_size(FONT.sub).font_semibold().text_color(t.accent).child("★ RECOMMENDED")));
+    };
     const cardPanel = cv
-      ? v_flex().flex_none().gap(12).p(18).rounded(10).bg(t.raised).border_1().border_color(t.blocked)
+      ? v_flex().flex_none().gap(10).p(16).rounded(10).bg(t.raised).border_1().border_color(t.blocked)
           .child(h_flex().gap(10).items_center()
             .child(div().px(12).h(26).flex().items_center().rounded(13).bg(t.blocked).text_size(FONT.sub).font_semibold().text_color(t.surface).child(cv.kind.icon + "  " + cv.kind.label))
             .child(div().flex_none().text_size(FONT.sub).font_semibold().text_color(t.foreground).child(cv.who))
             .child(div().min_w(0).truncate().text_size(FONT.sub).text_color(t.dim).child(cv.ticket)))
           .child(div().text_size(FONT.head + 2).font_semibold().text_color(t.foreground).child(cv.headline))
-          .child(v_flex().gap(5)
-            .children(cv.facts.map((f) => { const [icon, col] = FACT[f.kind] ?? FACT.note;
-              return h_flex().gap(10).items_center()
-                .child(div().w(20).flex_none().text_size(FONT.body).font_semibold().text_color(col).child(icon))
-                .child(div().min_w(0).text_size(FONT.sub).text_color(f.kind === "note" ? t.dim : t.foreground).child(f.text)); })))
-          .when(cv.options.length > 0, (el) => el
-            .child(div().text_size(FONT.sub).font_semibold().text_color(t.dim).child("YOUR OPTIONS"))
-            .child(v_flex().gap(6).children(cv.options.map((o) =>
-              h_flex().gap(12).items_center().px(12).py(8).rounded(8).border_1().border_color(o.recommended ? t.accent : t.border).bg(o.recommended ? t.selected : t.surface)
-                .child(div().w(30).h(30).flex_none().flex().items_center().justify_center().rounded(15).bg(o.recommended ? t.accent : t.raised).text_size(FONT.body).font_semibold().text_color(o.recommended ? t.surface : t.foreground).child(o.n))
-                .child(v_flex().min_w(0).gap(1).child(div().text_size(FONT.body).font_semibold().text_color(t.foreground).child(o.label)).when(!!o.why, (e) => e.child(div().text_size(FONT.sub).text_color(t.dim).child(o.why))))
-                .when(!!o.note, (e) => e.child(div().flex_none().text_size(FONT.sub).font_semibold().text_color(t.working).child("⚠ " + o.note)))
-                .child(div().flex_1())
-                .when(o.recommended, (e) => e.child(div().flex_none().px(10).h(22).flex().items_center().rounded(11).bg(t.accent).text_size(FONT.sub).font_semibold().text_color(t.surface).child("★ RECOMMENDED")))))))
-          .children(cv.loose.map((l) => div().text_size(FONT.sub).text_color(t.foreground).child(l)))
-          .child(h_flex().gap(14).items_center().px(16).py(12).rounded(10).bg(t.accent)
-            .child(div().px(12).h(30).flex().items_center().rounded(6).bg(t.surface).text_size(FONT.body).font_semibold().text_color(t.accent).child(cv.cta.key))
-            .child(v_flex().min_w(0).gap(2)
-              .child(div().text_size(FONT.body + 1).font_semibold().text_color(t.surface).child(cv.cta.title))
-              .child(div().text_size(FONT.sub).text_color(t.surface).child(cv.cta.sub))))
-          .when(!!cv.alt, (el) => el.child(h_flex().gap(10).items_center().child(kbd(cv.alt.key)).child(div().text_size(FONT.sub).text_color(t.dim).child(cv.alt.title))))
+          .when(cv.options.length > 0, (el) => el.child(v_flex().gap(6).children(cv.options.map(optionRow))))
+          .when(cv.facts.length > 0, (el) => el
+            .child(div().text_size(FONT.sub).font_semibold().text_color(t.dim).child("WHAT HAPPENED"))
+            .child(v_flex().gap(3)
+              .children(cv.facts.map((f) => { const [icon, col] = FACT[f.kind] ?? FACT.note;
+                return h_flex().gap(10).items_center()
+                  .child(div().w(18).flex_none().text_size(FONT.sub).font_semibold().text_color(col).child(icon))
+                  .child(div().min_w(0).text_size(FONT.sub).text_color(f.kind === "note" ? t.dim : t.foreground).child(f.text)); }))
+              .when(cv.moreFacts > 0, (e) => e.child(div().text_size(FONT.sub).text_color(t.dim).child(`+${cv.moreFacts} more in the space`)))))
+          .child(h_flex().gap(10).items_center().child(kbd(cv.alt.key)).child(div().text_size(FONT.sub).text_color(t.dim).child(cv.alt.title + (cv.alt.sub ? " · " + cv.alt.sub : ""))))
       : null;
     const detail = cardPanel ?? (dl.length
       ? v_flex().flex_none().gap(3).px(14).py(10).rounded(8).bg(t.raised).border_1().border_color(t.border)
@@ -505,7 +508,7 @@ export default class TicketBoard extends View {
           .child(h_flex().gap(24).flex_wrap()
             .child(v_flex().gap(4).child(hint("j k", "down, up")).child(hint("g g", "first row")).child(hint("G", "last row")).child(hint("ctrl-d u", "half a page")))
             .child(v_flex().gap(4).child(hint("h l", "previous, next repo")).child(hint("r", "refresh")).child(hint("q", "close")).child(hint("?", "this help")))
-            .child(v_flex().gap(4).child(hint("enter", "go to space, or start a ready ticket")).child(hint("o", "open the PR")).child(hint("s", "type /submit and send it")).child(hint("a", "answer the agent's card with its recommendation")).child(hint("c", "clean up merged worktrees")).child(hint("x", "remove an agent worktree")).child(hint("n", "start the next N tickets"))))
+            .child(v_flex().gap(4).child(hint("enter", "go to space, or start a ready ticket")).child(hint("o", "open the PR")).child(hint("s", "type /submit and send it")).child(hint("a", "answer the agent's card with its recommendation")).child(hint("1-9", "answer with that numbered option")).child(hint("c", "clean up merged worktrees")).child(hint("x", "remove an agent worktree")).child(hint("n", "start the next N tickets"))))
       : null;
 
     const acts = cur ? actionsFor(cur) : [];
@@ -517,7 +520,7 @@ export default class TicketBoard extends View {
 
     return v_flex().id("ticket-board").track_focus(this.handle).on_key_down((e, cx) => this.key(e, cx))
       .on_click(() => this.handle.focus()) // a click anywhere gives the docked panel the keyboard
-      .when(COMPACT, (el) => el.size_full()).when(!COMPACT, (el) => el.w_full().h(820)).min_h(0).bg(t.surface).p(COMPACT ? 12 : 20).gap(12)
+      .size_full().min_h(0).bg(t.surface).p(COMPACT ? 12 : 20).gap(12)
       .child(h_flex().flex_none().gap(COMPACT ? 4 : 12).when(COMPACT, (el) => el.flex_wrap()).items_center()
         .child(div().text_size(FONT.head).font_semibold().text_color(t.foreground).child("Tickets"))
         .when(bc.needs > 0, (el) => el.child(div().px(10).h(26).flex().items_center().rounded(13).bg(t.blocked).text_size(FONT.sub).font_semibold().text_color(t.surface).child(`${bc.needs} need${bc.needs === 1 ? "s" : ""} you`)))

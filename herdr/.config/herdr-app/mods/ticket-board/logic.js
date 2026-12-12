@@ -160,16 +160,27 @@ export function cardView(row) {
   const c = row?.card;
   if (!c) return null;
   const kind = CARD_KIND[c.type] ?? CARD_KIND.note;
-  const facts = (c.context ?? []).slice(0, 6).map((f) => (typeof f === "string" ? { kind: factKind(f), text: f } : f));
-  const options = parseOptions(c);
-  const picked = options.find((o) => o.n === c.answer);
+  const facts = (c.context ?? []).map((f) => (typeof f === "string" ? { kind: factKind(f), text: f } : f));
   const space = Boolean(row.space);
-  const cta = c.answer && space
-    ? { key: "a", title: picked ? `Go with option ${c.answer}` : `Send "${c.answer}" to the agent`, sub: (picked ? picked.label + " · " : "") + "asks you to confirm first" }
-    : { key: "⏎", title: space ? "Open the space" : "Open a space", sub: nextAction(row) };
-  const alt = c.answer && space ? { key: "⏎", title: "Open the space and answer in your own words" } : null;
-  const loose = options.length ? [] : [c.recommend && "Recommend: " + c.recommend, c.alternative && "Instead: " + c.alternative].filter(Boolean);
-  return { kind, who: row.jira ?? row.ticket ?? row.branch ?? "", ticket: row.title ?? "", headline: c.title, facts, options, loose, cta, alt };
+  let options = parseOptions(c);
+  // a card with no numbered choices still has a recommendation: it becomes the one highlighted option, and "instead" a plain line
+  if (!options.length && c.recommend) {
+    options = [{ n: c.answer ?? null, label: c.recommend.replace(/^\s*(yes|do)\s*[:-]\s*/i, ""), why: "", note: null, recommended: true }];
+    if (c.alternative) options.push({ n: null, label: c.alternative, why: "", note: null, recommended: false });
+  }
+  // the recommended option first, then the rest in order; each says which key picks it (a = the recommended one, a digit = that option)
+  options.sort((x, y) => Number(y.recommended) - Number(x.recommended) || String(x.n).localeCompare(String(y.n)));
+  for (const o of options) o.key = !space || o.n == null ? null : o.recommended ? "a" : /^\d$/.test(o.n) ? o.n : null;
+  const hasPick = options.some((o) => o.key);
+  const alt = hasPick ? { key: "⏎", title: "Open the space and answer in your own words" } : { key: "⏎", title: space ? "Open the space" : "Open a space", sub: nextAction(row) };
+  return { kind, who: row.jira ?? row.ticket ?? row.branch ?? "", ticket: row.title ?? "", headline: c.title, facts: facts.slice(0, 4), moreFacts: Math.max(0, facts.length - 4), options, alt };
+}
+
+// The answer to type for a pressed key: "a" = the recommended option, a digit = that numbered option. null when nothing matches.
+export function answerFor(row, key) {
+  const v = cardView(row);
+  const o = v?.options.find((x) => x.key === key);
+  return o?.n != null && /^[A-Za-z0-9]{1,24}$/.test(String(o.n)) ? String(o.n) : null;
 }
 
 // Repo chips: most rows first, then by name.
@@ -277,6 +288,7 @@ export function keyCommand(e, state = {}) {
     case "o": return done("open-pr");
     case "s": return done("submit");
     case "a": return done("accept");
+    case "1": case "2": case "3": case "4": case "5": case "6": case "7": case "8": case "9": return done("pick", { n: k });
     case "c": return done("clean");
     case "x": return done("remove");
     case "n": return done("count");
