@@ -7,7 +7,7 @@ import { v_flex, h_flex, ScrollHandle } from "gpui-base";
 import { exec, theme, home, spaces, panes, run, closeOverlay, props, checking, notify } from "herdr";
 import {
   buildRows, attentionCount, repoChips, pickRepo, filterRepo, prLabel, actionsFor, agoLabel, ageLabel,
-  withSections, subtitle, changeLabel, removeBlocker, localOnlyCommits, cleanupChoice, submitTarget, SUBMIT_KEYS, answerKeys, badgeCounts, detailLines, cl, CONFIRM_STYLE, readable, keyCommand, moveSel, cycleRepo, ticketSlug, baseFor, parseCleanup,
+  withSections, subtitle, changeLabel, removeBlocker, localOnlyCommits, cleanupChoice, submitTarget, SUBMIT_KEYS, answerKeys, badgeCounts, detailLines, cardView, cl, CONFIRM_STYLE, readable, keyCommand, moveSel, cycleRepo, ticketSlug, baseFor, parseCleanup,
 } from "./logic.js";
 
 const HOME = home();
@@ -199,7 +199,7 @@ export default class TicketBoard extends View {
     this.confirm = {
       strict: true,
       title: `Answer ${row.ticket ?? row.branch}?`,
-      lines: [row.card.title, ...(row.card.context ?? []), ...(row.card.recommend ? [`Recommend: ${row.card.recommend}`] : []), ...(row.card.alternative ? [`Alternative: ${row.card.alternative}`] : []), `Types "${row.card.answer}" and Enter into the agent.`],
+      lines: (() => { const cv = cardView(row); const o = cv.options.find((x) => x.n === row.card.answer); return [cl("ask", o ? `Option ${o.n}: ${o.label}` : row.card.title), ...(o?.note ? [cl("lose", o.note)] : []), cl("info", `Types "${row.card.answer}" and Enter into the agent's prompt`)]; })(),
       yes: async (cx) => {
         run("space.select", { id: row.space });
         await cx.sleep(300);
@@ -460,13 +460,44 @@ export default class TicketBoard extends View {
       : null;
 
     const dl = detailLines(cur);
-    const detail = dl.length
+    const cv = cur?.card ? cardView(cur) : null;
+    const FACT = { bad: ["✗", t.blocked], ok: ["✓", tone.good], note: ["•", t.dim] };
+    const cardPanel = cv
+      ? v_flex().flex_none().gap(12).p(18).rounded(10).bg(t.raised).border_1().border_color(t.blocked)
+          .child(h_flex().gap(10).items_center()
+            .child(div().px(12).h(26).flex().items_center().rounded(13).bg(t.blocked).text_size(FONT.sub).font_semibold().text_color(t.surface).child(cv.kind.icon + "  " + cv.kind.label))
+            .child(div().flex_none().text_size(FONT.sub).font_semibold().text_color(t.foreground).child(cv.who))
+            .child(div().min_w(0).truncate().text_size(FONT.sub).text_color(t.dim).child(cv.ticket)))
+          .child(div().text_size(FONT.head + 2).font_semibold().text_color(t.foreground).child(cv.headline))
+          .child(v_flex().gap(5)
+            .children(cv.facts.map((f) => { const [icon, col] = FACT[f.kind] ?? FACT.note;
+              return h_flex().gap(10).items_center()
+                .child(div().w(20).flex_none().text_size(FONT.body).font_semibold().text_color(col).child(icon))
+                .child(div().min_w(0).text_size(FONT.sub).text_color(f.kind === "note" ? t.dim : t.foreground).child(f.text)); })))
+          .when(cv.options.length > 0, (el) => el
+            .child(div().text_size(FONT.sub).font_semibold().text_color(t.dim).child("YOUR OPTIONS"))
+            .child(v_flex().gap(6).children(cv.options.map((o) =>
+              h_flex().gap(12).items_center().px(12).py(8).rounded(8).border_1().border_color(o.recommended ? t.accent : t.border).bg(o.recommended ? t.selected : t.surface)
+                .child(div().w(30).h(30).flex_none().flex().items_center().justify_center().rounded(15).bg(o.recommended ? t.accent : t.raised).text_size(FONT.body).font_semibold().text_color(o.recommended ? t.surface : t.foreground).child(o.n))
+                .child(v_flex().min_w(0).gap(1).child(div().text_size(FONT.body).font_semibold().text_color(t.foreground).child(o.label)).when(!!o.why, (e) => e.child(div().text_size(FONT.sub).text_color(t.dim).child(o.why))))
+                .when(!!o.note, (e) => e.child(div().flex_none().text_size(FONT.sub).font_semibold().text_color(t.working).child("⚠ " + o.note)))
+                .child(div().flex_1())
+                .when(o.recommended, (e) => e.child(div().flex_none().px(10).h(22).flex().items_center().rounded(11).bg(t.accent).text_size(FONT.sub).font_semibold().text_color(t.surface).child("★ RECOMMENDED")))))))
+          .children(cv.loose.map((l) => div().text_size(FONT.sub).text_color(t.foreground).child(l)))
+          .child(h_flex().gap(14).items_center().px(16).py(12).rounded(10).bg(t.accent)
+            .child(div().px(12).h(30).flex().items_center().rounded(6).bg(t.surface).text_size(FONT.body).font_semibold().text_color(t.accent).child(cv.cta.key))
+            .child(v_flex().min_w(0).gap(2)
+              .child(div().text_size(FONT.body + 1).font_semibold().text_color(t.surface).child(cv.cta.title))
+              .child(div().text_size(FONT.sub).text_color(t.surface).child(cv.cta.sub))))
+          .when(!!cv.alt, (el) => el.child(h_flex().gap(10).items_center().child(kbd(cv.alt.key)).child(div().text_size(FONT.sub).text_color(t.dim).child(cv.alt.title))))
+      : null;
+    const detail = cardPanel ?? (dl.length
       ? v_flex().flex_none().gap(3).px(14).py(10).rounded(8).bg(t.raised).border_1().border_color(t.border)
           .child(div().truncate().text_size(FONT.sub).text_color(t.dim).child(dl[0]))
           .child(div().text_size(FONT.body).font_semibold().text_color(tone[cur.tone] ?? t.foreground).child(dl[1]))
           .children(dl.slice(2, -1).map((l) => div().text_size(FONT.sub).text_color(t.foreground).child(l)))
           .child(div().text_size(FONT.sub).text_color(t.dim).child(dl[dl.length - 1]))
-      : null;
+      : null);
 
     const helpPanel = this.help
       ? v_flex().flex_none().gap(8).p(14).rounded(8).bg(t.raised).border_1().border_color(t.border)

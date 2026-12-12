@@ -128,6 +128,50 @@ export function detailLines(row) {
   ].filter(Boolean);
 }
 
+
+// ---- the card shown for a row that needs you: a headline, what happened, the options, one clear action ----
+const CARD_KIND = {
+  decision: { icon: "🔀", label: "FORK IN THE ROAD" }, access: { icon: "🔑", label: "LOCKED DOOR" }, conflict: { icon: "💥", label: "MERGE CLASH" },
+  approval: { icon: "🚦", label: "GREEN LIGHT?" }, "design-comment": { icon: "💬", label: "DESIGN CHAT" }, unproven: { icon: "🧪", label: "NO PROOF YET" },
+  waiting: { icon: "⏳", label: "AGENT STOPPED" }, note: { icon: "📌", label: "HEADS UP" },
+};
+// ponytail: facts are tagged by keyword. Cards may pass {kind: "ok"|"bad"|"note", text} to say it themselves.
+const BAD = /\b(fail\w*|blocked|can't|cannot|not bypass\w*|error\w*|refus\w*|stuck|ambiguous|missing)\b/i;
+const OK = /\b(pass\w*|built|done|green|clean|proved)\b/i;
+export const factKind = (s) => (BAD.test(s) ? "bad" : OK.test(s) ? "ok" : "note");
+
+// "2: add a rule (needs sign-off)" ... "1: promote X; or 3: copy Y" -> [{n, label, note, recommended}], [] unless 2+ options are found.
+export function parseOptions({ recommend, alternative, answer }) {
+  const text = [recommend, alternative].filter(Boolean).join(" ; ");
+  const hits = [...text.matchAll(/(?:^|[\s;.,]|\bor\s)(\d)\s*[:)]\s*/g)];
+  const opts = hits.map((m, i) => {
+    const raw = text.slice(m.index + m[0].length, hits[i + 1]?.index ?? text.length).replace(/[\s.;,]+(or)?\s*$/i, "").trim();
+    const [head, ...rest] = raw.split(/\s*;\s*/); // "label; why it helps"
+    const note = /\(([^)]*(?:sign-off|approv|needs|careful|risk)[^)]*)\)/i.exec(head)?.[1] ?? null;
+    return { n: m[1], label: head.replace(/\s*\([^)]*(?:sign-off|approv|needs|careful|risk)[^)]*\)/i, "").trim(), why: rest.join("; "), note, recommended: false };
+  });
+  if (opts.length < 2) return [];
+  const rec = /^\s*(\d)\s*[:)]/.exec(recommend ?? "")?.[1] ?? answer;
+  for (const o of opts) o.recommended = o.n === rec;
+  return opts.sort((a, b) => a.n.localeCompare(b.n));
+}
+
+export function cardView(row) {
+  const c = row?.card;
+  if (!c) return null;
+  const kind = CARD_KIND[c.type] ?? CARD_KIND.note;
+  const facts = (c.context ?? []).slice(0, 6).map((f) => (typeof f === "string" ? { kind: factKind(f), text: f } : f));
+  const options = parseOptions(c);
+  const picked = options.find((o) => o.n === c.answer);
+  const space = Boolean(row.space);
+  const cta = c.answer && space
+    ? { key: "a", title: picked ? `Go with option ${c.answer}` : `Send "${c.answer}" to the agent`, sub: (picked ? picked.label + " · " : "") + "asks you to confirm first" }
+    : { key: "⏎", title: space ? "Open the space" : "Open a space", sub: nextAction(row) };
+  const alt = c.answer && space ? { key: "⏎", title: "Open the space and answer in your own words" } : null;
+  const loose = options.length ? [] : [c.recommend && "Recommend: " + c.recommend, c.alternative && "Instead: " + c.alternative].filter(Boolean);
+  return { kind, who: row.jira ?? row.ticket ?? row.branch ?? "", ticket: row.title ?? "", headline: c.title, facts, options, loose, cta, alt };
+}
+
 // Repo chips: most rows first, then by name.
 export function repoChips(rows) {
   const n = new Map();

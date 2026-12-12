@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { cl, CONFIRM_STYLE, nextAction, badgeCounts, detailLines, agentStatusFor, answerKeys, stageInfo, spaceFor, buildRows, attentionCount, repoChips, pickRepo, filterRepo, prLabel, actionsFor, agoLabel, ageLabel, sectionOf, withSections, keyCommand, moveSel, cycleRepo, ticketSlug, baseFor, parseCleanup, contrast, readable, subtitle, changeLabel, isAgentPath, AGENT_RANK, removeBlocker, localOnlyCommits, cleanupChoice, submitTarget, SUBMIT_KEYS } from "../logic.js";
+import { cardView, cl, CONFIRM_STYLE, nextAction, badgeCounts, detailLines, agentStatusFor, answerKeys, stageInfo, spaceFor, buildRows, attentionCount, repoChips, pickRepo, filterRepo, prLabel, actionsFor, agoLabel, ageLabel, sectionOf, withSections, keyCommand, moveSel, cycleRepo, ticketSlug, baseFor, parseCleanup, contrast, readable, subtitle, changeLabel, isAgentPath, AGENT_RANK, removeBlocker, localOnlyCommits, cleanupChoice, submitTarget, SUBMIT_KEYS } from "../logic.js";
 
 const fx = (n) => JSON.parse(readFileSync(new URL(`./fixtures/${n}.json`, import.meta.url)));
 const wt = (o) => ({ repo: "r", repo_path: "/w/r", path: "/w/wt/" + (o.ticket ?? "x"), branch: "b", jira: null, ticket: "ticket-01", dirty: false, ahead: 0, unpushed: 0, age_days: 1, pr: null, stage: "building", ...o });
@@ -376,6 +376,18 @@ test("card: accept action only with an answer and a space; answerKeys refuses an
   assert.equal(answerKeys("rm -rf /"), null);
   assert.equal(answerKeys(null), null);
   assert.equal(keyCommand({ key: "a", key_char: "a" }).cmd, "accept");
+});
+
+test("card view: options parsed with the recommended one marked, notes split out, facts tagged, one clear action", () => {
+  const card = { type: "decision", title: "Pick", context: ["lint FAILS: boundary", "types, tests pass", "FYI"], recommend: "2: add a scoped rule (needs steward sign-off)", alternative: "1: promote X first. 3: copy Y", answer: "2" };
+  const v = cardView({ card, space: "s1", jira: "E-1", title: "T" });
+  assert.deepEqual(v.options.map((o) => [o.n, o.recommended]), [["1", false], ["2", true], ["3", false]]);
+  assert.equal(v.options[1].label, "add a scoped rule"); assert.equal(v.options[1].note, "needs steward sign-off");
+  assert.deepEqual(v.facts.map((f) => f.kind), ["bad", "ok", "note"]);
+  assert.equal(v.cta.key, "a"); assert.equal(v.cta.title, "Go with option 2"); assert.match(v.cta.sub, /add a scoped rule/); assert.equal(v.alt.key, "⏎");
+  assert.equal(v.kind.label, "FORK IN THE ROAD");
+  const plain = cardView({ card: { type: "approval", title: "Push?", recommend: "type /submit" }, space: "s1" });
+  assert.deepEqual(plain.options, []); assert.equal(plain.cta.key, "⏎"); assert.equal(plain.alt, null); assert.match(plain.loose[0], /^Recommend/);
 });
 
 test("a stopped agent with no card still shows as needing you; a working one does not", () => {
