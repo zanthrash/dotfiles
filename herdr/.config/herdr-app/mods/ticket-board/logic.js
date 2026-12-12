@@ -404,7 +404,7 @@ export function submitTarget(panes, path) {
 }
 
 // The keys that answer a card: its alphanumeric answer, then enter. The board never types anything else.
-export const answerKeys = (answer) => (/^[A-Za-z0-9]{1,24}$/.test(answer ?? "") ? [...answer, "enter"] : null);
+export const answerKeys = (answer) => (/^[A-Za-z0-9]{1,24}$/.test(answer ?? "") ? ["ctrl-u", ...answer, "enter"] : null); // ctrl-u first: clears anything already typed in the prompt, so the answer arrives alone
 
 // Typed into the agent, then sent. Named keys use keys.json spelling.
 export const SUBMIT_KEYS = ["/", "s", "u", "b", "m", "i", "t", "enter"];

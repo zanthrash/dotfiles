@@ -372,7 +372,7 @@ test("card: accept action only with an answer and a space; answerKeys refuses an
   assert.ok(actionsFor(base).some((a) => a.id === "accept" && a.key === "a" && a.needsConfirm));
   assert.ok(!actionsFor({ ...base, space: null }).some((a) => a.id === "accept"));
   assert.ok(!actionsFor({ ...base, card: { answer: null } }).some((a) => a.id === "accept"));
-  assert.deepEqual(answerKeys("y2"), ["y", "2", "enter"]);
+  assert.deepEqual(answerKeys("y2"), ["ctrl-u", "y", "2", "enter"]); // clears the prompt first
   assert.equal(answerKeys("rm -rf /"), null);
   assert.equal(answerKeys(null), null);
   assert.equal(keyCommand({ key: "a", key_char: "a" }).cmd, "accept");
