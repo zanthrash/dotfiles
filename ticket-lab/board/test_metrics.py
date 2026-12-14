@@ -62,6 +62,32 @@ class Metrics(unittest.TestCase):
         evs = ticket("A-1", "2026-12-10T08:00:00Z", "2026-12-10T10:00:00Z", None)
         self.assertIsNone(M.summarize(evs, "week", NOW)["median_hours_to_pr"])
 
+    def test_attended_minutes_groups_messages_into_sittings(self):
+        ts = [E.parse_ts(x) for x in ("2026-12-10T09:00:00Z", "2026-12-10T09:04:00Z", "2026-12-10T12:00:00Z")]
+        self.assertEqual(M.attended_minutes(ts), 5 + 1)  # a 4-minute sitting counts 5, a lone message counts 1
+        self.assertEqual(M.attended_minutes([]), 0.0)
+
+    def test_economics_measures_your_time_and_prices_only_the_ai(self):
+        u = {"model": "claude-sonnet-5-5", "in": 0, "out": 1_000_000, "cache_read": 0, "cache_write_5m": 0, "cache_write_1h": 0}  # $10 of tokens
+        touches = [ev("A-1", "touch", "2026-12-10T09:%02d:00Z" % i, "you") for i in range(10)]  # one 9-minute sitting -> 10 attended minutes
+        act = ev("A-1", "agent_active", "2026-12-10T09:00:00Z", detail={"seconds": 7200})
+        evs = ticket("A-1", "2026-12-10T08:00:00Z", "2026-12-10T10:00:00Z", None, extra=[ev("A-1", "usage", "2026-12-10T09:00:00Z", detail=u), act] + touches)
+        e = M.summarize(evs, "week", NOW, cfg={"hourly_usd": 180})["economics"]
+        self.assertEqual((e["ai_usd_per_pr"], e["attended_min_per_pr"], e["touches_per_pr"]), (10.0, 10.0, 10.0))
+        self.assertEqual(e["ai_cost_as_dev_minutes"], 3.3)
+        self.assertEqual(e["agent_hours_per_your_hour"], 12.0)
+        self.assertNotIn("your_time_usd_per_pr", e)
+
+    def test_parallel_streams_counts_open_tickets_per_day(self):
+        evs = ticket("A-1", "2026-12-08T08:00:00Z", "2026-12-08T09:00:00Z", None, "2026-12-12T00:00:00Z") + ticket("A-2", "2026-12-09T08:00:00Z", "2026-12-09T09:00:00Z", None, "2026-12-12T00:00:00Z")
+        p = M.summarize(evs, "week", NOW)["avg_parallel_tickets"]
+        self.assertGreaterEqual(p, 1.0)
+        self.assertLessEqual(p, 2.0)
+
+    def test_config_defaults_and_file_override(self):
+        os.environ["TICKET_LAB_METRICS_CONFIG"] = "/nonexistent/x.json"
+        self.assertEqual(M.config()["hourly_usd"], 180)
+
 
 if __name__ == "__main__":
     unittest.main()
