@@ -87,6 +87,28 @@ class RealGit(unittest.TestCase):
             self.assertEqual(r["jira"], "PROJ-9")
 
 
+class TestGraphqlDetails(unittest.TestCase):
+    def node(self, **o):
+        return {"reviewDecision": "APPROVED", "mergeable": "MERGEABLE", "mergeStateStatus": "CLEAN",
+                "commits": {"nodes": [{"commit": {"statusCheckRollup": {"state": "SUCCESS"}}}]}, "reviewThreads": {"nodes": []}, **o}
+
+    def test_maps_review_checks_and_merge_state(self):
+        d = board.details_from_graphql(self.node())
+        self.assertEqual((d["review"], d["checks"], d["mergeable"], d["mergeState"]), ("APPROVED", "PASSING", "MERGEABLE", "CLEAN"))
+        d = board.details_from_graphql(self.node(commits={"nodes": [{"commit": {"statusCheckRollup": {"state": "FAILURE"}}}]}, reviewDecision=None))
+        self.assertEqual((d["review"], d["checks"]), ("", "FAILING"))
+        self.assertEqual(board.details_from_graphql(self.node(commits={"nodes": []}))["checks"], "NONE")
+
+    def test_threads_split_human_from_bot_and_skip_resolved(self):
+        th = lambda resolved, login, typ="User": {"isResolved": resolved, "comments": {"nodes": [{"author": {"login": login, "__typename": typ}}]}}
+        d = board.details_from_graphql(self.node(reviewThreads={"nodes": [th(False, "dana"), th(False, "lee"), th(True, "sam"), th(False, "unblocked", "Bot"), th(False, "qlty-bot")]}))
+        self.assertEqual(d["threads"], {"human": 2, "bot": 2})
+
+    def test_deleted_author_counts_as_human(self):
+        t = {"isResolved": False, "comments": {"nodes": [{"author": None}]}}
+        self.assertEqual(board.details_from_graphql(self.node(reviewThreads={"nodes": [t]}))["threads"], {"human": 1, "bot": 0})
+
+
 if __name__ == "__main__":
     unittest.main()
 

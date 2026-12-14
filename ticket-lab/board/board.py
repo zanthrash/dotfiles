@@ -240,6 +240,46 @@ def with_checks(repo, pr):
         return pr
 
 
+BOT_HINTS = ("bot", "unblocked", "copilot", "qlty", "snyk", "sonar")
+GQL_PR = ("reviewDecision mergeable mergeStateStatus "
+          "commits(last:1){nodes{commit{statusCheckRollup{state}}}} "
+          "reviewThreads(first:100){nodes{isResolved comments(first:1){nodes{author{login __typename}}}}}")
+CHECKS_OF = {"SUCCESS": "PASSING", "FAILURE": "FAILING", "ERROR": "FAILING", "PENDING": "PENDING", "EXPECTED": "PENDING"}
+
+
+def details_from_graphql(node):
+    """One PR's GraphQL node -> the fields the board needs: review, checks, mergeable, mergeState, unresolved threads split human vs bot."""
+    commits = (node.get("commits") or {}).get("nodes") or []
+    rollup = ((commits[0] or {}).get("commit") or {}).get("statusCheckRollup") if commits else None
+    human = bot = 0
+    for t in (node.get("reviewThreads") or {}).get("nodes") or []:
+        if t.get("isResolved"):
+            continue
+        a = (((t.get("comments") or {}).get("nodes") or [{}])[0] or {}).get("author") or {}
+        login = (a.get("login") or "").lower()
+        if a.get("__typename") == "Bot" or any(h in login for h in BOT_HINTS):
+            bot += 1
+        else:
+            human += 1
+    return {"review": node.get("reviewDecision") or "", "checks": CHECKS_OF.get(rollup["state"], "NONE") if rollup else "NONE",
+            "mergeable": node.get("mergeable"), "mergeState": node.get("mergeStateStatus"), "threads": {"human": human, "bot": bot}}
+
+
+def open_details(repo, prs):
+    """{pr number: details} for several open PRs of one repo in ONE gh call. {} on any failure: callers fall back to per-PR calls."""
+    m = re.match(r"https://github\.com/([^/]+)/([^/]+)/pull/", prs[0]["url"]) if prs else None
+    if not m:
+        return {}
+    q = "query{repository(owner:%s,name:%s){%s}}" % (json.dumps(m.group(1)), json.dumps(m.group(2)),
+                                                     " ".join("p%d:pullRequest(number:%d){%s}" % (p["number"], p["number"], GQL_PR) for p in prs))
+    rc, out = run(["gh", "api", "graphql", "-f", "query=" + q], cwd=repo, timeout=60)
+    try:
+        repo_node = json.loads(out)["data"]["repository"]
+        return {p["number"]: details_from_graphql(repo_node["p%d" % p["number"]]) for p in prs if repo_node.get("p%d" % p["number"])}
+    except (ValueError, KeyError, TypeError):
+        return {}
+
+
 def pr_for(repo, branch):
     rc, out = run(["gh", "pr", "list", "--state", "all", "--head", branch, "--limit", "1", "--json",
                    "number,state,isDraft,url,title,reviewDecision,statusCheckRollup,headRefOid"], cwd=repo, timeout=40)
@@ -269,6 +309,18 @@ def collect(roots, want_pr=True, show_all=False):
         with ThreadPoolExecutor(max_workers=8) as ex:
             pr_maps = dict(zip(repos, ex.map(prs_by_branch, repos)))
 
+    # CI, review state, conflicts and unresolved threads for every open PR that has a worktree: one GraphQL call per repo, not one gh call per PR
+    wanted = {}
+    for repo, wt, base in jobs:
+        p = pr_maps.get(repo, {}).get(wt.get("branch"))
+        if p and p["state"] == "OPEN":
+            wanted.setdefault(repo, {})[p["number"]] = p
+    details = {}
+    if want_pr and wanted:
+        with ThreadPoolExecutor(max_workers=8) as ex:
+            for repo, d in zip(wanted, ex.map(lambda r: open_details(r, list(wanted[r].values())), wanted)):
+                details[repo] = d
+
     def one(j):
         repo, wt, base = j
         f = facts(repo, wt, base)
@@ -278,7 +330,8 @@ def collect(roots, want_pr=True, show_all=False):
             if f["pr"] is None and (f["ahead"] > 0 or f["dirty"]):
                 f["pr"] = pr_for(repo, f["branch"])
             if f["pr"] and f["pr"]["state"] == "OPEN":
-                f["pr"] = with_checks(repo, f["pr"])
+                d = details.get(repo, {}).get(f["pr"]["number"])
+                f["pr"] = {**f["pr"], **d} if d else with_checks(repo, f["pr"])
         if f["pr"]:  # a key added to the PR title after the branch was pushed
             f["jira"] = ticket_parts(f["branch"], f["pr"].get("title"))[0]
             if f["ticket"] == "-":
