@@ -40,6 +40,13 @@ class Backfill(unittest.TestCase):
         e = [x for x in B.events_from_pr(pr, "r", "me") if x["kind"] == "review_commented"][0]
         self.assertTrue(e["detail"]["bot"])
 
+    def test_fresh_filters_by_updated_at(self):
+        from datetime import datetime, timezone
+        now = datetime(2026, 12, 14, tzinfo=timezone.utc)
+        self.assertTrue(B.fresh({"updatedAt": "2026-12-10T00:00:00Z"}, 7, now))
+        self.assertFalse(B.fresh({"updatedAt": "2026-11-01T00:00:00Z"}, 7, now))
+        self.assertTrue(B.fresh({"updatedAt": "2026-01-01T00:00:00Z"}, 0, now))
+
     def test_ids_are_stable(self):
         self.assertEqual([e["id"] for e in B.events_from_pr(PR, "r", "me")], [e["id"] for e in B.events_from_pr(PR, "r", "me")])
 

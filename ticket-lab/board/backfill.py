@@ -29,6 +29,14 @@ def ticket_of(pr):
     return m.group(0) if m else None
 
 
+def fresh(pr, days, now=None):
+    """True when days is 0 (no filter) or the PR was updated within the last `days` days."""
+    if not days:
+        return True
+    from datetime import datetime, timedelta, timezone
+    return E.parse_ts(pr["updatedAt"]) >= (now or datetime.now(timezone.utc)) - timedelta(days=days)
+
+
 def events_from_pr(pr, repo, me):
     """Pure: one gh PR json -> list of events. Reviews/comments by anyone but `me` are reviewers' actions."""
     tk = ticket_of(pr)
@@ -88,6 +96,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser(prog="backfill")
     ap.add_argument("--repo", default=os.path.expanduser("~/work/experience-marketplace"))
     ap.add_argument("--limit", type=int, default=300)
+    ap.add_argument("--recent", type=int, default=0, metavar="DAYS", help="only PRs updated in the last DAYS days (fast; for the board's background refresh)")
     ap.add_argument("--transcripts", action="store_true", help="instead of GitHub: touches, agent time and tokens from ~/.claude/projects")
     a = ap.parse_args(argv)
     if a.transcripts:
@@ -95,8 +104,8 @@ def main(argv=None):
         print("%d worktrees, %d events, %d new" % transcripts.backfill())
         return
     me = subprocess.run(["gh", "api", "user", "--jq", ".login"], capture_output=True, text=True).stdout.strip()
-    lst = gh(["pr", "list", "--author", "@me", "--state", "all", "--limit", str(a.limit), "--json", "number,headRefName,title"], a.repo) or []
-    nums = [p["number"] for p in lst if ticket_of(p)]
+    lst = gh(["pr", "list", "--author", "@me", "--state", "all", "--limit", str(a.limit), "--json", "number,headRefName,title,updatedAt"], a.repo) or []
+    nums = [p["number"] for p in lst if ticket_of(p) and fresh(p, a.recent)]
     with ThreadPoolExecutor(max_workers=6) as ex:
         prs = list(ex.map(lambda n: gh(["pr", "view", str(n), "--json", FIELDS], a.repo), nums))
     repo = os.path.basename(a.repo)

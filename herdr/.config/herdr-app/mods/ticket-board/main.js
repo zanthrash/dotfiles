@@ -9,6 +9,7 @@ import {
   buildRows, attentionCount, repoChips, pickRepo, filterRepo, prLabel, actionsFor, agoLabel, ageLabel,
   withSections, subtitle, changeLabel, removeBlocker, localOnlyCommits, cleanupChoice, submitTarget, SUBMIT_KEYS, answerKeys, answerFor, badgeCounts, detailLines, cardView, cl, CONFIRM_STYLE, readable, keyCommand, moveSel, cycleRepo, ticketSlug, baseFor, parseCleanup,
 } from "./logic.js";
+import { bandBar, bandRows, fleetShare, span, WHO_LABEL } from "./band.js";
 import { shortTitle, isNoise, withLifecycleRank, stageOf, needOf, holderOf, autoOf, metro, stageDetail, METRO, METRO_LABEL } from "./lifecycle.js";
 
 const HOME = home();
@@ -30,7 +31,7 @@ const nodeCli = (args) => sh('L="$1"; shift; exec node "$L/bin/new-worktree" "$@
 
 export default class TicketBoard extends View {
   init(_props, cx) {
-    this.board = []; this.ready = []; this.at = 0; this.err = null; this.loading = false;
+    this.board = []; this.ready = []; this.band = {}; this.bandNow = 0; this.at = 0; this.err = null; this.loading = false;
     this.sel = 0; this.stage = null; this.showNoise = false; this.repo = null; this.mode = "normal"; this.pending = ""; this.help = false;
     this.confirm = null;   // { title, lines[], yes: async () => string }
     this.note = null;      // { text, bad } one line under the list
@@ -45,11 +46,13 @@ export default class TicketBoard extends View {
     cx.spawn(async (cx) => {
       try {
         const c = json(await sh('cat "$1" 2>/dev/null', CACHE));
-        if (c && Array.isArray(c.board) && !this.board.length) { this.board = c.board; this.ready = c.ready ?? []; this.at = c.at ?? 0; cx.notify(); }
+        if (c && Array.isArray(c.board) && !this.board.length) { this.board = c.board; this.ready = c.ready ?? []; this.band = c.band ?? {}; this.bandNow = c.bandNow ?? 0; this.at = c.at ?? 0; cx.notify(); }
       } catch { /* no cache yet */ }
       this.refresh(cx);
     });
+    this.backfill(cx);
     cx.timer.every(60000, (cx) => this.refresh(cx));
+    cx.timer.every(1200000, (cx) => this.backfill(cx));
     cx.timer.every(15000, (cx) => cx.notify());
   }
 
@@ -71,13 +74,26 @@ export default class TicketBoard extends View {
         const b = json(await sh('"$1/bin/board" --json', LAB));
         if (!b) throw new Error("bin/board --json gave no JSON (run ticket-lab/bin/doctor)");
         this.board = b; this.at = Date.now(); cx.notify();
+        const bandP = this.loadBand();   // local file read, runs beside the ready sets
         const repos = [...new Set(b.map((w) => w.repo_path))];
         const more = await Promise.all(repos.filter((r) => !known.includes(r)).map(readyFor));
         const sets = [...(await early), ...more].filter((s) => s && repos.includes(s.repo_path));
-        this.ready = sets; this.err = bad[0] ?? null;
-        await sh('mkdir -p "$(dirname "$1")" && printf %s "$2" > "$1"', CACHE, JSON.stringify({ board: this.board, ready: this.ready, at: this.at }));
+        this.ready = sets; this.err = bad[0] ?? null; await bandP;
+        await sh('mkdir -p "$(dirname "$1")" && printf %s "$2" > "$1"', CACHE, JSON.stringify({ board: this.board, ready: this.ready, band: this.band, bandNow: this.bandNow, at: this.at }));
       } catch (e) { this.err = e.message; }
       this.loading = false; cx.notify();
+    });
+  }
+
+  // The event log's time per ticket (bin/timeband). A background backfill keeps the log current: at most every 20 minutes, recent PRs and transcripts only.
+  async loadBand() {
+    const tb = json(await sh('"$1/bin/timeband" --days 14', LAB));
+    if (tb?.tickets) { this.band = tb.tickets; this.bandNow = tb.now; }
+  }
+  backfill(cx) {
+    cx.spawn(async (cx) => {
+      const r = await sh('S="$HOME/.cache/ticket-lab/backfill.stamp"; if [ -z "$(find "$S" -mmin -20 2>/dev/null)" ]; then mkdir -p "$(dirname "$S")"; touch "$S"; "$1/bin/backfill" --recent 14 >/dev/null 2>&1; "$1/bin/backfill" --transcripts >/dev/null 2>&1; echo ran; fi', LAB);
+      if (r.stdout.includes("ran")) { await this.loadBand(); cx.notify(); }
     });
   }
 
@@ -535,6 +551,25 @@ export default class TicketBoard extends View {
         .when(!!need, (el) => el.child(v_flex().flex_none().gap(4).px(4).child(lab("WITHOUT YOU")).child(div().text_size(FONT.body).text_color(t.dim).child(autoOf(cur)))));
     })();
 
+    // ---- where the time went: one bar per ticket over the last 14 days (blue agent, amber you, grey reviewers and CI) ----
+    const SPAN = 14 * 86400e3, bNow = this.bandNow || Date.now();
+    const WCOL = { agent: tone.info, you: tone.warn, reviewers: t.dim };
+    const brows = COMPACT ? [] : bandRows(rows, this.band, 6);
+    const share = fleetShare(brows.map((b) => b.entry), bNow, SPAN);
+    const pct = (w) => (share ? Math.round(share[w] * 100) : 0) + "%";
+    const bandPanel = brows.length === 0 ? null : v_flex().flex_none().gap(4).pt(10).border_t_1().border_color(t.border)
+      .child(h_flex().gap(16).items_center()
+        .child(lab("WHERE THE TIME WENT  ·  last 14 days"))
+        .children(["agent", "you", "reviewers"].map((w) => h_flex().gap(6).items_center().child(div().size(10).rounded(2).bg(WCOL[w])).child(div().text_size(FONT.sub).text_color(t.dim).child(WHO_LABEL[w] + " " + pct(w)))))
+        .child(div().flex_1()).child(div().text_size(FONT.sub).text_color(t.dim).child("✋ = times you stepped in")))
+      .children(brows.map(({ key, row, entry }) => {
+        const bar = bandBar(entry, bNow, SPAN), on = row === cur;
+        return h_flex().gap(10).items_center().h(20)
+          .child(div().w(72).flex_none().text_size(FONT.sub).when(on, (e) => e.font_semibold().text_color(t.foreground)).when(!on, (e) => e.text_color(t.dim)).child(key.replace(/^[A-Z]+-/, "")))
+          .child(h_flex().flex_1().h(10).rounded(5).bg(t.raised).children(bar.segs.map((g) => div().h(10).flex_grow(g.weight).flex_basis(0).when(!!g.who, (e) => e.bg(WCOL[g.who]).when(!on, (x) => x.opacity(0.6))))))
+          .child(div().w(230).flex_none().truncate().text_size(FONT.sub).text_color(t.dim).child(`${span(bar.ms.agent + bar.ms.you + bar.ms.reviewers)}  ·  you ${span(bar.ms.you)}${bar.touches.length ? "  ·  ✋ " + bar.touches.length : ""}`));
+      }));
+
     const helpPanel = this.help
       ? v_flex().flex_none().gap(8).p(14).rounded(8).bg(t.raised).border_1().border_color(t.border)
           .child(div().text_size(FONT.body).font_semibold().text_color(t.foreground).child("Keys"))
@@ -566,6 +601,7 @@ export default class TicketBoard extends View {
       .child(COMPACT ? list : h_flex().flex_1().min_h(0).gap(16).items_stretch()
         .child(v_flex().w(420).flex_none().min_h(0).h_full().child(list))
         .child(pane))
+      .when(!!bandPanel, (el) => el.child(bandPanel))
       .when(!!helpPanel, (el) => el.child(helpPanel))
       .when(!!panel, (el) => el.child(panel))
       .when(hidden > 0, (el) => el.child(div().flex_none().text_size(FONT.sub).text_color(t.dim).child(`${hidden} branch${hidden === 1 ? "" : "es"} with no ticket hidden. A shows them.`)))
