@@ -18,8 +18,9 @@ export function plan({ config, board, readySets }) {
   const start = [], skipped = [];
   const waiting = board.filter((r) => (r.card || r.needs_you) && open(r) && r.agent_state !== "done").length;
   const openPrs = board.filter((r) => r.pr?.state === "OPEN" && r.jira).length;
-  if (waiting >= c.maxCardsWaiting) return { start, skipped, stop: waiting + " ticket(s) already wait on you (maxCardsWaiting " + c.maxCardsWaiting + ")" };
-  if (openPrs >= c.maxOpenPrs) return { start, skipped, stop: openPrs + " PRs await review (maxOpenPrs " + c.maxOpenPrs + ")" };
+  const info = { waiting, openPrs, limits: { cap: c.cap, maxCardsWaiting: c.maxCardsWaiting, maxOpenPrs: c.maxOpenPrs } };
+  if (waiting >= c.maxCardsWaiting) return { start, skipped, ...info, stop: waiting + " ticket(s) already wait on you (maxCardsWaiting " + c.maxCardsWaiting + ")" };
+  if (openPrs >= c.maxOpenPrs) return { start, skipped, ...info, stop: openPrs + " PRs await review (maxOpenPrs " + c.maxOpenPrs + ")" };
   const room = Math.min(c.cap, c.maxOpenPrs - openPrs);
   const why = room < c.cap ? openPrs + " PRs already await review (maxOpenPrs " + c.maxOpenPrs + ")" : "over the cap (" + c.cap + ")";
   for (const set of readySets) for (const t of set.rows ?? []) {
@@ -29,7 +30,7 @@ export function plan({ config, board, readySets }) {
     if (!t.slug) { skipped.push({ id: t.id, why: "no slug (not a Jira ticket)" }); continue; }
     start.push({ id: t.id, slug: t.slug, title: t.title, repoPath: set.repo_path, base: t.state === "stackable" ? t.on : "origin/main" });
   }
-  return { start, skipped, stop: null };
+  return { start, skipped, ...info, stop: null };
 }
 
 export const prompt = (t) => `Goal: finish ticket ${t.id} (${t.title}) as one small PR. This is an overnight run: the user's standing approval replaces plan approval. Read it with: acli jira workitem view ${t.id}. Follow the /ticket skill build loop, then the /submit skill, which decides by lane (bin/lane). Lane A: it pushes a draft and marks it ready on green CI. Lane B: pushes a draft, leaves it draft. Lane C or any failing gate: stop and write .ticket/card.json (type approval or decision, with context) instead of pushing. Never merge, never push to main, no claude -p. If the ticket is already done or the plan is unclear, write the card and stop.`;
@@ -40,7 +41,7 @@ const RUNS = path.join(os.homedir(), ".cache/ticket-lab/conductor");
 const bin = (n) => path.join(import.meta.dirname, "..", "bin", n);
 const run = (cmd, args) => spawnSync(cmd, args, { encoding: "utf8", maxBuffer: 1 << 28 });
 
-export function kickoff({ dry = false, capOverride = null } = {}) {
+export function kickoff({ dry = false, capOverride = null, json = false } = {}) {
   const config = readJson(CONF, null);
   if (!config?.repos?.length) return "no config: create " + CONF + ' with {"repos":[{"path":"/abs/repo","epic":"KEY"}]}';
   if (capOverride != null) config.cap = capOverride;
@@ -51,6 +52,7 @@ export function kickoff({ dry = false, capOverride = null } = {}) {
     return { repo_path: r.path, rows: JSON.parse(out || "[]") };
   });
   const p = plan({ config, board: boardRows, readySets });
+  if (json) return JSON.stringify({ ...p, dry: true }); // a preview only: the board shows it and never starts anything
   const lines = [p.stop ? "STOP: " + p.stop : "start " + p.start.length + ": " + p.start.map((t) => t.id).join(", "), ...p.skipped.map((s) => "skip " + s.id + ": " + s.why)];
   if (dry || !p.start.length) return lines.join("\n");
   fs.mkdirSync(RUNS, { recursive: true });
@@ -66,22 +68,26 @@ export function kickoff({ dry = false, capOverride = null } = {}) {
 }
 
 // Pure: markdown for the morning. rows = board rows; run = the kickoff log.
-export function summary({ rows, run: r }) {
-  if (!r) return "No overnight run logged.";
-  const out = ["# Overnight " + r.at.slice(0, 10), ""];
-  for (const t of r.started) {
+export function summaryItems({ rows, run: r }) {
+  return (r?.started ?? []).map((t) => {
     const w = rows.find((x) => x.branch === t.slug);
     const state = !t.ok ? "FAILED to start: " + t.out : !w ? "worktree not found" : w.pr ? `PR #${w.pr.number} ${w.pr.isDraft ? "draft" : "ready"}, checks ${w.pr.checks}, review ${w.pr.review}` : w.card ? "needs you: " + w.card.title : "no PR yet, agent state " + (w.agent_state ?? "unknown");
-    out.push("- " + t.id + ": " + state);
-  }
-  return out.join("\n");
+    return { id: t.id, state, bad: !t.ok || Boolean(w?.card) || w?.pr?.checks === "FAILING" };
+  });
 }
 
-export function morning() {
+export function summary({ rows, run: r }) {
+  if (!r) return "No overnight run logged.";
+  return ["# Overnight " + r.at.slice(0, 10), "", ...summaryItems({ rows, run: r }).map((i) => "- " + i.id + ": " + i.state)].join("\n");
+}
+
+export function morning({ json = false } = {}) {
   const days = fs.existsSync(RUNS) ? fs.readdirSync(RUNS).filter((f) => f.endsWith(".json")).sort() : [];
   const r = days.length ? readJson(path.join(RUNS, days.at(-1)), null) : null;
   const b = JSON.parse(run(bin("board"), ["--json"]).stdout || "[]");
-  const text = summary({ rows: Array.isArray(b) ? b : b.board ?? [], run: r });
+  const rows = Array.isArray(b) ? b : b.board ?? [];
+  if (json) return JSON.stringify({ at: r?.at ?? null, items: summaryItems({ rows, run: r }) });
+  const text = summary({ rows, run: r });
   fs.mkdirSync(path.dirname(RUNS), { recursive: true });
   fs.writeFileSync(path.join(path.dirname(RUNS), "morning.md"), text + "\n");
   return text;

@@ -9,6 +9,7 @@ import {
   buildRows, attentionCount, repoChips, pickRepo, filterRepo, prLabel, actionsFor, agoLabel, ageLabel,
   withSections, subtitle, changeLabel, removeBlocker, localOnlyCommits, cleanupChoice, submitTarget, SUBMIT_KEYS, answerKeys, answerFor, badgeCounts, detailLines, cardView, cl, CONFIRM_STYLE, readable, keyCommand, moveSel, cycleRepo, ticketSlug, baseFor, parseCleanup,
 } from "./logic.js";
+import { kickoffView, morningView } from "./night.js";
 import { dur, waitingHours, stuckList, whoToAsk, nudgeText, fastest } from "./actions.js";
 import { shortTitle, isNoise, withLifecycleRank, stageOf, needOf, holderOf, autoOf, metro, stageDetail, METRO, METRO_LABEL } from "./lifecycle.js";
 
@@ -32,7 +33,7 @@ const nodeCli = (args) => sh('L="$1"; shift; exec node "$L/bin/new-worktree" "$@
 export default class TicketBoard extends View {
   init(_props, cx) {
     this.board = []; this.ready = []; this.band = {}; this.bandNow = 0; this.radar = []; this.usualH = null; this.at = 0; this.err = null; this.loading = false;
-    this.sel = 0; this.stage = null; this.showNoise = false; this.repo = null; this.mode = "normal"; this.pending = ""; this.help = false;
+    this.sel = 0; this.stage = null; this.showNoise = false; this.night = null; this.repo = null; this.mode = "normal"; this.pending = ""; this.help = false;
     this.confirm = null;   // { title, lines[], yes: async () => string }
     this.note = null;      // { text, bad } one line under the list
     this.working = false;
@@ -147,7 +148,8 @@ export default class TicketBoard extends View {
       this.repo = cycleRepo(v.chips, v.repo, cmd === "repo-next" ? 1 : -1); this.sel = 0; this.scroll.scroll_to_item(0);
     } else if (cmd === "refresh") this.refresh(cx);
     else if (cmd === "help") this.help = !this.help;
-    else if (cmd === "close") { if (this.confirm || this.mode !== "normal") this.cancel(); else this.leave(); }
+    else if (cmd === "close") { if (this.night) this.night = null; else if (this.confirm || this.mode !== "normal") this.cancel(); else this.leave(); }
+    else if (cmd === "kickoff" || cmd === "morning") this.openNight(cmd, cx);
     else if (cmd === "cancel") this.cancel();
     else if (cmd === "confirm") this.runConfirmed(cx);
     else if (cmd === "count") this.startCount(row);
@@ -155,6 +157,20 @@ export default class TicketBoard extends View {
     else if (cmd === "pick") { const ans = row && answerFor(row, r.n); if (ans) this.askAccept(row, cx, ans); else this.say(`No option ${r.n} on this row`, true); }
     else if (row) this.act(row, cmd, v, cx);
     cx.notify();
+  }
+
+  // The overnight views. Read-only: a preview of tonight's kickoff (bin/conductor kickoff --dry-run --json) and the last run's summary. Nothing is started from here.
+  openNight(kind, cx) {
+    if (this.night?.kind === kind) { this.night = null; return; }
+    this.night = { kind, loading: true, data: null, err: null };
+    cx.spawn(async (cx) => {
+      try {
+        const out = json(await sh(kind === "kickoff" ? '"$1/bin/conductor" kickoff --dry-run --json' : '"$1/bin/conductor" summary --json', LAB));
+        if (!out) throw new Error("bin/conductor gave no JSON (run ticket-lab/bin/doctor)");
+        if (this.night?.kind === kind) this.night = { kind, loading: false, data: out, err: null };
+      } catch (e) { if (this.night?.kind === kind) this.night = { kind, loading: false, data: null, err: String(e?.message ?? e) }; }
+      cx.notify();
+    });
   }
 
   // Copies a polite nudge for the selected PR to the clipboard. The board never sends anything.
@@ -603,6 +619,46 @@ export default class TicketBoard extends View {
               .child(pillOf(dur(r.median_h), tone[speed(r.median_h)], true))
               .child(div().w(70).flex_none().text_size(FONT.sub).text_color(t.dim).child(r.reviews + " reviews")))))));
 
+    // ---- the overnight views, shown in place of the detail pane ----
+    const nightPane = !this.night ? null : (() => {
+      const n = this.night, head = (title, sub, pill) => h_flex().gap(12).items_center()
+        .child(div().text_size(FONT.head).font_semibold().text_color(t.foreground).child(title))
+        .when(!!pill, (e) => e.child(pillOf(pill, tone.info, false)))
+        .child(div().flex_1()).child(div().text_size(FONT.sub).text_color(t.dim).child(sub));
+      const card = (kids, col) => v_flex().flex_none().gap(4).px(12).py(10).rounded(8).border_1().border_color(col ?? t.border).children(kids);
+      const body = [];
+      if (n.loading) body.push(div().text_size(FONT.body).text_color(t.dim).child(n.kind === "kickoff" ? "Working out tonight's plan… about 15 seconds." : "Reading the last overnight run…"));
+      else if (n.err) body.push(div().text_size(FONT.body).text_color(t.blocked).child(n.err));
+      else if (n.kind === "kickoff") {
+        const v = kickoffView(n.data);
+        body.push(h_flex().gap(8).flex_wrap().children(v.chips.map((c) => pillOf(c.label + "  " + c.value, c.hot ? tone.bad : t.dim, c.hot))));
+        if (v.stop) body.push(card([div().text_size(FONT.body + 2).font_semibold().text_color(tone.bad).child("STOP: " + v.stop), div().text_size(FONT.sub).text_color(t.dim).child("Nothing would start tonight until that clears.")], tone.bad));
+        body.push(headOf("WOULD START", "good", v.start.length));
+        body.push(...(v.start.length ? v.start.map((x) => card([
+          h_flex().gap(10).items_center().child(div().flex_none().text_size(FONT.body + 2).font_semibold().text_color(t.foreground).child(x.id)).child(pillOf(x.base, t.dim, false)),
+          div().min_w(0).truncate().text_size(FONT.body).text_color(t.dim).child(x.title)])) : [div().px(4).text_size(FONT.body).text_color(t.dim).child("Nothing would start.")]));
+        if (v.skipped.length) {
+          body.push(headOf("SKIPPED", "warn", v.skipped.reduce((a, g) => a + g.ids.length, 0)));
+          body.push(...v.skipped.map((g) => v_flex().gap(1).px(4).child(div().text_size(FONT.sub).font_semibold().text_color(t.foreground).child(g.why)).child(div().text_size(FONT.sub).text_color(t.dim).child(g.ids.join(", ")))));
+        }
+        body.push(v_flex().flex_none().gap(4).p(12).rounded(8).bg(t.raised)
+          .child(div().text_size(FONT.body).font_semibold().text_color(t.foreground).child("Nothing is started from here."))
+          .child(div().text_size(FONT.sub).text_color(t.dim).child("To run it for real, in a terminal: ticket-lab/bin/conductor kickoff. It stops at the limits above, never merges and never pushes to main.")));
+      } else {
+        const v = morningView(n.data, Date.now()), needs = all.filter((r) => r.rank === 0).length, ship = all.filter((r) => r.rank === 1).length;
+        body.push(h_flex().gap(8).children([pillOf(needs + " need you", needs ? tone.bad : t.dim, needs > 0), pillOf(ship + " ready to ship", ship ? tone.good : t.dim, ship > 0)]));
+        if (v.empty) body.push(card([div().text_size(FONT.body).text_color(t.foreground).child("No overnight run logged."), div().text_size(FONT.sub).text_color(t.dim).child("K previews what tonight's kickoff would start.")]));
+        else {
+          if (v.stale) body.push(div().text_size(FONT.sub).text_color(tone.warn).child("This is the last logged run, " + v.when + ". Nothing has run since."));
+          body.push(headOf("OVERNIGHT RUN  ·  " + v.when, v.items.some((i) => i.bad) ? "bad" : "good", v.items.length));
+          body.push(...v.items.map((i) => card([h_flex().gap(10).items_center().child(div().flex_none().text_size(FONT.body + 2).font_semibold().text_color(t.foreground).child(i.id)).when(i.bad, (e) => e.child(pillOf("needs you", tone.bad, true))),
+            div().text_size(FONT.body).text_color(t.dim).child(i.state)], i.bad ? tone.bad : t.border)));
+        }
+      }
+      return v_flex().id("night").flex_1().min_w(0).min_h(0).h_full().gap(12).overflow_y_scrollbar()
+        .child(head(n.kind === "kickoff" ? "Night kickoff" : "Good morning", "esc closes", n.kind === "kickoff" ? "PREVIEW ONLY" : null)).children(body);
+    })();
+
     const helpPanel = this.help
       ? v_flex().flex_none().gap(8).p(14).rounded(8).bg(t.raised).border_1().border_color(t.border)
           .child(div().text_size(FONT.body).font_semibold().text_color(t.foreground).child("Keys"))
@@ -616,7 +672,7 @@ export default class TicketBoard extends View {
     const footer = h_flex().flex_none().gap(COMPACT ? 10 : 18).items_center().flex_wrap().pt(8).border_t_1().border_color(t.border)
       .children(acts.filter((a) => a.id !== "start-next").map((a) => hint(a.key === "enter" ? "⏎" : a.key, a.label)))
       .child(div().flex_1())
-      .when(!COMPACT, (el) => el.child(hint("j k", "ticket")).child(hint("h l", "stage")).child(hint("tab", "next need")).child(hint("H L", "repo")).child(hint("d", "nudge")).child(hint("A", "all branches")).child(hint("r", "refresh")).child(hint("?", "help")).child(hint("q", "close")))
+      .when(!COMPACT, (el) => el.child(hint("j k", "ticket")).child(hint("h l", "stage")).child(hint("tab", "next need")).child(hint("d", "nudge")).child(hint("K", "kickoff")).child(hint("m", "morning")).child(hint("?", "more")).child(hint("q", "close")))
       .when(COMPACT, (el) => el.child(hint("?", "help")));
 
     return v_flex().id("ticket-board").track_focus(this.handle).on_key_down((e, cx) => this.key(e, cx))
@@ -633,7 +689,7 @@ export default class TicketBoard extends View {
       .when(!!this.err, (el) => el.child(div().text_size(FONT.body).text_color(t.blocked).child(this.err)))
       .child(COMPACT ? list : h_flex().flex_1().min_h(0).gap(16).items_stretch()
         .child(v_flex().w(420).flex_none().min_h(0).h_full().child(list))
-        .child(pane))
+        .child(nightPane ?? pane))
       .when(!!actionsPanel, (el) => el.child(actionsPanel))
       .when(!!helpPanel, (el) => el.child(helpPanel))
       .when(!!panel, (el) => el.child(panel))

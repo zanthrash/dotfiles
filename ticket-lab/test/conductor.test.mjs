@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { plan, summary } from "../lib/conductor.mjs";
+import { plan, summary, summaryItems } from "../lib/conductor.mjs";
 
 const t = (id, extra = {}) => ({ id, slug: id + "-x", title: "Move " + id, state: "ready", ...extra });
 const sets = (...rows) => [{ repo_path: "/r", rows }];
@@ -30,4 +30,21 @@ test("summary: one line per started ticket, failures shown", () => {
   const rows = [{ branch: "A-x", pr: { number: 9, isDraft: true, checks: "PASSING", review: "REVIEW_REQUIRED" } }];
   const s = summary({ rows, run });
   assert.match(s, /A: PR #9 draft/); assert.match(s, /B: FAILED to start: boom/);
+});
+
+test("plan reports the counts and limits the board shows beside a dry run", () => {
+  const p = plan({ config: { cap: 2 }, board: [], readySets: sets(t("A")) });
+  assert.deepEqual(p.limits, { cap: 2, maxCardsWaiting: 3, maxOpenPrs: 6 });
+  assert.equal(p.waiting, 0);
+  assert.equal(p.openPrs, 0);
+});
+
+test("summaryItems: one item per started ticket, bad when it failed, waits on you, or CI is red", () => {
+  const run = { at: "2026-12-14T00:00:00Z", started: [{ id: "A-1", slug: "a", ok: true }, { id: "A-2", slug: "b", ok: true }, { id: "A-3", slug: "c", ok: false, out: "boom" }] };
+  const rows = [{ branch: "a", pr: { number: 5, isDraft: false, checks: "PASSING", review: "" } }, { branch: "b", card: { title: "pick one" } }];
+  const items = summaryItems({ rows, run });
+  assert.deepEqual(items.map((i) => i.bad), [false, true, true]);
+  assert.match(items[0].state, /PR #5 ready/);
+  assert.match(items[1].state, /needs you: pick one/);
+  assert.deepEqual(summaryItems({ rows, run: null }), []);
 });
