@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseProfile, classify, judgeRoute, summarize, routeSpec } from "../lib/prove.mjs";
+import { DOCS_ONLY, carryProof, fingerprint, markNotApplicable, parseProfile, classify, judgeRoute, summarize, routeSpec } from "../lib/prove.mjs";
 import { renderPrBody, reviewOrder } from "../lib/prbody.mjs";
 
 const ok = { finalUrl: "http://localhost:3000/make-a-payment", status: 200, pageErrors: [], consoleErrors: [] };
@@ -14,6 +14,7 @@ test("profile block parses, comments skipped", () => {
 test("a route bounced to login is not proven", () => {
   assert.equal(judgeRoute({ ...ok, finalUrl: "https://qa.auth0.com/u/login" }).ok, false);
   assert.equal(judgeRoute({ ...ok, status: 404 }).ok, false);
+  assert.match(judgeRoute({ ...ok, status: 404 }).why, /on main/);
   assert.equal(judgeRoute({ ...ok, pageErrors: ["boom"] }).ok, false);
   assert.equal(judgeRoute({ ...ok, expectMissing: "Pay now" }).ok, false);
   assert.equal(judgeRoute(null).ok, false);
@@ -52,4 +53,20 @@ test("pr body: honest proof line, review order puts real edits before renames", 
   assert.match(bad, /Ticket: https:\/\/j\/browse\/EMFTD-9/);
   assert.match(bad, /1\. \x60a\.ts\x60 \(\+3 -1\)/);
   assert.match(renderPrBody({ ticketMd: md, result: null, files }), /no proof run recorded/);
+});
+
+test("carry: docs-only change keeps the proof, a code change does not", async () => {
+  const fs = await import("node:fs"), os = await import("node:os"), { execSync } = await import("node:child_process");
+  const wt = fs.mkdtempSync(os.tmpdir() + "/carry-");
+  const g = (c) => execSync(c, { cwd: wt, stdio: "pipe" });
+  g("git init -q && echo .ticket/ >> .git/info/exclude && git config user.email a@b.c && git config user.name t && echo 1 > a.ts && git add . && git commit -qm one");
+  markNotApplicable(wt, "test");
+  assert.equal(carryProof(wt).why, "already current");
+  g("echo hi > README.md && git add . && git commit -qm docs");
+  assert.notEqual(JSON.parse(fs.readFileSync(wt + "/.ticket/proof/result.json")).fingerprint, fingerprint(wt));
+  assert.equal(carryProof(wt).ok, true);
+  assert.equal(JSON.parse(fs.readFileSync(wt + "/.ticket/proof/result.json")).fingerprint, fingerprint(wt));
+  g("echo 2 > a.ts && git add . && git commit -qm code");
+  assert.equal(carryProof(wt).ok, false);
+  assert.ok(DOCS_ONLY.test("docs/x/y.png") && DOCS_ONLY.test("README.md") && !DOCS_ONLY.test("a.ts"));
 });

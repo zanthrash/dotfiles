@@ -32,7 +32,7 @@ const LOGIN_URL = /\/(login|authorize|u\/login)\b|auth0\.com/i;
 export function judgeRoute(d, known = [], route = null) {
   if (!d) return { ok: false, why: "route test did not finish" };
   if (LOGIN_URL.test(d.finalUrl ?? "")) return { ok: false, why: "redirected to login (not authenticated)" };
-  if (d.status == null || d.status >= 400) return { ok: false, why: "HTTP " + d.status };
+  if (d.status == null || d.status >= 400) return { ok: false, why: "HTTP " + d.status + (d.status === 404 ? " (no page here, or this machine lacks the data it needs: check the same URL on main before dropping the route)" : "") };
   if (route && d.finalUrl) { // sent somewhere else: the page under test never rendered (e.g. account lacks access)
     const to = new URL(d.finalUrl).pathname.replace(/\/$/, ""), want = route.split("?")[0].replace(/\/$/, "");
     if (to !== want) return { ok: false, why: "redirected to " + to + ", so " + want + " never rendered (account lacks access?)" };
@@ -112,9 +112,27 @@ export function fingerprint(wt) {
   return createHash("sha1").update(Buffer.concat([Buffer.from(head + "\n"), diff])).digest("hex");
 }
 
+const headOf = (wt) => sh("git", ["-C", wt, "rev-parse", "HEAD"]).stdout.trim();
+export const DOCS_ONLY = /(^|\/)docs\/|\.(md|mdx|txt)$/i;
+// A proof stays true when only docs changed since it ran: re-stamp it to the current code and say so. Anything else stays stale.
+export function carryProof(wt) {
+  const f = path.join(wt, ".ticket", "proof", "result.json");
+  let r; try { r = JSON.parse(fs.readFileSync(f, "utf8")); } catch { return { ok: false, why: "no proof to carry" }; }
+  if (!["proven", "n/a"].includes(r.status)) return { ok: false, why: "proof is " + r.status };
+  if (!r.head) return { ok: false, why: "proof has no head recorded: rerun prove" };
+  if (r.fingerprint === fingerprint(wt)) return { ok: true, why: "already current" };
+  const files = [...sh("git", ["-C", wt, "diff", "--name-only", r.head, "HEAD"]).stdout.split("\n"), ...sh("git", ["-C", wt, "diff", "--name-only", "HEAD"]).stdout.split("\n")].filter(Boolean);
+  const code = files.filter((x) => !DOCS_ONLY.test(x));
+  if (code.length) return { ok: false, why: "code changed since the proof: " + code.slice(0, 3).join(", ") };
+  r.carried = [...(r.carried ?? []), { from: r.head, files }];
+  r.fingerprint = fingerprint(wt); r.head = headOf(wt);
+  fs.writeFileSync(f, JSON.stringify(r, null, 1));
+  return { ok: true, why: "docs only (" + files.length + " file(s)): proof carried" };
+}
+
 export function markNotApplicable(wt, reason) {
   const out = path.join(wt, ".ticket", "proof"); fs.mkdirSync(out, { recursive: true });
-  const r = { status: "n/a", reason, routes: [], fingerprint: fingerprint(wt) };
+  const r = { status: "n/a", reason, routes: [], fingerprint: fingerprint(wt), head: headOf(wt) };
   fs.writeFileSync(path.join(out, "result.json"), JSON.stringify(r, null, 1));
   return r;
 }
@@ -164,7 +182,7 @@ async function takeLock(maxWaitMs) {
 export async function prove({ wt, routes, expects = {}, known = [], loginAs = null, profile, readyTimeoutMs = 240000, lockWaitMs = 20 * 60000 }) {
   const out = path.join(wt, ".ticket", "proof");
   fs.rmSync(out, { recursive: true, force: true }); fs.mkdirSync(out, { recursive: true });
-  const write = (r) => { r = { ...r, fingerprint: fingerprint(wt) }; fs.writeFileSync(path.join(out, "result.json"), JSON.stringify(r, null, 1)); return r; };
+  const write = (r) => { r = { ...r, fingerprint: fingerprint(wt), head: headOf(wt) }; fs.writeFileSync(path.join(out, "result.json"), JSON.stringify(r, null, 1)); return r; };
   const fail = (reason) => write(summarize({ routes, routeData: [], failure: reason, output: "" }));
 
   const bad = preflight({ wt, profile }).filter((c) => !c.ok);

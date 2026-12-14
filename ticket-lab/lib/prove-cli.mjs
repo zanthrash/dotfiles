@@ -2,10 +2,10 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { markNotApplicable, parseProfile, preflight, prove, repoRoot } from "./prove.mjs";
+import { carryProof, markNotApplicable, parseProfile, preflight, prove, repoRoot } from "./prove.mjs";
 
 const [wt0, ...rest] = process.argv.slice(2);
-if (!wt0) { console.error("usage: prove <worktree> --routes /a,/b [--expect /a=text] [--baseline main-result.json] [--login-as fixtures/seller-navigation:userWithConsignments] [--preflight]"); process.exit(2); }
+if (!wt0) { console.error("usage: prove <worktree> --routes /a,/b [--expect /a=text] [--baseline main-result.json] [--login-as fixtures/seller-navigation:userWithConsignments] [--preflight] [--carry]"); process.exit(2); }
 const wt = path.resolve(wt0);
 const arg = (n) => { const i = rest.indexOf(n); return i < 0 ? null : rest[i + 1]; };
 const profFile = path.join(os.homedir(), ".config/ticket-lab/repos", path.basename(repoRoot(wt)) + ".md");
@@ -16,6 +16,7 @@ if (rest.includes("--preflight")) {
   for (const c of checks) console.log((c.ok ? "ok       " : "MISSING  ") + c.name + (c.ok ? "" : "\n         fix: " + c.fix));
   process.exit(checks.every((c) => c.ok) ? 0 : 1);
 }
+if (rest.includes("--carry")) { const c = carryProof(wt); console.log(c.ok ? "CARRIED: " + c.why : "NOT CARRIED: " + c.why); process.exit(c.ok ? 0 : 1); }
 if (arg("--na")) { // no screen consumes the changed code: say so, with the reason, on the record
   const r = markNotApplicable(wt, arg("--na"));
   console.log("N/A recorded: " + r.reason);
