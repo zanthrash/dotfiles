@@ -566,26 +566,42 @@ export default class TicketBoard extends View {
     const aNow = this.bandNow || Date.now();
     const stuck = COMPACT ? [] : stuckList(rows, this.band, this.usualH, aNow);
     const fast = COMPACT ? [] : fastest(this.radar);
-    const actionsPanel = COMPACT || (!stuck.length && !fast.length) ? null : v_flex().flex_none().gap(8).pt(10).border_t_1().border_color(t.border)
-      .child(h_flex().gap(12).items_center().child(lab("TODAY'S ACTIONS")).child(div().flex_1()).child(hint("d", "copy a nudge for the selected ticket")))
-      .child(h_flex().gap(28).items_start()
-        .child(v_flex().flex_1().min_w(0).gap(5).child(lab("WAITING TOO LONG ON REVIEWERS"))
-          .children(stuck.length === 0 ? [div().text_size(FONT.body).text_color(t.dim).child("Nothing is stuck.")] : stuck.map((x) => {
-            const w = whoToAsk(x.row.pr.requested, this.radar), on = x.row === cur;
-            return v_flex().gap(1)
-              .child(h_flex().gap(10).items_center()
-                .child(div().flex_none().text_size(FONT.body).font_semibold().text_color(on ? t.foreground : t.dim).child(x.key))
-                .child(div().flex_none().text_size(FONT.body).font_semibold().text_color(tone.warn).child(dur(x.hours)))
-                .child(div().flex_none().text_size(FONT.sub).text_color(t.dim).child(x.usualH != null ? "usual " + dur(x.usualH) : "")))
-              .child(div().min_w(0).truncate().text_size(FONT.sub).text_color(t.dim).child(
-                (w.asked.length ? "asked: " + w.asked.join(", ") + (w.more ? " +" + w.more : "") : "no one asked yet") +
-                (w.askInstead.length ? "   try: " + w.askInstead.map((r) => r.who + " (" + dur(r.median_h) + ")").join(", ") : "")));
-          })))
-        .child(v_flex().w(340).flex_none().gap(5).child(lab("FASTEST REVIEWERS  ·  30 days"))
-          .children(fast.map((r) => h_flex().gap(10).items_center()
-            .child(div().w(190).flex_none().truncate().text_size(FONT.body).text_color(t.foreground).child(r.who))
-            .child(div().w(60).flex_none().text_size(FONT.body).font_semibold().text_color(tone.good).child(dur(r.median_h)))
-            .child(div().text_size(FONT.sub).text_color(t.dim).child(r.reviews + " reviews"))))));
+    const pillOf = (txt, col, filled) => div().flex_none().px(9).h(22).flex().items_center().rounded(11).text_size(FONT.sub).font_semibold()
+      .when(filled, (e) => e.bg(col).text_color(t.surface)).when(!filled, (e) => e.border_1().border_color(col).text_color(col)).child(txt);
+    const headOf = (label, tn, n) => h_flex().gap(10).items_center().pb(6).border_b_1().border_color(t.border)
+      .child(div().size(10).flex_none().rounded_full().bg(tone[tn]))
+      .child(div().text_size(FONT.body + 1).font_semibold().text_color(tone[tn]).child(label))
+      .when(n != null, (e) => e.child(div().px(8).h(20).flex().items_center().rounded(10).bg(t.raised).text_size(FONT.sub).font_semibold().text_color(t.foreground).child(String(n))));
+    const speed = (h) => (h <= 4 ? "good" : h <= 24 ? "warn" : "bad");
+    const stuckCard = (x) => {
+      const w = whoToAsk(x.row.pr.requested, this.radar), on = x.row === cur;
+      return v_flex().flex_none().gap(6).px(12).py(10).rounded(8).border_1().border_color(on ? t.accent : t.border).when(on, (e) => e.bg(t.selected))
+        .child(h_flex().gap(10).items_center()
+          .child(div().flex_none().text_size(FONT.body + 3).font_semibold().text_color(t.foreground).child(x.key))
+          .child(pillOf(dur(x.hours), tone.warn, true))
+          .child(div().flex_none().text_size(FONT.sub).text_color(t.dim).child(x.usualH != null ? "usual " + dur(x.usualH) : ""))
+          .child(div().flex_1())
+          .when(on, (e) => e.child(h_flex().gap(6).items_center().child(kbd("d")).child(div().text_size(FONT.sub).text_color(t.dim).child("copy nudge")))))
+        .child(h_flex().gap(8).items_center().flex_wrap()
+          .child(div().w(52).flex_none().text_size(FONT.sub).text_color(t.dim).child("asked"))
+          .child(div().min_w(0).truncate().text_size(FONT.body).text_color(w.asked.length ? t.foreground : t.dim).child(w.asked.length ? w.asked.join(", ") + (w.more ? "  +" + w.more : "") : "no one yet")))
+        .when(w.askInstead.length > 0, (e) => e.child(h_flex().gap(8).items_center()
+          .child(div().w(52).flex_none().text_size(FONT.sub).font_semibold().text_color(tone.good).child("try"))
+          .children(w.askInstead.map((r) => pillOf(r.who + "  " + dur(r.median_h), tone.good, false)))));
+    };
+    const actionsPanel = COMPACT || (!stuck.length && !fast.length) ? null : v_flex().flex_none().gap(10).pt(12).border_t_1().border_color(t.border)
+      .child(h_flex().gap(12).items_center()
+        .child(div().text_size(FONT.head).font_semibold().text_color(t.foreground).child("Today's actions"))
+        .child(div().flex_1()).child(hint("d", "copy a nudge for the selected ticket")))
+      .child(h_flex().gap(20).items_start()
+        .child(v_flex().flex_1().min_w(0).gap(8).child(headOf("WAITING TOO LONG ON REVIEWERS", "warn", stuck.length))
+          .children(stuck.length === 0 ? [div().px(4).text_size(FONT.body).text_color(t.dim).child("Nothing is stuck. Reviews are moving.")] : stuck.map(stuckCard)))
+        .child(v_flex().w(360).flex_none().gap(8).child(headOf("FASTEST REVIEWERS  ·  30 days", "good", null))
+          .child(v_flex().gap(2).p(8).rounded(8).bg(t.raised)
+            .children(fast.map((r) => h_flex().gap(10).items_center().px(6).py(5)
+              .child(div().flex_1().min_w(0).truncate().text_size(FONT.body + 1).font_semibold().text_color(t.foreground).child(r.who))
+              .child(pillOf(dur(r.median_h), tone[speed(r.median_h)], true))
+              .child(div().w(70).flex_none().text_size(FONT.sub).text_color(t.dim).child(r.reviews + " reviews")))))));
 
     const helpPanel = this.help
       ? v_flex().flex_none().gap(8).p(14).rounded(8).bg(t.raised).border_1().border_color(t.border)
