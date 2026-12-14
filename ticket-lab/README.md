@@ -1,6 +1,6 @@
 # ticket-lab
 
-Helper agents for taking a ticket to a small, shippable PR, plus the tests that prove each one works.
+Helper agents for taking a ticket to a small, shippable PR, plus the tests that prove each one works. New here? Read [WALKTHROUGH.md](WALKTHROUGH.md) first: the whole flow and every moving piece.
 
 - `agents/`: the helper agents (a Claude Code plugin). Today: `intent-validator`.
 - `labs/<name>/`: one lab per subject. Hypothesis, eval cases, dated results. Run with `bin/lab <name>`; exits non-zero below threshold (checked 2026-12-07 with a deliberately failing case).
