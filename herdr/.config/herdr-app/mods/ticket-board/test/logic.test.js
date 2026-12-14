@@ -125,7 +125,7 @@ test("withSections: four chunks in urgency order, each with a count; row index p
   const rows = buildRows({ board: stages.map((s, i) => wt({ stage: s, path: "/p/" + i, ticket: "ticket-" + i })), ready });
   const items = withSections(rows);
   assert.deepEqual(items.filter((i) => i.type === "section").map((i) => [i.label, i.count]),
-    [["Needs you", 1], ["Finished: merge or clean up", 1], ["In flight", 2], ["Ready to start", 1]]);
+    [["Needs you", 1], ["Ship it, or clean up", 1], ["In flight", 2], ["Ready to start", 1]]);
   assert.deepEqual(items.filter((i) => i.type === "row").map((i) => i.index), [0, 1, 2, 3, 4]);
   assert.equal(items[0].type, "section");
   assert.equal(sectionOf(7), "Ready to start");
@@ -144,8 +144,12 @@ test("keyCommand: vim movement, gg needs two presses, G goes to the end", () => 
   assert.equal(keyCommand(key("G")).cmd, "bottom");
   assert.equal(keyCommand(key("d", { control: true })).cmd, "half-down");
   assert.equal(keyCommand(key("u", { control: true })).cmd, "half-up");
-  assert.equal(keyCommand(key("h")).cmd, "repo-prev");
-  assert.equal(keyCommand(key("l")).cmd, "repo-next");
+  assert.equal(keyCommand(key("h")).cmd, "stage-prev");
+  assert.equal(keyCommand(key("l")).cmd, "stage-next");
+  assert.equal(keyCommand(key("H")).cmd, "repo-prev");
+  assert.equal(keyCommand(key("L")).cmd, "repo-next");
+  assert.equal(keyCommand(key("tab")).cmd, "next-need");
+  assert.equal(keyCommand(key("A")).cmd, "toggle-noise");
 });
 
 test("keyCommand: action keys, close keys, and chords with cmd/alt are ignored", () => {

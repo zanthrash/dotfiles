@@ -45,10 +45,20 @@ export function needOf(row) {
 
 // Who holds the ticket: the human, the reviewers, or the agent. Matches the "where the time went" band.
 export function holderOf(row) {
+  if (row.kind === "ready") return "none"; // not started: nobody holds it yet
   const st = stageOf(row);
   if (st === "merged") return "none";
   if (needOf(row)) return "you";
   return row.pr?.state === "OPEN" ? "reviewers" : "agent";
+}
+
+// The title without the noise the key list already shows: "chore(EMFTD-118): x" and "EMFTD-130 x" read as "x".
+export function shortTitle(row) {
+  const t = String(row.title ?? "").trim();
+  const keys = [row.jira, row.ticket].filter(Boolean).map((k) => k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  let out = t.replace(/^\w+(\([^)]*\))?!?:\s*/, "").replace(/^(\[[^\]]*\]\s*)+/, "");
+  for (const k of keys) out = out.replace(new RegExp("^" + k + "[:\\s-]+"), "");
+  return out || t;
 }
 
 export function autoOf(row) {
@@ -67,7 +77,22 @@ export function healthOf(row) {
 }
 
 // The metro line: [{id, label, status: done|current|todo}] plus the tone of the current dot.
+// Urgency from the lifecycle, so a PR that conflicts or has open comments sorts as "needs you" even when the older stage words call it approved.
+// 0 needs you (red/amber), 1 ship it, 2 merged (clean up). Everything else keeps its older rank, floored at 3 so it never lands in the ship/cleanup sections.
+export function rankOf(row) {
+  if (row.agent || row.kind === "ready") return row.rank;
+  const n = needOf(row);
+  if (n) return n.tone === "good" ? 1 : 0;
+  if (stageOf(row) === "merged") return 2;
+  return Math.max(3, row.rank ?? 3);
+}
+export const withLifecycleRank = (row) => { const rank = rankOf(row); return { ...row, rank, attention: row.attention || rank === 0 }; };
+
+// Branches and agent worktrees that are not ticket work: no PR, no ticket key, no ticket tooling, nothing waiting on you. Hidden unless asked.
+export const isNoise = (row) => row.kind === "worktree" && !row.pr && !row.jira && !row.card && (row.agent || !row.managed);
+
 export function metro(row) {
+  if (row.kind === "ready") return METRO.map((id) => ({ id, label: METRO_LABEL[id], status: "todo", tone: "dim" })); // not started: an empty line
   const cur = METRO.indexOf(stageOf(row)), health = healthOf(row);
   return METRO.map((id, i) => ({ id, label: METRO_LABEL[id], status: i < cur || (id === "merged" && i === cur) ? "done" : i === cur ? "current" : "todo", tone: i === cur ? health : i < cur ? "good" : "dim" }));
 }

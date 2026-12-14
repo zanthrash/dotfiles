@@ -9,6 +9,7 @@ import {
   buildRows, attentionCount, repoChips, pickRepo, filterRepo, prLabel, actionsFor, agoLabel, ageLabel,
   withSections, subtitle, changeLabel, removeBlocker, localOnlyCommits, cleanupChoice, submitTarget, SUBMIT_KEYS, answerKeys, answerFor, badgeCounts, detailLines, cardView, cl, CONFIRM_STYLE, readable, keyCommand, moveSel, cycleRepo, ticketSlug, baseFor, parseCleanup,
 } from "./logic.js";
+import { shortTitle, isNoise, withLifecycleRank, stageOf, needOf, holderOf, autoOf, metro, stageDetail, METRO, METRO_LABEL } from "./lifecycle.js";
 
 const HOME = home();
 const LAB = props()?.lab ?? `${HOME}/dotfiles/ticket-lab`;
@@ -30,7 +31,7 @@ const nodeCli = (args) => sh('L="$1"; shift; exec node "$L/bin/new-worktree" "$@
 export default class TicketBoard extends View {
   init(_props, cx) {
     this.board = []; this.ready = []; this.at = 0; this.err = null; this.loading = false;
-    this.sel = 0; this.repo = null; this.mode = "normal"; this.pending = ""; this.help = false;
+    this.sel = 0; this.stage = null; this.showNoise = false; this.repo = null; this.mode = "normal"; this.pending = ""; this.help = false;
     this.confirm = null;   // { title, lines[], yes: async () => string }
     this.note = null;      // { text, bad } one line under the list
     this.working = false;
@@ -82,10 +83,12 @@ export default class TicketBoard extends View {
 
   // ---- the list as currently shown ----
   view() {
-    const all = buildRows({ board: this.board, ready: this.ready, panes: panesBySpace() });
+    const every = buildRows({ board: this.board, ready: this.ready, panes: panesBySpace() }).map(withLifecycleRank).sort((a, b) => a.rank - b.rank); // stable: ties keep repo / ticket order
+    const hidden = this.showNoise ? 0 : every.filter(isNoise).length;
+    const all = this.showNoise ? every : every.filter((r) => !isNoise(r));
     const repo = pickRepo(all, this.repo);
     const rows = filterRepo(all, repo);
-    return { all, repo, rows, items: withSections(rows), chips: repoChips(all) };
+    return { all, repo, rows, items: withSections(rows), chips: repoChips(all), hidden };
   }
 
   // Runs an async action with `working` set; however it ends, `working` is cleared and a failure is shown, so a thrown error can never leave the keys dead.
@@ -110,8 +113,15 @@ export default class TicketBoard extends View {
     if (!cmd) return cx.notify();
     if (this.help && cmd !== "help") { this.help = false; if (cmd === "close") return cx.notify(); }
     const row = v.rows[this.sel];
-    if (["down", "up", "top", "bottom", "half-down", "half-up"].includes(cmd)) {
-      this.sel = moveSel(this.sel, v.rows.length, cmd, 8);
+    if (cmd === "stage-prev" || cmd === "stage-next") {
+      if (row) { const at = METRO.indexOf(this.stage ?? stageOf(row)); this.stage = METRO[Math.max(0, Math.min(METRO.length - 1, at + (cmd === "stage-next" ? 1 : -1)))]; }
+    } else if (cmd === "toggle-noise") {
+      this.showNoise = !this.showNoise; this.sel = 0; this.stage = null;
+    } else if (cmd === "next-need") {
+      const n = v.rows.length;
+      for (let k = 1; k <= n; k++) { const j = (this.sel + k) % n; if (needOf(v.rows[j])) { this.sel = j; this.stage = null; const at = v.items.findIndex((i) => i.type === "row" && i.index === j); if (at >= 0) this.scroll.scroll_to_item(at); break; } }
+    } else if (["down", "up", "top", "bottom", "half-down", "half-up"].includes(cmd)) {
+      this.sel = moveSel(this.sel, v.rows.length, cmd, 8); this.stage = null;
       const at = v.items.findIndex((i) => i.type === "row" && i.index === this.sel);
       if (at >= 0) this.scroll.scroll_to_item(cmd === "top" ? 0 : at);
       this.note = null;
@@ -369,7 +379,7 @@ export default class TicketBoard extends View {
     // t.dim is too faint on the raised panels; lift it (and muted) until it reads at 4.5:1 on every background drawn here.
     const bgs = [t0.surface, t0.raised, t0.selected, t0.hover].filter(Boolean);
     const t = { ...t0, dim: readable(t0.dim, bgs, t0.foreground), muted: readable(t0.muted ?? t0.dim, bgs, t0.foreground) };
-    const { all, repo, rows, items, chips } = this.view();
+    const { all, repo, rows, items, chips, hidden } = this.view();
     if (this.sel >= rows.length) this.sel = Math.max(0, rows.length - 1);
     const tone = { bad: t.blocked, good: t.ansi2 ?? t.done, warn: t.working, info: t.accent, dim: t.dim };
     const bc = badgeCounts(all);
@@ -383,59 +393,45 @@ export default class TicketBoard extends View {
       .when(!on, (el) => el.text_color(t.dim).hover((s) => s.bg(t.hover).text_color(t.foreground)))
       .on_click((_e, cx) => { this.repo = set; this.sel = 0; cx.notify(); }).child(label).child(div().text_size(FONT.sub).text_color(t.dim).child(String(n)));
 
-    const COL = { stage: 250, pr: 250, age: 64, space: 96 };
-    const colHead = h_flex().flex_none().px(14).gap(14).items_center().h(28).text_size(FONT.sub).text_color(t.dim)
-      .child(div().w(COL.stage + 18).flex_none().child("STAGE"))
-      .child(div().flex_1().child("TICKET"))
-      .child(div().w(COL.pr).flex_none().child("PR / CHANGES"))
-      .child(div().w(COL.age).flex_none().child("AGE"))
-      .child(div().w(COL.space).flex_none().child("SPACE"));
+    // Section headers carry the hierarchy: loud for what needs you, calm for the rest.
+    const SEC = { "Needs you": ["bad", FONT.body + 3], "Ship it, or clean up": ["good", FONT.body + 1], "In flight": ["info", FONT.body], "Ready to start": ["dim", FONT.body], "Agent worktrees": ["dim", FONT.body] };
+    const section = (s) => { const [tn, size] = SEC[s.label] ?? ["dim", FONT.body], col = tone[tn] ?? t.dim;
+      return h_flex().flex_none().px(12).pt(s.label === "Needs you" ? 6 : 18).pb(6).gap(10).items_center().border_b_1().border_color(t.border)
+        .child(div().size(10).flex_none().rounded_full().bg(col))
+        .child(div().text_size(size).font_semibold().text_color(tn === "dim" ? t.dim : col).child(s.label.toUpperCase()))
+        .child(div().px(8).h(20).flex().items_center().rounded(10).bg(t.raised).text_size(FONT.sub).font_semibold().text_color(t.foreground).child(String(s.count))); };
 
-    const section = (s) => h_flex().px(14).pt(14).pb(4).gap(8).items_center().text_size(FONT.sub).font_semibold().text_color(t.dim)
-      .child(s.label.toUpperCase()).child(div().font_normal().child(String(s.count)));
-
-    const stageOf = (r) => (this.busy.has(r.key) ? "⏳ Cleaning up…" : r.stage);
-    const toneOf = (r) => (this.busy.has(r.key) ? t.working : tone[r.tone] ?? t.dim);
-    const stageText = (r, color) => div().flex_none().text_size(FONT.sub).text_color(color).child(stageOf(r));
-    const compactLine = (r, i) => {
-      const color = toneOf(r);
-      const on = i === this.sel;
-      const meta = [prLabel(r.pr) || changeLabel(r), ageLabel(r.ageDays)].filter(Boolean).join(" · ");
-      return h_flex().id(r.key).flex_none().px(10).py(7).gap(10).items_center().rounded(8).cursor_pointer()
-        .when(on, (el) => el.bg(t.selected)).hover((s) => s.bg(t.hover))
-        .on_click((_e, cx) => { this.sel = i; this.key({ key: "enter", modifiers: {} }, cx); })
-        .child(div().w(4).h(34).flex_none().rounded_full().bg(on ? color : t.surface))
-        .child(v_flex().flex_1().min_w(0).gap(1)
-          .child(h_flex().gap(8).items_center()
-            .child(div().flex_1().min_w(0).truncate().text_size(FONT.body).font_medium().text_color(t.foreground).child([...new Set([r.jira, r.ticket ?? r.branch].filter(Boolean))].join(" ") || "(no ticket)"))
-            .child(div().flex_none().text_size(FONT.sub).text_color(r.space ? tone.good : t.dim).child(r.kind === "ready" ? "" : r.space ? "● open" : "○ none")))
-          .child(h_flex().gap(8).items_center()
-            .child(div().size(8).flex_none().rounded_full().bg(color))
-            .child(stageText(r, color))
-            .child(div().flex_1().min_w(0).truncate().text_size(FONT.sub).text_color(t.dim).child(meta)))
-          .when(!!subtitle(r), (el) => el.child(div().min_w(0).truncate().text_size(FONT.sub).text_color(t.dim).child(subtitle(r)))));
-    };
-    const wideLine = (r, i) => {
-      const color = toneOf(r);
-      const on = i === this.sel;
-      return h_flex().id(r.key).h(64).flex_none().px(14).gap(14).items_center().rounded(8).cursor_pointer()
-        .when(on, (el) => el.bg(t.selected)).hover((s) => s.bg(t.hover))
-        .on_click((_e, cx) => { this.sel = i; this.key({ key: "enter", modifiers: {} }, cx); })
-        .child(div().w(4).h(30).flex_none().rounded_full().bg(on ? color : t.surface))
-        .child(h_flex().w(COL.stage).flex_none().gap(8).items_center()
-          .child(div().size(10).flex_none().rounded_full().bg(color))
-          .child(div().truncate().text_size(FONT.body).text_color(color).child(stageOf(r))))
-        .child(v_flex().flex_1().min_w(0).gap(3)
-          .child(h_flex().gap(10).items_center().min_w(0)
-            .child(div().min_w(0).truncate().text_size(FONT.body).font_medium().text_color(t.foreground).child([...new Set([r.jira, r.ticket ?? r.branch].filter(Boolean))].join(" ") || "(no ticket)"))
-            .child(div().flex_none().h(22).px(8).flex().items_center().rounded(11).border_1().border_color(t.border).text_size(FONT.sub).text_color(t.dim).child(r.repo)))
-          .when(!!subtitle(r), (el) => el.child(div().truncate().text_size(FONT.sub).text_color(t.dim).child(subtitle(r)))))
-        .child(div().w(COL.pr).flex_none().truncate().text_size(FONT.sub).text_color(t.muted ?? t.dim).child(prLabel(r.pr) || changeLabel(r)))
-        .child(div().w(COL.age).flex_none().text_size(FONT.sub).text_color(t.dim).child(ageLabel(r.ageDays)))
-        .child(div().w(COL.space).flex_none().text_size(FONT.sub).text_color(r.space ? tone.good : t.dim).child(r.kind === "ready" ? "" : r.space ? "● open" : "○ none"));
+    // The metro line, drawn: filled dot = stage done, bigger ring = where it is (its colour is the ticket's health), hollow = still ahead.
+    const metroText = (r, size) => h_flex().items_center().children(metro(r).flatMap((s, i) => {
+      const col = tone[s.tone] ?? t.dim, cur = s.status === "current", d = cur ? size + 8 : size;
+      const dot = div().size(d).flex_none().flex().items_center().justify_center().rounded_full().border_1().border_color(col).when(s.status !== "todo", (el) => el.bg(col)).when(cur, (el) => el.child(div().size(d - 10).rounded_full().bg(t.surface)));
+      return i < METRO.length - 1 ? [dot, div().w(18).h(3).flex_none().rounded_full().bg(s.status === "done" ? tone.good : t.border)] : [dot];
+    }));
+    const HOLD = { you: ["you", "bad"], reviewers: ["reviewers", "info"], agent: ["agent", "dim"], none: ["", "dim"] };
+    const rowLine = (r, i) => {
+      const need = needOf(r), on = i === this.sel, busy = this.busy.has(r.key);
+      const color = busy ? t.working : tone[need ? need.tone : r.tone] ?? t.dim;
+      const [who, whoTone] = r.rank === 2 && !r.agent ? ["merged", "dim"] : HOLD[holderOf(r)];
+      const name = [...new Set([r.jira, r.ticket ?? r.branch].filter(Boolean))].join(" ") || r.branch || "(no ticket)";
+      const base = (el) => el.id(r.key).flex_none().rounded(8).cursor_pointer().border_1().border_color(on ? t.accent : r.rank <= 1 ? t.border : t.surface)
+        .when(on, (e) => e.bg(t.selected)).when(!on, (e) => e.hover((s) => s.bg(t.hover)))
+        .on_click((_e, cx) => { this.sel = i; this.stage = null; this.key({ key: "enter", modifiers: {} }, cx); });
+      const loud = r.rank <= 1;  // needs you, or ship it: a card with a colour bar and a filled pill
+      return base(v_flex()).px(12).py(loud ? 11 : 8).gap(loud ? 5 : 3)
+        .child(h_flex().gap(10).items_center()
+          .child(div().w(4).h(loud ? 22 : 14).flex_none().rounded_full().bg(on ? color : t.surface))
+          .child(div().min_w(0).truncate().text_size(loud ? FONT.body + 3 : FONT.body).font_semibold().text_color(loud ? t.foreground : t.dim).child(name))
+          .child(div().flex_1())
+          .when(!!who && whoTone !== "dim", (el) => el.child(div().flex_none().px(8).h(20).flex().items_center().rounded(10).text_size(FONT.sub).font_semibold()
+            .when(whoTone === "bad", (e) => e.bg(tone.bad).text_color(t.surface)).when(whoTone !== "bad", (e) => e.border_1().border_color(t.border).text_color(tone[whoTone])).child(who)))
+          .when(!!who && whoTone === "dim", (el) => el.child(div().flex_none().text_size(FONT.sub).text_color(t.dim).child(who))))
+        .when(!r.agent, (el) => el.child(h_flex().px(14).py(2).child(metroText(r, loud ? 18 : 13))))
+        .child(h_flex().px(14).gap(8).items_center()
+          .when(!!need, (el) => el.child(div().flex_none().px(8).h(20).flex().items_center().rounded(4).bg(tone[need.tone]).text_size(FONT.sub).font_semibold().text_color(t.surface).child(need.kind)))
+          .child(div().min_w(0).truncate().text_size(loud ? FONT.body : FONT.sub).text_color(loud ? t.foreground : t.dim).child(shortTitle(r) || subtitle(r) || "")));
     };
 
-    const line = COMPACT ? compactLine : wideLine;
+    const line = rowLine;
 
     const list = v_flex().id("rows").flex_1().min_h(0).gap(2).overflow_y_scrollbar().track_scroll(this.scroll)
       .children(items.map((it) => (it.type === "section" ? section(it) : line(it.row, it.index))))
@@ -502,12 +498,49 @@ export default class TicketBoard extends View {
           .child(div().text_size(FONT.sub).text_color(t.dim).child(dl[dl.length - 1]))
       : null);
 
+    // ---- the right pane: where the selected ticket is, what it needs, and what each stage holds ----
+    const lab = (txt) => div().text_size(FONT.sub).font_semibold().text_color(t.dim).child(txt);
+    const KIND = { ok: ["✓", tone.good], bad: ["✗", t.blocked], note: ["•", tone.warn], dim: ["·", t.dim] };
+    const stageNode = (s, i, last) => {
+      const col = tone[s.tone] ?? t.dim, filled = s.status !== "todo", at = (this.stage ?? stageOf(cur)) === s.id;
+      return h_flex().flex_1().items_center().min_w(0)
+        .child(v_flex().id("stage-" + s.id).flex_none().w(78).items_center().gap(4).cursor_pointer()
+          .on_click((_e, cx) => { this.stage = s.id; cx.notify(); })
+          .child(div().size(34).flex().items_center().justify_center().rounded_full().border_1().border_color(col).when(filled, (el) => el.bg(col)).text_size(FONT.body).font_semibold().text_color(filled ? t.surface : col)
+            .child(s.status === "done" ? "✓" : s.status === "current" ? (s.tone === "bad" ? "!" : s.tone === "warn" ? "?" : "●") : ""))
+          .child(div().text_size(FONT.sub).when(at, (el) => el.font_semibold().text_color(t.foreground)).when(!at, (el) => el.text_color(t.dim)).child(s.label))
+          .child(div().h(3).w(40).rounded_full().when(at, (el) => el.bg(t.accent))))
+        .when(!last, (el) => el.child(div().flex_1().pt(15).child(div().h(4).rounded_full().bg(s.status === "done" ? tone.good : t.border))));
+    };
+    const needPanel = (n) => v_flex().flex_none().gap(8).p(16).rounded(10).bg(t.raised).border_1().border_color(tone[n.tone])
+      .child(h_flex().child(div().px(12).h(26).flex().items_center().rounded(13).bg(tone[n.tone]).text_size(FONT.sub).font_semibold().text_color(t.surface).child(n.kind)))
+      .child(div().text_size(FONT.head + 2).font_semibold().text_color(t.foreground).child(n.head))
+      .child(h_flex().gap(10).items_center().child(kbd(n.key)).child(div().text_size(FONT.body).text_color(t.foreground).child(n.do)))
+      .child(div().text_size(FONT.sub).text_color(t.dim).child("↳ then: " + n.then));
+    const quietPanel = (txt) => v_flex().flex_none().gap(6).p(16).rounded(10).bg(t.raised).border_1().border_color(t.border)
+      .child(lab("NO ACTION NEEDED")).child(div().text_size(FONT.body).text_color(t.foreground).child(txt));
+    const pane = !cur ? v_flex().flex_1() : (() => {
+      const need = needOf(cur), shown = this.stage ?? stageOf(cur);
+      const name = [...new Set([cur.jira, cur.ticket ?? cur.branch].filter(Boolean))].join(" ") || "(no ticket)";
+      return v_flex().id("pane").flex_1().min_w(0).min_h(0).h_full().gap(12).overflow_y_scrollbar()
+        .child(v_flex().gap(2)
+          .child(h_flex().gap(10).items_center().child(div().text_size(FONT.head).font_semibold().text_color(t.foreground).child(name)).child(div().text_size(FONT.sub).text_color(t.dim).child([cur.repo, prLabel(cur.pr)].filter(Boolean).join("  ·  "))))
+          .child(div().min_w(0).truncate().text_size(FONT.body).text_color(t.dim).child(cur.title ?? subtitle(cur) ?? "")))
+        .child(h_flex().flex_none().items_start().children(metro(cur).map((s, i, a) => stageNode(s, i, i === a.length - 1))))
+        .child(need ? (cardPanel && cur.card ? cardPanel : needPanel(need)) : quietPanel(autoOf(cur)))
+        .child(v_flex().flex_none().gap(6).p(14).rounded(10).bg(t.raised)
+          .child(lab(METRO_LABEL[shown].toUpperCase() + "  ·  details   (h l to walk the stages)"))
+          .children(stageDetail(cur, shown).filter((x) => x.text).map((x) => { const [ic, col] = KIND[x.kind] ?? KIND.dim;
+            return h_flex().gap(10).items_center().child(div().w(18).flex_none().text_size(FONT.body).font_semibold().text_color(col).child(ic)).child(div().min_w(0).text_size(FONT.body).text_color(x.kind === "dim" ? t.dim : t.foreground).child(x.text)); })))
+        .when(!!need, (el) => el.child(v_flex().flex_none().gap(4).px(4).child(lab("WITHOUT YOU")).child(div().text_size(FONT.body).text_color(t.dim).child(autoOf(cur)))));
+    })();
+
     const helpPanel = this.help
       ? v_flex().flex_none().gap(8).p(14).rounded(8).bg(t.raised).border_1().border_color(t.border)
           .child(div().text_size(FONT.body).font_semibold().text_color(t.foreground).child("Keys"))
           .child(h_flex().gap(24).flex_wrap()
             .child(v_flex().gap(4).child(hint("j k", "down, up")).child(hint("g g", "first row")).child(hint("G", "last row")).child(hint("ctrl-d u", "half a page")))
-            .child(v_flex().gap(4).child(hint("h l", "previous, next repo")).child(hint("r", "refresh")).child(hint("q", "close")).child(hint("?", "this help")))
+            .child(v_flex().gap(4).child(hint("h l", "walk the stages")).child(hint("tab", "next ticket that needs you")).child(hint("H L", "previous, next repo")).child(hint("r", "refresh")).child(hint("q", "close")).child(hint("?", "this help")))
             .child(v_flex().gap(4).child(hint("enter", "go to space, or start a ready ticket")).child(hint("o", "open the PR")).child(hint("s", "type /submit and send it")).child(hint("a", "answer the agent's card with its recommendation")).child(hint("1-9", "answer with that numbered option")).child(hint("c", "clean up merged worktrees")).child(hint("x", "remove an agent worktree")).child(hint("n", "start the next N tickets"))))
       : null;
 
@@ -515,7 +548,7 @@ export default class TicketBoard extends View {
     const footer = h_flex().flex_none().gap(COMPACT ? 10 : 18).items_center().flex_wrap().pt(8).border_t_1().border_color(t.border)
       .children(acts.filter((a) => a.id !== "start-next").map((a) => hint(a.key === "enter" ? "⏎" : a.key, a.label)))
       .child(div().flex_1())
-      .when(!COMPACT, (el) => el.child(hint("j k", "move")).child(hint("h l", "repo")).child(hint("r", "refresh")).child(hint("?", "help")).child(hint("q", "close")))
+      .when(!COMPACT, (el) => el.child(hint("j k", "ticket")).child(hint("h l", "stage")).child(hint("tab", "next need")).child(hint("H L", "repo")).child(hint("A", "all branches")).child(hint("r", "refresh")).child(hint("?", "help")).child(hint("q", "close")))
       .when(COMPACT, (el) => el.child(hint("?", "help")));
 
     return v_flex().id("ticket-board").track_focus(this.handle).on_key_down((e, cx) => this.key(e, cx))
@@ -530,11 +563,12 @@ export default class TicketBoard extends View {
       .child(h_flex().flex_none().gap(4).flex_wrap().child(chip("all", "All repos", all.length, !repo, null))
         .children(chips.map((c) => chip(c.name, c.name, c.count, repo === c.name, c.name))))
       .when(!!this.err, (el) => el.child(div().text_size(FONT.body).text_color(t.blocked).child(this.err)))
-      .when(!COMPACT, (el) => el.child(colHead))
-      .child(list)
-      .when(!!detail, (el) => el.child(detail))
+      .child(COMPACT ? list : h_flex().flex_1().min_h(0).gap(16).items_stretch()
+        .child(v_flex().w(420).flex_none().min_h(0).h_full().child(list))
+        .child(pane))
       .when(!!helpPanel, (el) => el.child(helpPanel))
       .when(!!panel, (el) => el.child(panel))
+      .when(hidden > 0, (el) => el.child(div().flex_none().text_size(FONT.sub).text_color(t.dim).child(`${hidden} branch${hidden === 1 ? "" : "es"} with no ticket hidden. A shows them.`)))
       .child(footer);
   }
 }

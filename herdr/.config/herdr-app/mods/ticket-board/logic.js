@@ -79,7 +79,7 @@ export function buildRows({ board = [], ready = [], panes = [] }) {
     const info = agent ? { rank: AGENT_RANK, tone: "dim", attention: false } : stageInfo(stage === (CARD_LABEL[card?.type] ?? "needs you") && needs ? "needs you" : stage);
     const reason = needs ? card.title : null;
     return {
-      agent,
+      agent, managed: Boolean(w.managed),
       kind: "worktree", key: `wt:${w.path}`, repo: w.repo, repoPath: w.repo_path, jira: w.jira ?? null,
       ticket: w.ticket && w.ticket !== "-" ? w.ticket : null, title: w.pr?.title ?? titles.get(w.jira) ?? titles.get(w.ticket) ?? null, branch: w.branch ?? null,
       path: w.path, card: finished ? null : card, reason, agentState: w.agent_state ?? null, stage, tone: info.tone, rank: info.rank, attention: info.attention,
@@ -236,7 +236,7 @@ export function agoLabel(ms) {
 export const ageLabel = (days) => (days == null ? "" : days < 1 ? "<1d" : `${days}d`);
 
 // ---- sections: the list is one urgency order, cut into four labelled chunks ----
-export const sectionOf = (rank) => (rank >= AGENT_RANK ? "Agent worktrees" : rank === 0 ? "Needs you" : rank <= 2 ? "Finished: merge or clean up" : rank <= 6 ? "In flight" : "Ready to start");
+export const sectionOf = (rank) => (rank >= AGENT_RANK ? "Agent worktrees" : rank === 0 ? "Needs you" : rank <= 2 ? "Ship it, or clean up" : rank <= 6 ? "In flight" : "Ready to start");
 
 // rows -> [{type:"section",label,count} | {type:"row",row,index}], where index is the row's position in `rows`.
 export function withSections(rows) {
@@ -282,8 +282,12 @@ export function keyCommand(e, state = {}) {
     case "j": case "down": return done("down");
     case "k": case "up": return done("up");
     case "G": return done("bottom");
-    case "h": case "left": return done("repo-prev");
-    case "l": case "right": return done("repo-next");
+    case "h": case "left": return done("stage-prev");
+    case "l": case "right": return done("stage-next");
+    case "A": return done("toggle-noise");
+    case "H": return done("repo-prev");
+    case "L": return done("repo-next");
+    case "tab": return done("next-need");
     case "enter": return done("enter");
     case "o": return done("open-pr");
     case "s": return done("submit");
