@@ -9,7 +9,7 @@ import {
   buildRows, attentionCount, repoChips, pickRepo, filterRepo, prLabel, actionsFor, agoLabel, ageLabel,
   withSections, subtitle, changeLabel, removeBlocker, localOnlyCommits, cleanupChoice, submitTarget, SUBMIT_KEYS, answerKeys, answerFor, badgeCounts, detailLines, cardView, cl, CONFIRM_STYLE, readable, keyCommand, moveSel, cycleRepo, ticketSlug, baseFor, parseCleanup,
 } from "./logic.js";
-import { bandBar, bandRows, fleetShare, span, WHO_LABEL } from "./band.js";
+import { dur, waitingHours, stuckList, whoToAsk, nudgeText, fastest } from "./actions.js";
 import { shortTitle, isNoise, withLifecycleRank, stageOf, needOf, holderOf, autoOf, metro, stageDetail, METRO, METRO_LABEL } from "./lifecycle.js";
 
 const HOME = home();
@@ -31,7 +31,7 @@ const nodeCli = (args) => sh('L="$1"; shift; exec node "$L/bin/new-worktree" "$@
 
 export default class TicketBoard extends View {
   init(_props, cx) {
-    this.board = []; this.ready = []; this.band = {}; this.bandNow = 0; this.at = 0; this.err = null; this.loading = false;
+    this.board = []; this.ready = []; this.band = {}; this.bandNow = 0; this.radar = []; this.usualH = null; this.at = 0; this.err = null; this.loading = false;
     this.sel = 0; this.stage = null; this.showNoise = false; this.repo = null; this.mode = "normal"; this.pending = ""; this.help = false;
     this.confirm = null;   // { title, lines[], yes: async () => string }
     this.note = null;      // { text, bad } one line under the list
@@ -46,7 +46,7 @@ export default class TicketBoard extends View {
     cx.spawn(async (cx) => {
       try {
         const c = json(await sh('cat "$1" 2>/dev/null', CACHE));
-        if (c && Array.isArray(c.board) && !this.board.length) { this.board = c.board; this.ready = c.ready ?? []; this.band = c.band ?? {}; this.bandNow = c.bandNow ?? 0; this.at = c.at ?? 0; cx.notify(); }
+        if (c && Array.isArray(c.board) && !this.board.length) { this.board = c.board; this.ready = c.ready ?? []; this.band = c.band ?? {}; this.bandNow = c.bandNow ?? 0; this.radar = c.radar ?? []; this.usualH = c.usualH ?? null; this.at = c.at ?? 0; cx.notify(); }
       } catch { /* no cache yet */ }
       this.refresh(cx);
     });
@@ -79,7 +79,7 @@ export default class TicketBoard extends View {
         const more = await Promise.all(repos.filter((r) => !known.includes(r)).map(readyFor));
         const sets = [...(await early), ...more].filter((s) => s && repos.includes(s.repo_path));
         this.ready = sets; this.err = bad[0] ?? null; await bandP;
-        await sh('mkdir -p "$(dirname "$1")" && printf %s "$2" > "$1"', CACHE, JSON.stringify({ board: this.board, ready: this.ready, band: this.band, bandNow: this.bandNow, at: this.at }));
+        await sh('mkdir -p "$(dirname "$1")" && printf %s "$2" > "$1"', CACHE, JSON.stringify({ board: this.board, ready: this.ready, band: this.band, bandNow: this.bandNow, radar: this.radar, usualH: this.usualH, at: this.at }));
       } catch (e) { this.err = e.message; }
       this.loading = false; cx.notify();
     });
@@ -88,7 +88,7 @@ export default class TicketBoard extends View {
   // The event log's time per ticket (bin/timeband). A background backfill keeps the log current: at most every 20 minutes, recent PRs and transcripts only.
   async loadBand() {
     const tb = json(await sh('"$1/bin/timeband" --days 14', LAB));
-    if (tb?.tickets) { this.band = tb.tickets; this.bandNow = tb.now; }
+    if (tb?.tickets) { this.band = tb.tickets; this.bandNow = tb.now; this.radar = tb.radar ?? []; this.usualH = tb.usual_review_h ?? null; }
   }
   backfill(cx) {
     cx.spawn(async (cx) => {
@@ -131,6 +131,8 @@ export default class TicketBoard extends View {
     const row = v.rows[this.sel];
     if (cmd === "stage-prev" || cmd === "stage-next") {
       if (row) { const at = METRO.indexOf(this.stage ?? stageOf(row)); this.stage = METRO[Math.max(0, Math.min(METRO.length - 1, at + (cmd === "stage-next" ? 1 : -1)))]; }
+    } else if (cmd === "draft") {
+      this.draft(row, cx);
     } else if (cmd === "toggle-noise") {
       this.showNoise = !this.showNoise; this.sel = 0; this.stage = null;
     } else if (cmd === "next-need") {
@@ -153,6 +155,15 @@ export default class TicketBoard extends View {
     else if (cmd === "pick") { const ans = row && answerFor(row, r.n); if (ans) this.askAccept(row, cx, ans); else this.say(`No option ${r.n} on this row`, true); }
     else if (row) this.act(row, cmd, v, cx);
     cx.notify();
+  }
+
+  // Copies a polite nudge for the selected PR to the clipboard. The board never sends anything.
+  draft(row, cx) {
+    const h = row && waitingHours(this.band[row.jira ?? row.ticket], this.bandNow || Date.now());
+    if (!row?.pr || row.pr.state !== "OPEN") return this.say("Nothing to nudge: this ticket has no open PR", true);
+    if (h == null) return this.say("Nothing to nudge: this PR is not waiting on reviewers", true);
+    const text = nudgeText(row, this.radar, h);
+    this.task(cx, async () => { await sh('printf %s "$1" | pbcopy', text); this.say("Copied. Paste it where you like: " + text); });
   }
 
   cancel() { this.mode = "normal"; this.confirm = null; this.note = null; }
@@ -551,24 +562,30 @@ export default class TicketBoard extends View {
         .when(!!need, (el) => el.child(v_flex().flex_none().gap(4).px(4).child(lab("WITHOUT YOU")).child(div().text_size(FONT.body).text_color(t.dim).child(autoOf(cur)))));
     })();
 
-    // ---- where the time went: one bar per ticket over the last 14 days (blue agent, amber you, grey reviewers and CI) ----
-    const SPAN = 14 * 86400e3, bNow = this.bandNow || Date.now();
-    const WCOL = { agent: tone.info, you: tone.warn, reviewers: t.dim };
-    const brows = COMPACT ? [] : bandRows(rows, this.band, 6);
-    const share = fleetShare(brows.map((b) => b.entry), bNow, SPAN);
-    const pct = (w) => (share ? Math.round(share[w] * 100) : 0) + "%";
-    const bandPanel = brows.length === 0 ? null : v_flex().flex_none().gap(4).pt(10).border_t_1().border_color(t.border)
-      .child(h_flex().gap(16).items_center()
-        .child(lab("WHERE THE TIME WENT  ·  last 14 days"))
-        .children(["agent", "you", "reviewers"].map((w) => h_flex().gap(6).items_center().child(div().size(10).rounded(2).bg(WCOL[w])).child(div().text_size(FONT.sub).text_color(t.dim).child(WHO_LABEL[w] + " " + pct(w)))))
-        .child(div().flex_1()).child(div().text_size(FONT.sub).text_color(t.dim).child("✋ = times you stepped in")))
-      .children(brows.map(({ key, row, entry }) => {
-        const bar = bandBar(entry, bNow, SPAN), on = row === cur;
-        return h_flex().gap(10).items_center().h(20)
-          .child(div().w(72).flex_none().text_size(FONT.sub).when(on, (e) => e.font_semibold().text_color(t.foreground)).when(!on, (e) => e.text_color(t.dim)).child(key.replace(/^[A-Z]+-/, "")))
-          .child(h_flex().flex_1().h(10).rounded(5).bg(t.raised).children(bar.segs.map((g) => div().h(10).flex_grow(g.weight).flex_basis(0).when(!!g.who, (e) => e.bg(WCOL[g.who]).when(!on, (x) => x.opacity(0.6))))))
-          .child(div().w(230).flex_none().truncate().text_size(FONT.sub).text_color(t.dim).child(`${span(bar.ms.agent + bar.ms.you + bar.ms.reviewers)}  ·  you ${span(bar.ms.you)}${bar.touches.length ? "  ·  ✋ " + bar.touches.length : ""}`));
-      }));
+    // ---- today's actions: what is stuck on other people, and who to ask ----
+    const aNow = this.bandNow || Date.now();
+    const stuck = COMPACT ? [] : stuckList(rows, this.band, this.usualH, aNow);
+    const fast = COMPACT ? [] : fastest(this.radar);
+    const actionsPanel = COMPACT || (!stuck.length && !fast.length) ? null : v_flex().flex_none().gap(8).pt(10).border_t_1().border_color(t.border)
+      .child(h_flex().gap(12).items_center().child(lab("TODAY'S ACTIONS")).child(div().flex_1()).child(hint("d", "copy a nudge for the selected ticket")))
+      .child(h_flex().gap(28).items_start()
+        .child(v_flex().flex_1().min_w(0).gap(5).child(lab("WAITING TOO LONG ON REVIEWERS"))
+          .children(stuck.length === 0 ? [div().text_size(FONT.body).text_color(t.dim).child("Nothing is stuck.")] : stuck.map((x) => {
+            const w = whoToAsk(x.row.pr.requested, this.radar), on = x.row === cur;
+            return v_flex().gap(1)
+              .child(h_flex().gap(10).items_center()
+                .child(div().flex_none().text_size(FONT.body).font_semibold().text_color(on ? t.foreground : t.dim).child(x.key))
+                .child(div().flex_none().text_size(FONT.body).font_semibold().text_color(tone.warn).child(dur(x.hours)))
+                .child(div().flex_none().text_size(FONT.sub).text_color(t.dim).child(x.usualH != null ? "usual " + dur(x.usualH) : "")))
+              .child(div().min_w(0).truncate().text_size(FONT.sub).text_color(t.dim).child(
+                (w.asked.length ? "asked: " + w.asked.join(", ") + (w.more ? " +" + w.more : "") : "no one asked yet") +
+                (w.askInstead.length ? "   try: " + w.askInstead.map((r) => r.who + " (" + dur(r.median_h) + ")").join(", ") : "")));
+          })))
+        .child(v_flex().w(340).flex_none().gap(5).child(lab("FASTEST REVIEWERS  ·  30 days"))
+          .children(fast.map((r) => h_flex().gap(10).items_center()
+            .child(div().w(190).flex_none().truncate().text_size(FONT.body).text_color(t.foreground).child(r.who))
+            .child(div().w(60).flex_none().text_size(FONT.body).font_semibold().text_color(tone.good).child(dur(r.median_h)))
+            .child(div().text_size(FONT.sub).text_color(t.dim).child(r.reviews + " reviews"))))));
 
     const helpPanel = this.help
       ? v_flex().flex_none().gap(8).p(14).rounded(8).bg(t.raised).border_1().border_color(t.border)
@@ -583,7 +600,7 @@ export default class TicketBoard extends View {
     const footer = h_flex().flex_none().gap(COMPACT ? 10 : 18).items_center().flex_wrap().pt(8).border_t_1().border_color(t.border)
       .children(acts.filter((a) => a.id !== "start-next").map((a) => hint(a.key === "enter" ? "⏎" : a.key, a.label)))
       .child(div().flex_1())
-      .when(!COMPACT, (el) => el.child(hint("j k", "ticket")).child(hint("h l", "stage")).child(hint("tab", "next need")).child(hint("H L", "repo")).child(hint("A", "all branches")).child(hint("r", "refresh")).child(hint("?", "help")).child(hint("q", "close")))
+      .when(!COMPACT, (el) => el.child(hint("j k", "ticket")).child(hint("h l", "stage")).child(hint("tab", "next need")).child(hint("H L", "repo")).child(hint("d", "nudge")).child(hint("A", "all branches")).child(hint("r", "refresh")).child(hint("?", "help")).child(hint("q", "close")))
       .when(COMPACT, (el) => el.child(hint("?", "help")));
 
     return v_flex().id("ticket-board").track_focus(this.handle).on_key_down((e, cx) => this.key(e, cx))
@@ -601,7 +618,7 @@ export default class TicketBoard extends View {
       .child(COMPACT ? list : h_flex().flex_1().min_h(0).gap(16).items_stretch()
         .child(v_flex().w(420).flex_none().min_h(0).h_full().child(list))
         .child(pane))
-      .when(!!bandPanel, (el) => el.child(bandPanel))
+      .when(!!actionsPanel, (el) => el.child(actionsPanel))
       .when(!!helpPanel, (el) => el.child(helpPanel))
       .when(!!panel, (el) => el.child(panel))
       .when(hidden > 0, (el) => el.child(div().flex_none().text_size(FONT.sub).text_color(t.dim).child(`${hidden} branch${hidden === 1 ? "" : "es"} with no ticket hidden. A shows them.`)))

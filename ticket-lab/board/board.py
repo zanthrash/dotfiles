@@ -243,7 +243,8 @@ def with_checks(repo, pr):
 BOT_HINTS = ("bot", "unblocked", "copilot", "qlty", "snyk", "sonar")
 GQL_PR = ("reviewDecision mergeable mergeStateStatus "
           "commits(last:1){nodes{commit{statusCheckRollup{state}}}} "
-          "reviewThreads(first:100){nodes{isResolved comments(first:1){nodes{author{login __typename}}}}}")
+          "reviewThreads(first:100){nodes{isResolved comments(first:1){nodes{author{login __typename}}}}} "
+          "reviewRequests(first:30){nodes{requestedReviewer{... on User{login} ... on Team{slug}}}}")
 CHECKS_OF = {"SUCCESS": "PASSING", "FAILURE": "FAILING", "ERROR": "FAILING", "PENDING": "PENDING", "EXPECTED": "PENDING"}
 
 
@@ -262,7 +263,8 @@ def details_from_graphql(node):
         else:
             human += 1
     return {"review": node.get("reviewDecision") or "", "checks": CHECKS_OF.get(rollup["state"], "NONE") if rollup else "NONE",
-            "mergeable": node.get("mergeable"), "mergeState": node.get("mergeStateStatus"), "threads": {"human": human, "bot": bot}}
+            "mergeable": node.get("mergeable"), "mergeState": node.get("mergeStateStatus"), "threads": {"human": human, "bot": bot},
+            "requested": [r.get("login") or r.get("slug") for r in ((x or {}).get("requestedReviewer") or {} for x in (node.get("reviewRequests") or {}).get("nodes") or []) if r.get("login") or r.get("slug")]}
 
 
 def open_details(repo, prs):

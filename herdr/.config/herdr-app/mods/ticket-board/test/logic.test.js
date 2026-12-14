@@ -150,6 +150,7 @@ test("keyCommand: vim movement, gg needs two presses, G goes to the end", () => 
   assert.equal(keyCommand(key("L")).cmd, "repo-next");
   assert.equal(keyCommand(key("tab")).cmd, "next-need");
   assert.equal(keyCommand(key("A")).cmd, "toggle-noise");
+  assert.equal(keyCommand(key("d")).cmd, "draft");
 });
 
 test("keyCommand: action keys, close keys, and chords with cmd/alt are ignored", () => {

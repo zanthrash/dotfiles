@@ -104,6 +104,10 @@ class TestGraphqlDetails(unittest.TestCase):
         d = board.details_from_graphql(self.node(reviewThreads={"nodes": [th(False, "dana"), th(False, "lee"), th(True, "sam"), th(False, "unblocked", "Bot"), th(False, "qlty-bot")]}))
         self.assertEqual(d["threads"], {"human": 2, "bot": 2})
 
+    def test_requested_reviewers_are_people_and_teams(self):
+        n = self.node(reviewRequests={"nodes": [{"requestedReviewer": {"login": "dana"}}, {"requestedReviewer": {"slug": "frontend"}}, {"requestedReviewer": {}}, {"requestedReviewer": None}]})
+        self.assertEqual(board.details_from_graphql(n)["requested"], ["dana", "frontend"])
+
     def test_deleted_author_counts_as_human(self):
         t = {"isResolved": False, "comments": {"nodes": [{"author": None}]}}
         self.assertEqual(board.details_from_graphql(self.node(reviewThreads={"nodes": [t]}))["threads"], {"human": 1, "bot": 0})

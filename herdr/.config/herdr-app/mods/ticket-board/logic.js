@@ -285,6 +285,7 @@ export function keyCommand(e, state = {}) {
     case "h": case "left": return done("stage-prev");
     case "l": case "right": return done("stage-next");
     case "A": return done("toggle-noise");
+    case "d": return done("draft");
     case "H": return done("repo-prev");
     case "L": return done("repo-next");
     case "tab": return done("next-need");

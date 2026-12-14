@@ -28,6 +28,22 @@ class Timeband(unittest.TestCase):
         evs = [hold("A-1", "2026-12-10T00:00:00Z", "agent"), E.make("A-1", "touch", "2026-12-11T00:00:00Z", "you"), E.make("A-1", "touch", "2026-10-01T00:00:00Z", "you")]
         self.assertEqual(len(TB.bands(evs, NOW, 14)["A-1"]["touches"]), 1)
 
+    def test_radar_needs_two_reviews_and_skips_bots(self):
+        def rev(tk, ts, who, bot=False):
+            return E.make(tk, "review_approved", ts, "reviewer", detail={"by": who, "bot": bot}, key=who + tk)
+        evs = []
+        for tk in ("A-1", "A-2"):
+            evs += [hold(tk, "2026-12-10T00:00:00Z", "reviewers"), rev(tk, "2026-12-10T02:00:00Z", "fast"), rev(tk, "2026-12-11T00:00:00Z", "slow")]
+        evs += [hold("A-3", "2026-12-10T00:00:00Z", "reviewers"), rev("A-3", "2026-12-10T01:00:00Z", "once"), rev("A-3", "2026-12-10T01:00:00Z", "robot", True)]
+        r = TB.radar(evs, NOW)
+        self.assertEqual([(x["who"], x["reviews"], x["median_h"]) for x in r], [("fast", 2, 2.0), ("slow", 2, 24.0)])
+
+    def test_baseline_is_median_reviewer_hold_of_merged_prs(self):
+        evs = [hold("A-1", "2026-12-01T00:00:00Z", "reviewers"), E.make("A-1", "merged", "2026-12-02T00:00:00Z", "you"),
+               hold("A-2", "2026-12-01T00:00:00Z", "reviewers"), E.make("A-2", "merged", "2026-12-04T00:00:00Z", "you")]
+        self.assertEqual(TB.baseline_review_hours(evs, NOW), 48.0)
+        self.assertIsNone(TB.baseline_review_hours([], NOW))
+
 
 if __name__ == "__main__":
     unittest.main()
