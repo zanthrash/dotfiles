@@ -55,4 +55,4 @@ argv=$(jq -cn --arg self "$self" --arg repo "$repo" --arg n "$n" --arg cmd "${PR
   '(["env"] + (if $cmd == "" then [] else ["PR_REVIEW_CMD=" + $cmd] end) + (if $login == "" then [] else ["PR_REVIEW_LOGIN=" + $login] end)
     | if length == 1 then [] else . end) + ["sh", $self, "--here", $repo, $n]')
 # PR_REVIEW_NOFOCUS=1: add the tab without switching to it (testing)
-herdr-app do tab.new --space "$sid" --name "#$n" --folder "$repo" --argv "$argv" ${PR_REVIEW_NOFOCUS:+--focus false}
+herdr-app do tab.new --space "$sid" --name "#$n" --folder "$HOME" --argv "$argv" ${PR_REVIEW_NOFOCUS:+--focus false}
