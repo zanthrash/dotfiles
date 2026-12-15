@@ -212,6 +212,7 @@ export function actionsFor(row) {
   }
   const out = [{ id: row.space ? "focus-space" : "open-space", key: "enter", label: row.space ? "Go to space" : "Open space" }];
   if (row.pr?.url) out.push({ id: "open-pr", key: "o", label: "Open PR in browser" });
+  else if ((row.stage === "done" || row.stage === "done in Jira") && row.branch && row.repo_path) out.push({ id: "open-pr", key: "o", label: "Find and open its PR" }); // labelled merged, but no PR was matched to the branch
   if (row.card?.answer && row.space) out.push({ id: "accept", key: "a", label: `Accept: ${row.card.answer}`, needsConfirm: true });
   if (!row.pr && !row.agent && (row.stage === "building" || row.agentState === "proved")) out.push({ id: "submit", key: "s", label: "Submit (types /submit and sends it)" });
   if (row.agent || row.stage === "done" || row.stage === "done in Jira") out.push({ id: "remove-agent", key: "x", label: "Remove worktree (keeps branch)", needsConfirm: true });

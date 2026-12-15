@@ -37,6 +37,8 @@ export default class TicketBoard extends View {
     this.confirm = null;   // { title, lines[], yes: async () => string }
     this.note = null;      // { text, bad } one line under the list
     this.working = false;
+    this.checking = null;   // row key while the cleanup dry run is reading
+    this.tick = 0;          // animation frame while any row is being cleaned up
     this.busy = new Set();  // row keys being acted on: the row itself says so instead of a message at the bottom
     this.scroll = ScrollHandle.new();
     this.handle = cx.focus_handle();
@@ -190,7 +192,13 @@ export default class TicketBoard extends View {
     const want = cmd === "enter" ? acts[0] : acts.find((a) => a.key === ({ "open-pr": "o", submit: "s", clean: "c", remove: "x", accept: "a" }[cmd]));
     if (!want) return this.say(`Not available for this row`, true);
     switch (want.id) {
-      case "open-pr": if (/^https:\/\//.test(String(row.pr?.url))) exec("open", [row.pr.url]); break;
+      case "open-pr":
+        if (/^https:\/\//.test(String(row.pr?.url))) exec("open", [row.pr.url]);
+        else this.task(cx, async () => { // no PR matched at load: ask GitHub by branch, newest first
+          const u = (await sh('cd "$1" && gh pr list --state all --head "$2" --limit 1 --json url --jq ".[0].url"', row.repo_path, row.branch)).stdout.trim();
+          if (/^https:\/\//.test(u)) exec("open", [u]); else this.say("GitHub has no PR for " + row.branch, true);
+        });
+        break;
       case "focus-space":
         if (!spaces().some((s) => s.id === row.space)) { this.say("That space is gone. Refreshing…", true); this.refresh(cx); break; }
         this.leave(); run("space.select", { id: row.space }); break;
@@ -310,8 +318,10 @@ export default class TicketBoard extends View {
   // ---- clean up merged worktrees in a repo: dry run, show it, then y ----
   askClean(row, cx) {
     this.working = true; this.say(`Checking ${row.repo}…`);
+    this.checking = row.key; cx.notify(); // the card itself answers the key press at once
+    cx.spawn(async (cx) => { while (this.checking === row.key) { this.tick++; cx.notify(); await cx.sleep(350); } });
     this.task(cx, async (cx) => {
-      const dry = await sh('"$1/bin/cleanup" --only "$2" --branch "$3"', LAB, row.repo, row.branch ?? "");
+      let dry; try { dry = await sh('"$1/bin/cleanup" --only "$2" --branch "$3"', LAB, row.repo, row.branch ?? ""); } finally { this.checking = null; }
       const plan = parseCleanup(dry.stdout);
       const pick = cleanupChoice(plan, row);
       this.working = false;
@@ -402,7 +412,7 @@ export default class TicketBoard extends View {
     const c = this.confirm; if (!c) return;
     this.mode = "normal"; this.confirm = null; this.working = true;
     const key = c.busy;
-    if (key) { this.busy.add(key); this.note = null; } else this.say("Working…");
+    if (key) { this.busy.add(key); this.note = null; cx.spawn(async (cx) => { while (this.busy.has(key)) { this.tick++; cx.notify(); await cx.sleep(350); } }); } else this.say("Working…");
     this.task(cx, async (cx) => {
       try {
         const out = await c.yes(cx);
@@ -446,14 +456,15 @@ export default class TicketBoard extends View {
         .child(div().px(8).h(20).flex().items_center().rounded(10).bg(t.raised).text_size(FONT.sub).font_semibold().text_color(t.foreground).child(String(s.count))); };
 
     // The metro line, drawn: filled dot = stage done, bigger ring = where it is (its colour is the ticket's health), hollow = still ahead.
-    const metroText = (r, size) => h_flex().items_center().children(metro(r).flatMap((s, i) => {
+    const metroText = (r, size) => { const ms = metro(r), lit = ms.map((s, i) => s.status !== "todo" ? i : -1).filter((i) => i >= 0), back = this.busy.has(r.key) ? this.tick % (lit.length + 1) : 0, undone = new Set(lit.slice(lit.length - back)); // cleaning up: the line unwinds from the right, again and again
+      return h_flex().items_center().children(ms.map((s, i) => undone.has(i) ? { ...s, status: "todo" } : s).flatMap((s, i) => {
       const col = tone[s.tone] ?? t.dim, cur = s.status === "current", d = cur ? size + 8 : size;
       const dot = div().size(d).flex_none().flex().items_center().justify_center().rounded_full().border_1().border_color(col).when(s.status !== "todo", (el) => el.bg(col)).when(cur, (el) => el.child(div().size(d - 10).rounded_full().bg(t.surface)));
       return i < METRO.length - 1 ? [dot, div().w(18).h(3).flex_none().rounded_full().bg(s.status === "done" ? tone.good : t.border)] : [dot];
-    }));
+    })); };
     const HOLD = { you: ["you", "bad"], reviewers: ["reviewers", "info"], agent: ["agent", "dim"], none: ["", "dim"] };
     const rowLine = (r, i) => {
-      const need = needOf(r), on = i === this.sel, busy = this.busy.has(r.key);
+      const need = needOf(r), on = i === this.sel, busy = this.busy.has(r.key), chk = this.checking === r.key, ask = !busy && this.mode === "confirm" && this.confirm?.busy === r.key;
       const color = busy ? t.working : tone[need ? need.tone : r.tone] ?? t.dim;
       const [who, whoTone] = r.rank === 2 && !r.agent ? ["merged", "dim"] : HOLD[holderOf(r)];
       const name = [...new Set([r.jira, r.ticket ?? r.branch].filter(Boolean))].join(" ") || r.branch || "(no ticket)";
@@ -461,15 +472,20 @@ export default class TicketBoard extends View {
         .when(on, (e) => e.bg(t.selected)).when(!on, (e) => e.hover((s) => s.bg(t.hover)))
         .on_click((_e, cx) => { this.sel = i; this.stage = null; this.key({ key: "enter", modifiers: {} }, cx); });
       const loud = r.rank <= 1;  // needs you, or ship it: a card with a colour bar and a filled pill
-      return base(v_flex()).px(12).py(loud ? 11 : 8).gap(loud ? 5 : 3)
+      const sweep = () => { const p = Math.abs((this.tick % 12) - 6), seg = (g) => div().flex_basis(0).flex_grow(g);  // a bright segment bouncing along the card foot, like a scanner
+        return h_flex().px(14).child(h_flex().flex_1().h(3).rounded_full().bg(t.raised).child(seg(p)).child(div().flex_basis(0).flex_grow(2).rounded_full().bg(t.working)).child(seg(6 - p))); };
+      return base(v_flex()).px(12).py(loud ? 11 : 8).gap(loud ? 5 : 3).when(busy || chk || ask, (e) => e.border_color(t.working))
         .child(h_flex().gap(10).items_center()
           .child(div().w(4).h(loud ? 22 : 14).flex_none().rounded_full().bg(on ? color : t.surface))
           .child(div().min_w(0).truncate().text_size(loud ? FONT.body + 3 : FONT.body).font_semibold().text_color(loud ? t.foreground : t.dim).child(name))
           .child(div().flex_1())
-          .when(!!who && whoTone !== "dim", (el) => el.child(div().flex_none().px(8).h(20).flex().items_center().rounded(10).text_size(FONT.sub).font_semibold()
+          .when(busy || chk || ask, (el) => el.child(div().flex_none().px(8).h(20).flex().items_center().rounded(10).text_size(FONT.sub).font_semibold()
+            .when(ask, (e) => e.border_1().border_color(t.working).text_color(t.working)).when(!ask, (e) => e.bg(t.working).text_color(t.surface)).child(busy ? "SWEEPING UP" : chk ? "CHECKING" : "CLEAN UP? y / n")))
+          .when(!busy && !chk && !ask && !!who && whoTone !== "dim", (el) => el.child(div().flex_none().px(8).h(20).flex().items_center().rounded(10).text_size(FONT.sub).font_semibold()
             .when(whoTone === "bad", (e) => e.bg(tone.bad).text_color(t.surface)).when(whoTone !== "bad", (e) => e.border_1().border_color(t.border).text_color(tone[whoTone])).child(who)))
-          .when(!!who && whoTone === "dim", (el) => el.child(div().flex_none().text_size(FONT.sub).text_color(t.dim).child(who))))
+          .when(!busy && !chk && !ask && !!who && whoTone === "dim", (el) => el.child(div().flex_none().text_size(FONT.sub).text_color(t.dim).child(who))))
         .when(!r.agent, (el) => el.child(h_flex().px(14).py(2).child(metroText(r, loud ? 18 : 13))))
+        .when(busy || chk, (el) => el.child(sweep()))
         .child(h_flex().px(14).gap(8).items_center()
           .when(!!need, (el) => el.child(div().flex_none().px(8).h(20).flex().items_center().rounded(4).bg(tone[need.tone]).text_size(FONT.sub).font_semibold().text_color(t.surface).child(need.kind)))
           .child(div().min_w(0).truncate().text_size(loud ? FONT.body : FONT.sub).text_color(loud ? t.foreground : t.dim).child(shortTitle(r) || subtitle(r) || "")));
