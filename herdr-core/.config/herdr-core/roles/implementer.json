@@ -1,5 +1,11 @@
 {
   "permissions": {
+    "defaultMode": "acceptEdits",
+    "allow": [
+      "Bash(hc send:*)",
+      "Bash(hc read:*)",
+      "Bash(hc get:*)"
+    ],
     "deny": [
       "Bash(hc run:*)",
       "Bash(*/herdr-core/bin/hcx*)",

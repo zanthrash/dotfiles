@@ -2,6 +2,7 @@
 /functions/*
 !/functions/work.fish
 !/functions/hwork.fish
+!/functions/coord.fish
 !/functions/k9s-here.fish
 !/functions/conflict-done.fish
 !/functions/tuios.fish

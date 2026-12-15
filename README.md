@@ -42,7 +42,7 @@ Each top-level folder is a [GNU Stow](https://www.gnu.org/software/stow/) packag
 | `tuios` | `~/.config/tuios` | trial tmux replacement: `config.toml`, `scripts/sesh-pick`. See [docs/tuios-workflow.md](docs/tuios-workflow.md) |
 | `worktrunk` | `~/.config/worktrunk` | `wt`: one worktree per branch, ignored files copied as APFS clones |
 | `herdr` | `~/.config/herdr-app` | Herdr app: keys, settings, mods (nvim panel, pane nav, Board, PR panel, Inspector, worktree creator), `AGENTS.local.md`. **Not stowed**: run `herdr-setup/setup` (below) |
-| `herdr-core` | `~/.config/herdr-core` | `hc` role templates for the coordinator pattern: `implementer`, `implementer-auto`, `reviewer`, `reviewer-codex` ([analysis](docs/herdr-coordinator.md)) |
+| `herdr-core` | `~/.config/herdr-core` | `hc` role templates for the coordinator pattern: `implementer`, `implementer-auto`, `implementer-opus`, `reviewer` (Opus), `reviewer-codex` ([analysis](docs/herdr-coordinator.md)) |
 | `claude` | `~/.claude` | Claude Code skills kept in git (`herdr-coordinator`); `settings.json` is not stowed |
 | `aerospace` | `~/.config/aerospace` | tiling window manager: Hyper keys, workspaces, app rules ([guide](docs/window-manager.md)) |
 | `karabiner` | `~/.config/karabiner` | right ⌘ = Hyper; Caps Lock = Control, Esc when tapped (built-in keyboard only) |
@@ -214,8 +214,7 @@ These three repo files are git-ignored. The guide's ["Work-specific files"](docs
 1. **tmux:** run `tmux`, then press `C-Space I` to install plugins (resurrect, continuum, extrakto, assistant-resurrect).
    assistant-resurrect adds its own SessionStart/SessionEnd hooks to `~/.claude/settings.json`.
    **Alerts:** allow *terminal-notifier* in System Settings → Notifications, and in Claude `/config` set
-   notifications off (our alert replaces it). `peon notifications off` keeps peon-ping to sounds only; in its config set `"focus_detect": true, "focus_detect_mode": "sound"` (quiet during macOS Focus; needs peon-ping 2.37+).
-2. **nvim:** run `nvim`. Plugins, language servers and parsers install themselves; wait for it to finish, then
+   notifications off (our alert replaces it).2. **nvim:** run `nvim`. Plugins, language servers and parsers install themselves; wait for it to finish, then
    run `:checkhealth snacks` (images and mermaid) once.
 3. **Notes:** the Obsidian vault lives at `~/Notes` (not in this repo). It needs `daily/` and
    `templates/daily.md`. Sync or copy it over.

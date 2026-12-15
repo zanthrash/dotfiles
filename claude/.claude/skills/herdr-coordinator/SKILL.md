@@ -5,6 +5,8 @@ description: Coordinate parallel coding agents in Herdr for ONE task list (an ep
 
 # Herdr coordinator
 
+The human starts you with `coord` (Opus, high effort). If you were started another way and are not on Opus, tell the human before continuing.
+
 You coordinate; workers work. One coordinator = one task list. You never supervise other task lists
 (the human is the cross-repo layer). Your context is the scarce resource: take in short reports and
 file paths, never whole diffs or logs.
@@ -20,12 +22,14 @@ Re-read the relevant part if a flag below fails; do not guess.
   - `strict`: worker writes a plan and waits for your "approved" (which you give only after the human approves). Stops at local commits.
   - `normal`: implement, local gates, adversarial review loop, stop at local commits. The human pushes.
   - `auto`: as normal, then push and open a DRAFT PR. Never ready, never merge. Personal repos only; use template `implementer-auto`.
+- **MODEL per task**: default `implementer` (Sonnet). Use `implementer-opus` (`hcx start ... --opus`) for `strict` tasks, risky code (auth, billing, migrations, shared libs), unclear specs, or a task still on CHANGES after round 2. Not available with `auto`. The reviewer is always Opus.
+- **COMMITS**: every task spec you write must say commits are authorised on the worker's branch (`hcx start` adds a `COMMITS:` field itself). Work repos often say "commit only when asked", and the reviewer diffs `base...HEAD`, so uncommitted work cannot be reviewed. Never point a worker at a skill that leaves work uncommitted (e.g. `work-refactor-ticket`); give it the task directly.
 - **GATES** per repo: the exact test, lint, typecheck commands (read package scripts, Makefile, CLAUDE.md/AGENTS.md). If unclear, ask.
 
 ## 0. Preflight
 
 ```sh
-hc templates --json                 # need: implementer, reviewer (implementer-auto for auto mode)
+hc templates --json                 # need: implementer, reviewer (implementer-auto for auto mode, implementer-opus for --opus)
 command -v codex || echo no-codex   # reviewer-codex only if codex exists; otherwise use reviewer
 echo $HC_TERMINAL_ID                # your address; workers report here
 for r in reviewer implementer implementer-auto; do test -f ~/.config/herdr-core/roles/$r.json || echo "missing role file $r"; done
@@ -46,7 +50,7 @@ Per-repo defaults come from `<repo>/.herdr-coordinator.toml` (see `~/.config/her
 
 ```sh
 H=~/.config/herdr-core/bin/hcx
-$H start --repo <repo> --list <list> --slug <slug> --branch <type>/<slug> --mode <mode> --scope "<files>" --gates "<cmds>" --task "<spec>"   # sections 2 and 3
+$H start --repo <repo> --list <list> --slug <slug> --branch <type>/<slug> --mode <mode> --scope "<files>" --gates "<cmds>" --task "<spec>" [--opus]   # sections 2 and 3; --opus = Opus worker (strict/risky tasks)
 $H status --repo <repo> --list <list>        # derived table: worker status, git head, review files, flags
 $H review <slug> --repo <repo> --list <list> # section 5: starts the reviewer (or messages the live one), bumps round
 $H report-state <slug> <state> --note "<one line>" --repo <repo> --list <list>   # you record every transition
@@ -100,7 +104,7 @@ hc run --bg --json --name w-<slug> --cwd "$wtpath" --outlive-parent \
   implementer "Coordinator: $HC_TERMINAL_ID. MODE: <mode>. SCOPE: <owned files>. GATES: <commands>. TASK: <spec + acceptance check>. Ticket: <url or id>."
 ```
 
-(Template name `implementer-auto` for auto mode.) Observed: the worker appears in that space as a pane, with you as parent and `die_with_parent: false`. Task delivery, the worker's `hc send` report and
+(Template name `implementer-auto` for auto mode, `implementer-opus` for Opus workers.) Observed: the worker appears in that space as a pane, with you as parent and `die_with_parent: false`. Task delivery, the worker's `hc send` report and
 `hc wait --children any` were confirmed on such workers; survival after you exit was not. If a wait never returns, `hc get w-<slug>` and `hc read` it.
 
 Check the JSON: `first_message.sent` must be true. If false, `hc read w-<slug>`:

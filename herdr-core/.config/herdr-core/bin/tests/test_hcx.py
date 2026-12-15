@@ -145,6 +145,7 @@ class StartTests(Base):
         self.assertEqual(run[-2], "implementer")
         self.assertIn("Coordinator: t1. MODE: normal.", run[-1])
         self.assertIn("GATES: make test", run[-1])
+        self.assertIn("COMMITS: authorised", run[-1])
         t = self.task()
         self.assertEqual((t["state"], t["round"], t["wtpath"], t["space"]), ("started", 0, wtpath, SPACE))
         self.assertEqual([h["to"] for h in t["history"]], ["planned", "started"])
@@ -160,6 +161,19 @@ class StartTests(Base):
     def test_auto_uses_implementer_auto(self):
         self.start(mode="auto")
         self.assertEqual(self.calls("hc", "run")[0][-2], "implementer-auto")
+
+    def test_opus_flag_uses_implementer_opus(self):
+        p = self.hcx("start", "--repo", self.repo, "--slug=s1", "--branch=feat/s1", "--mode", "strict",
+                     "--task=do it", "--gates", "make test", "--opus")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertEqual(self.calls("hc", "run")[0][-2], "implementer-opus")
+
+    def test_opus_flag_refused_in_auto_mode(self):
+        p = self.hcx("start", "--repo", self.repo, "--slug=s1", "--branch=feat/s1", "--mode", "auto",
+                     "--task=do it", "--gates", "make test", "--opus")
+        self.assertEqual(p.returncode, 1)
+        self.assertIn("no auto variant", p.stderr)
+        self.assertEqual(self.calls("hc", "run"), [])
 
     def test_untrusted_text_is_one_argv_element(self):
         evil = '\'; touch PWNED; $(touch PWNED2) "x'
@@ -292,7 +306,7 @@ class StartTests(Base):
         self.assertEqual(len(self.calls("wt")), n)
 
     def test_workers_and_reviewers_cannot_start_agents(self):
-        for tpl in ("implementer", "implementer-auto", "reviewer", "reviewer-codex"):
+        for tpl in ("implementer", "implementer-auto", "implementer-opus", "reviewer", "reviewer-codex"):
             self.terms([{"address": "t1", "name": "me", "state": "live", "labels": {}, "template": tpl,
                          "status": {"state": "working", "msg": ""}, "status_ms": 0}])
             p = self.start()
