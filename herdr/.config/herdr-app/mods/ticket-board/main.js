@@ -355,12 +355,13 @@ export default class TicketBoard extends View {
           if (r.code !== 0) throw new Error((r.stderr || r.stdout).trim().split("\n").pop());
           // Still there: say why (re-run the dry run) instead of claiming it was removed.
           for (const x of pick.remove.map((y) => ({ branch: y.branch, path: y.path })).concat(b ? [{ branch: b.branch, path: row.path }] : [])) {
-            if (!x.path || (await sh('test -e "$1"', x.path)).code !== 0) continue;
+            if (!x.path || (await sh('test -e "$1/.git"', x.path)).code !== 0) continue; // a leftover folder without .git is no worktree: git is done, the folder is for the person
             const pl = parseCleanup((await sh('"$1/bin/cleanup" --only "$2" --branch "$3"', LAB, row.repo, row.branch ?? "")).stdout);
             const why = pl.skip.find((s) => s.branch === x.branch)?.why ?? pl.ask.find((s) => s.branch === x.branch)?.items.map((i) => i.text).join("; ");
             throw new Error(`${x.branch} was not removed: ${why ?? "unknown reason, run ticket-lab/bin/cleanup"}`);
           }
-          return `Removed ${pick.total} in ${row.repo}`;
+          const left = (await sh('for p in "$@"; do [ -d "$p" ] && echo "$p"; done', ...pick.remove.map((y) => y.path).concat(b ? [row.path] : []).filter(Boolean))).stdout.trim();
+          return `Removed ${pick.total} in ${row.repo}` + (left ? `. Leftover files in ${left.split("\n")[0]}: delete by hand` : "");
         },
       };
       cx.notify();

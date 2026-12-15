@@ -139,7 +139,14 @@ def remove(row, remote, force=False):
     rc, out = run(["git", "-C", repo, "worktree", "remove", *(["--force"] if force else []), path])  # no --force unless the person confirmed
     steps.append(("worktree", rc == 0, out))
     if rc != 0:
-        return steps
+        # git sometimes tears the worktree down and then cannot delete the folder (an editor or watcher recreated a file in it).
+        # Its .git file is gone, so git calls it prunable: drop that stale entry and carry on. The leftover files stay for the person.
+        _, listed = run(["git", "-C", repo, "worktree", "list", "--porcelain"])
+        mine = [b for b in listed.split("\n\n") if os.path.realpath(b.split("\n")[0][len("worktree "):]) == os.path.realpath(path)]
+        if not (mine and "\nprunable" in mine[0]):
+            return steps                                       # still a live worktree: the failure is real
+        run(["git", "-C", repo, "worktree", "prune"])
+        steps[-1] = ("worktree", True, f"git removed it but left files in {path}: delete that folder by hand")
     # squash/rebase merges leave the branch "unmerged" to git; the tip==PR head check above is the proof.
     rc, out = run(["git", "-C", repo, "branch", "-D", br])
     steps.append(("branch", rc == 0, out))

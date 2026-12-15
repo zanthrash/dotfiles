@@ -111,6 +111,14 @@ class Remove(unittest.TestCase):
         self.assertTrue(os.path.exists(self.wt))
         self.assertIn("T-1-x", self.g("branch").stdout)       # branch kept when worktree was kept
 
+    def test_half_removed_worktree_is_pruned_and_branch_deleted(self):
+        os.remove(os.path.join(self.wt, ".git"))               # what git leaves when it could not delete the folder
+        open(os.path.join(self.wt, "left.txt"), "w").write("x")
+        steps = cleanup.remove(self.r(), remote=False)
+        self.assertEqual([(w, ok) for w, ok, _ in steps], [("worktree", True), ("branch", True)], steps)
+        self.assertNotIn(self.wt, self.g("worktree", "list").stdout)
+        self.assertNotIn("T-1-x", self.g("branch").stdout)
+
     def test_force_removes_dirty_worktree_and_branch(self):
         open(os.path.join(self.wt, "f"), "w").write("x")
         subprocess.run(["git", "-C", self.wt, "add", "f"], check=True)
