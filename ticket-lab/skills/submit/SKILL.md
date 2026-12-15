@@ -88,7 +88,7 @@ Whenever you stop for the user (gate failed, approval needed, conflict, design c
 
 ## 6. Babysit until merged
 
-Use in-session waits (ScheduleWakeup, about every 5 minutes, up to 7 days), never `claude -p`. Each wake, `gh pr view` and act:
+Use in-session waits (ScheduleWakeup, about every 5 minutes, up to 7 days), never `claude -p`. Each wake, `gh pr view` and act. After each rebase, CI fix or review reply, log it: `~/dotfiles/ticket-lab/bin/log-event <TICKET> rebase|ci_fix|reply <PR> "<short note>"` (feeds the metrics; skip on failure of the logger, never block on it):
 - **Conflicts, or `mergeStateStatus` BEHIND:** rebase on the base. Merely being N commits behind with MERGEABLE is not a reason: a force-push restarts CI and can reset a human review in flight. Trivial conflicts (imports, lockfiles, adjacent lines): resolve, rerun checks, `git push --force-with-lease`. Anything else: stop and ping the user with the conflicting files.
 - **CI failing:** read the log, fix on the branch, rerun checks, push. Same failure twice: stop and ping.
 - **Review comments:** fix clear requests and push; reply once per thread saying what changed. A comment that asks for a design change or that you disagree with: stop and ping the user, do not argue.

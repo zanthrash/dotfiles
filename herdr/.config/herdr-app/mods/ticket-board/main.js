@@ -20,7 +20,7 @@ const sh = (script, ...args) => exec("sh", ["-c", `PATH="${PATH}"; ${script}`, "
 const json = (r) => { try { return JSON.parse(r.stdout); } catch { return null; } };
 const FONT = { head: 20, body: 16, sub: 14 };
 // Docked in the 368px side panel the table does not fit: props {compact: true} draws two-line rows and a short footer.
-const COMPACT = Boolean(props()?.compact);
+let COMPACT = Boolean(props()?.compact); // re-read in render: a docked block may not have its props at load
 
 // Panes with the space they live in, for matching worktree paths to spaces.
 const panesBySpace = () => {
@@ -418,6 +418,7 @@ export default class TicketBoard extends View {
 
   // ---- drawing ----
   render(cx) {
+    COMPACT = Boolean(props()?.compact);
     const t0 = theme();
     // t.dim is too faint on the raised panels; lift it (and muted) until it reads at 4.5:1 on every background drawn here.
     const bgs = [t0.surface, t0.raised, t0.selected, t0.hover].filter(Boolean);
