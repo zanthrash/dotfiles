@@ -26,6 +26,7 @@ export function plan({ config, board, readySets }) {
   for (const set of readySets) for (const t of set.rows ?? []) {
     if (t.state !== "ready" && t.state !== "stackable") continue;
     if (start.length >= room) { skipped.push({ id: t.id, why }); continue; }
+    if (/\bFOLDED\b/i.test(t.title ?? "")) { skipped.push({ id: t.id, why: "folded into another ticket" }); continue; }
     if (SENSITIVE_TITLE.test(t.title ?? "")) { skipped.push({ id: t.id, why: "title names a sensitive area: needs you" }); continue; }
     if (!t.slug) { skipped.push({ id: t.id, why: "no slug (not a Jira ticket)" }); continue; }
     start.push({ id: t.id, slug: t.slug, title: t.title, repoPath: set.repo_path, base: t.state === "stackable" ? t.on : "origin/main" });

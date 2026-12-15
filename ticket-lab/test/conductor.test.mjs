@@ -48,3 +48,9 @@ test("summaryItems: one item per started ticket, bad when it failed, waits on yo
   assert.match(items[1].state, /needs you: pick one/);
   assert.deepEqual(summaryItems({ rows, run: null }), []);
 });
+
+test("plan: a ticket folded into another is never started", () => {
+  const p = plan({ config: {}, board: [], readySets: sets(t("A", { title: "[FOLDED -> B] Repoint specs" }), t("C")) });
+  assert.deepEqual(p.start.map((x) => x.id), ["C"]);
+  assert.deepEqual(p.skipped, [{ id: "A", why: "folded into another ticket" }]);
+});
