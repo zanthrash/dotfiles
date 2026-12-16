@@ -92,7 +92,8 @@ test.describe("ticket proof @local", () => {
       } finally {
         const screenshot = path.join(OUT, "route-" + i + ".png");
         await page.screenshot({ path: screenshot, fullPage: true }).catch(() => {});
-        fs.writeFileSync(path.join(OUT, "route-" + i + ".json"), JSON.stringify({ finalUrl: page.url(), status, pageErrors, consoleErrors, screenshot, expectMissing }));
+        const links = await page.$$eval("a[href]", (as) => [...new Set(as.map((a) => a.getAttribute("href") ?? ""))].slice(0, 300)).catch(() => []);
+        fs.writeFileSync(path.join(OUT, "route-" + i + ".json"), JSON.stringify({ finalUrl: page.url(), status, pageErrors, consoleErrors, screenshot, expectMissing, links }));
       }
     });
   });
