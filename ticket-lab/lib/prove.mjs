@@ -143,6 +143,14 @@ export function repoRoot(wt) {
 }
 
 // One check per thing that makes a proof meaningless. fix is what the user runs.
+// node_modules is fine when the lockfile equals main's (copied from main), or when npm installed after the lockfile last changed.
+// A branch behind main has an older lockfile than the main checkout; that alone is not drift.
+export function lockFresh({ sameAsMain, installedAt, lockAt }) {
+  if (sameAsMain) return { ok: true, why: "same as main" };
+  if (installedAt != null && lockAt != null && installedAt >= lockAt) return { ok: true, why: "installed after the lockfile last changed" };
+  return { ok: false, why: "lockfile differs from main and node_modules was not installed after it changed" };
+}
+
 export function preflight({ wt, profile }) {
   const root = repoRoot(wt);
   const checks = [];
@@ -161,7 +169,9 @@ export function preflight({ wt, profile }) {
   const envHere = path.join(wt, envName);
   add(envName + (synced.length ? " (refreshed from main: " + synced.join(", ") + ")" : ""), fs.existsSync(envHere), "test-account and Auth0 settings", "cd " + root + " && ./localenv_generator.sh   (Vault SSO, once)");
   const lock = sh("diff", ["-q", path.join(wt, "package-lock.json"), path.join(root, "package-lock.json")]);
-  add("lockfile matches main", lock.status === 0, lock.status === 0 ? "same" : "differs: node_modules may not match", "cd " + wt + " && npm ci");
+  const mt = (p) => { try { return fs.statSync(p).mtimeMs; } catch { return null; } };
+  const fresh = lockFresh({ sameAsMain: lock.status === 0, installedAt: mt(path.join(wt, "node_modules/.package-lock.json")), lockAt: mt(path.join(wt, "package-lock.json")) });
+  add("node_modules match the lockfile", fresh.ok, fresh.why, "cd " + wt + " && npm ci");
   return checks;
 }
 

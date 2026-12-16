@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { DOCS_ONLY, carryProof, fingerprint, markNotApplicable, parseProfile, classify, judgeRoute, summarize, routeSpec } from "../lib/prove.mjs";
+import { lockFresh, DOCS_ONLY, carryProof, fingerprint, markNotApplicable, parseProfile, classify, judgeRoute, summarize, routeSpec } from "../lib/prove.mjs";
 import { renderPrBody, reviewOrder } from "../lib/prbody.mjs";
 
 const ok = { finalUrl: "http://localhost:3000/make-a-payment", status: 200, pageErrors: [], consoleErrors: [] };
@@ -69,4 +69,11 @@ test("carry: docs-only change keeps the proof, a code change does not", async ()
   g("echo 2 > a.ts && git add . && git commit -qm code");
   assert.equal(carryProof(wt).ok, false);
   assert.ok(DOCS_ONLY.test("docs/x/y.png") && DOCS_ONLY.test("README.md") && !DOCS_ONLY.test("a.ts"));
+});
+
+test("lockFresh: same as main, or installed after the lockfile changed, passes; otherwise drift", () => {
+  assert.equal(lockFresh({ sameAsMain: true, installedAt: null, lockAt: 5 }).ok, true);
+  assert.equal(lockFresh({ sameAsMain: false, installedAt: 9, lockAt: 5 }).ok, true);
+  assert.equal(lockFresh({ sameAsMain: false, installedAt: 3, lockAt: 5 }).ok, false);
+  assert.equal(lockFresh({ sameAsMain: false, installedAt: null, lockAt: 5 }).ok, false);
 });
