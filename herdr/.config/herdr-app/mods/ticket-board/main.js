@@ -136,6 +136,8 @@ export default class TicketBoard extends View {
       if (row) { const at = METRO.indexOf(this.stage ?? stageOf(row)); this.stage = METRO[Math.max(0, Math.min(METRO.length - 1, at + (cmd === "stage-next" ? 1 : -1)))]; }
     } else if (cmd === "draft") {
       this.draft(row, cx);
+    } else if (cmd === "copy-reply") {
+      this.copyReply(row, cx);
     } else if (cmd === "toggle-noise") {
       this.showNoise = !this.showNoise; this.sel = 0; this.stage = null;
     } else if (cmd === "next-need") {
@@ -184,6 +186,21 @@ export default class TicketBoard extends View {
     if (h == null) return this.say("Nothing to nudge: this PR is not waiting on reviewers", true);
     const text = nudgeText(row, this.radar, h);
     this.task(cx, async () => { await sh('printf %s "$1" | pbcopy', text); this.say("Copied. Paste it where you like: " + text); });
+  }
+
+  // Copies the next drafted review reply for the selected PR (press again for the next one). The board never posts anything; you paste it into the thread yourself.
+  copyReply(row, cx) {
+    const n = row?.pr?.number;
+    if (!n) return this.say("No PR on this row", true);
+    this.task(cx, async () => {
+      const out = await sh('for f in "${TICKET_LAB_BABYSIT:-$HOME/.local/share/ticket-lab/babysit}/drafts/$1"/*.json; do [ -f "$f" ] && { cat "$f"; echo; }; done 2>/dev/null', String(n));
+      const ds = out.stdout.split("\n").map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter((d) => d && d.status === "drafted");
+      if (!ds.length) return this.say("No draft replies for #" + n + ". Run babysit_dry.py --save", true);
+      this.replyAt = { ...(this.replyAt ?? {}), [n]: ((this.replyAt?.[n] ?? -1) + 1) % ds.length };
+      const d = ds[this.replyAt[n]];
+      await sh('printf %s "$1" | pbcopy', d.reply);
+      this.say("Copied reply " + (this.replyAt[n] + 1) + " of " + ds.length + " for " + d.path + ":" + d.line + " [" + d.class + "]. Paste it in the thread yourself.");
+    });
   }
 
   cancel() { this.mode = "normal"; this.confirm = null; this.note = null; }
@@ -681,7 +698,10 @@ export default class TicketBoard extends View {
           if (sv.stale) body.push(div().text_size(FONT.sub).text_color(tone.warn).child("Old snapshot. Run babysit_dry.py --save again."));
           body.push(...sv.items.map((i) => card([
             h_flex().gap(10).items_center().child(div().flex_none().text_size(FONT.body + 2).font_semibold().text_color(t.foreground).child(i.id + "  #" + i.number)).child(pillOf("lane " + i.lane, t.dim, false)).when(i.acts.some((a) => a.ping), (e) => e.child(pillOf("needs you", tone.bad, true))),
-            ...i.acts.map((a) => div().text_size(FONT.body).text_color(a.ping ? t.foreground : t.dim).child((a.ping ? "" : "would: ") + a.act + "  (" + a.why + ")"))], i.acts.some((a) => a.ping) ? tone.bad : t.border)));
+            ...i.acts.map((a) => div().text_size(FONT.body).text_color(a.ping ? t.foreground : t.dim).child((a.ping ? "" : "would: ") + a.act + "  (" + a.why + ")")),
+            ...(i.drafts ?? []).map((d) => v_flex().gap(2).p(8).rounded(6).bg(t.raised)
+              .child(h_flex().gap(8).items_center().child(pillOf("DRAFT", tone.warn, true)).child(pillOf(String(d.class).replace("_", " "), d.class === "true_miss" ? tone.bad : t.dim, d.class === "true_miss")).child(div().min_w(0).truncate().text_size(FONT.sub).text_color(t.dim).child(d.path + ":" + d.line)))
+              .child(div().text_size(FONT.body).text_color(t.foreground).child(d.reply)))], i.acts.some((a) => a.ping) ? tone.bad : t.border)));
           if (sv.quiet.length) body.push(div().px(4).text_size(FONT.sub).text_color(t.dim).child("All quiet: " + sv.quiet.join(", ")));
         }
       }
@@ -702,7 +722,7 @@ export default class TicketBoard extends View {
     const footer = h_flex().flex_none().gap(COMPACT ? 10 : 18).items_center().flex_wrap().pt(8).border_t_1().border_color(t.border)
       .children(acts.filter((a) => a.id !== "start-next").map((a) => hint(a.key === "enter" ? "⏎" : a.key, a.label)))
       .child(div().flex_1())
-      .when(!COMPACT, (el) => el.child(hint("j k", "ticket")).child(hint("h l", "stage")).child(hint("tab", "next need")).child(hint("d", "nudge")).child(hint("K", "kickoff")).child(hint("m", "morning")).child(hint("?", "more")).child(hint("q", "close")))
+      .when(!COMPACT, (el) => el.child(hint("j k", "ticket")).child(hint("h l", "stage")).child(hint("tab", "next need")).child(hint("d", "nudge")).child(hint("y", "copy reply")).child(hint("K", "kickoff")).child(hint("m", "morning")).child(hint("?", "more")).child(hint("q", "close")))
       .when(COMPACT, (el) => el.child(hint("?", "help")));
 
     return v_flex().id("ticket-board").track_focus(this.handle).on_key_down((e, cx) => this.key(e, cx))

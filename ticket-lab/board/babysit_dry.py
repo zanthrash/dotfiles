@@ -9,6 +9,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import board  # noqa: E402
 import events as E  # noqa: E402
 import timeband  # noqa: E402
+import drafts as DR  # noqa: E402
 
 BAD = ("FAILURE", "ERROR", "TIMED_OUT", "CANCELLED", "ACTION_REQUIRED", "STARTUP_FAILURE")
 # ponytail: counts weekdays only; holidays are not skipped
@@ -86,6 +87,8 @@ def decide(p, lane, waited):
         names = ", ".join(p.get("failing") or ["(unknown job)"])
         acts.append(("read CI failure", names + "; classify flake/real/unknown; rerun is OFF"))
     h, b = p["threads"]["human"], p["threads"]["bot"]
+    if p.get("drafted"):
+        acts.append(("%d DRAFT repl%s waiting for you" % (p["drafted"], "y" if p["drafted"] == 1 else "ies"), "read, edit, post it yourself (y copies)"))
     if h:
         acts.append(("classify %d human thread(s)" % h, "true miss -> " + ("draft only (lane C)" if lane == "C" else "prove, then fix") + "; rest -> DRAFT reply for you"))
     if b:
@@ -171,6 +174,7 @@ def main(argv=None):
         by_repo.setdefault(r["repo_path"], []).append(r["pr"])
     ex = {rp: extras(rp, prs) for rp, prs in by_repo.items()}
     evs = E.read_all()
+    viewer = subprocess.run(["gh", "api", "user", "--jq", ".login"], capture_output=True, text=True).stdout.strip()
     band = timeband.bands(evs, now, 14)
     radar = timeband.radar(evs, now)
     print("DRY RUN: nothing below was done.\n")
@@ -180,6 +184,13 @@ def main(argv=None):
         lane = lane_of(r["path"])
         p["total_h"] = total_wait_h(band.get(r["jira"] or ""), int(now.timestamp() * 1000))
         p["try"] = try_instead(p.get("requested"), radar)
+        waiting = []
+        if p["threads"]["human"]:  # the board's "human" count includes agent reviews posted under a person's login
+            pk = DR.fetch_threads(r["repo_path"], p["number"], viewer)
+            waiting = DR.refresh(p["number"], pk)
+            have = {d["thread"] for d in DR.load_drafts(p["number"])}
+            p["threads"] = {**p["threads"], "human": len([x for x in pk if not x["answered"] and x["kind"] != "bot" and x["id"] not in have])}
+        p["drafted"] = len(waiting)
         since = p.get("since")
         waited = working_days(datetime.fromisoformat(since.replace("Z", "+00:00")), now) if since else None
         acts = decide(p, lane, waited)
@@ -187,7 +198,7 @@ def main(argv=None):
         for act, why in acts:
             print("   would: %s  (%s)" % (act, why))
         story.append((p["number"], r["jira"] or r["branch"], acts))
-        snap.append(snapshot_item(p, r["jira"] or r["branch"], lane, acts))
+        snap.append(snapshot_item(p, r["jira"] or r["branch"], lane, acts, waiting))
     print("\n--- morning story (mock) ---")
     for n, k, acts in story:
         quiet = acts == [("nothing", "all quiet")]
@@ -201,10 +212,11 @@ def main(argv=None):
         print("\nsaved story.json")
 
 
-def snapshot_item(p, key, lane, acts):
+def snapshot_item(p, key, lane, acts, drafts=()):
     """One PR's story entry for the board. ping = needs you (the board turns it red)."""
     quiet = acts == [("nothing", "all quiet")]
     return {"id": key, "number": p["number"], "url": p.get("url"), "lane": lane, "quiet": quiet,
+            "drafts": [{k: d.get(k) for k in ("path", "line", "class", "severity", "by", "reason", "reply")} for d in drafts],
             "acts": [{"act": x, "why": y, "ping": x.startswith("PING")} for x, y in acts if not quiet]}
 
 
