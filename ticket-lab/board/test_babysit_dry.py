@@ -43,9 +43,14 @@ class T(unittest.TestCase):
         self.assertEqual(s, [("bo", 3, 3), ("dee", 2, 3), ("cy", 1, 3)])  # last rule wins for ui/; author and reviewer dropped
 
     def test_who_else_splits_asked(self):
-        p = pr(suggest=[("amy", 3, 3), ("bo", 1, 3)], requested=["amy"])
+        p = pr(suggest=[("amy_rba", 3, 3), ("bo", 1, 3)], requested=["amy_rba"], total_h=60, **{"try": [("dee", 1.0)]})
         why = b.decide(p, "B", 2.5)[0][1]
-        self.assertIn("already asked: amy", why); self.assertIn("ask next: bo", why)
+        self.assertIn("already asked: amy (", why); self.assertIn("ask owners next: bo", why)
+        self.assertIn("2d 12h in all", why); self.assertIn("fastest to try: dee 1h", why)
+
+    def test_try_instead_skips_asked_and_slow(self):
+        radar = [{"who": "a_rba", "median_h": 1}, {"who": "b", "median_h": 2}, {"who": "c", "median_h": 9}]
+        self.assertEqual(b.try_instead(["a_rba"], radar), [("b", 2)])
 
     def test_snapshot(self):
         s = b.snapshot_item({"number": 7, "url": "u"}, "A-1", "B", [("PING: x", "y"), ("draft nudge", "z")])

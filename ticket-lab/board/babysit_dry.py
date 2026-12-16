@@ -7,6 +7,8 @@ from datetime import datetime, timezone
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import board  # noqa: E402
+import events as E  # noqa: E402
+import timeband  # noqa: E402
 
 BAD = ("FAILURE", "ERROR", "TIMED_OUT", "CANCELLED", "ACTION_REQUIRED", "STARTUP_FAILURE")
 # ponytail: counts weekdays only; holidays are not skipped
@@ -51,6 +53,26 @@ def suggest(files, rules, author, reviewed, n=3):
     return [(w, count[w], len(files)) for w in top]
 
 
+def short(login):
+    return re.sub(r"_rba$", "", str(login or ""))
+
+
+def try_instead(requested, radar, limit=2):
+    """Fastest reviewers not yet asked (median answer within ~4h). Same rule as the board's "try" line. -> [(name, hours)]"""
+    asked = {short(x) for x in requested or []}
+    return [(short(r["who"]), r["median_h"]) for r in radar if short(r["who"]) not in asked and r["median_h"] <= 4][:limit]
+
+
+def total_wait_h(entry, now_ms):
+    """Hours with reviewers right now, since they were first asked (the board's number). None if the PR isn't with reviewers."""
+    segs = sorted((entry or {}).get("segments") or [], key=lambda s: s[1])
+    return (now_ms - segs[-1][1]) / 3600e3 if segs and segs[-1][0] == "reviewers" and now_ms - segs[-1][2] <= 5 * 60e3 else None
+
+
+def fmt_h(h):
+    return "%dd %dh" % divmod(int(h), 24) if h >= 24 else "%dh" % h
+
+
 def decide(p, lane, waited):
     """Pure. p = PR dict (board fields + failing list); lane A/B/C; waited = working days since review was asked. -> [(action, why)]"""
     if p["state"] != "OPEN":
@@ -76,10 +98,14 @@ def decide(p, lane, waited):
         if waited >= 3:
             acts.append(("PING: reviewer stuck %.1f working days" % waited, "pick another reviewer or ask in channel"))
         elif waited >= 2:
-            fmt = lambda xs: ", ".join("%s (owns %d/%d files)" % x for x in xs) or "none"
-            asked = [x for x in p.get("suggest") or [] if x[0] in p.get("requested", [])]
-            new = [x for x in p.get("suggest") or [] if x[0] not in p.get("requested", [])]
-            acts.append(("draft nudge + who else could review", "waited %.1f working days; nudge owners already asked: %s; ask next: %s" % (waited, fmt(asked), fmt(new))))
+            asked_set = {short(x) for x in p.get("requested", [])}
+            fmt = lambda xs: ", ".join("%s (owns %d/%d files)" % (short(w), k, t) for w, k, t in xs) or "none"
+            owners_asked = [x for x in p.get("suggest") or [] if short(x[0]) in asked_set]
+            owners_new = [x for x in p.get("suggest") or [] if short(x[0]) not in asked_set]
+            fast = ", ".join("%s %s" % (w, fmt_h(h)) for w, h in p.get("try") or []) or "none"
+            total = fmt_h(p["total_h"]) + " in all" if p.get("total_h") is not None else "total unknown"
+            acts.append(("draft nudge + who else could review", "waited %.1f working days since last push, %s; nudge owners already asked: %s; ask owners next: %s; fastest to try: %s"
+                         % (waited, total, fmt(owners_asked), fmt(owners_new), fast)))
         elif waited >= 1:
             acts.append(("draft nudge", "waited %.1f working days" % waited))
     return acts or [("nothing", "all quiet")]
@@ -144,11 +170,16 @@ def main(argv=None):
     for r in rows:
         by_repo.setdefault(r["repo_path"], []).append(r["pr"])
     ex = {rp: extras(rp, prs) for rp, prs in by_repo.items()}
+    evs = E.read_all()
+    band = timeband.bands(evs, now, 14)
+    radar = timeband.radar(evs, now)
     print("DRY RUN: nothing below was done.\n")
     story, snap = [], []
     for r in rows:
         p = {"mergeable": None, "mergeState": None, "threads": {"human": 0, "bot": 0}, **r["pr"], **ex.get(r["repo_path"], {}).get(r["pr"]["number"], {})}
         lane = lane_of(r["path"])
+        p["total_h"] = total_wait_h(band.get(r["jira"] or ""), int(now.timestamp() * 1000))
+        p["try"] = try_instead(p.get("requested"), radar)
         since = p.get("since")
         waited = working_days(datetime.fromisoformat(since.replace("Z", "+00:00")), now) if since else None
         acts = decide(p, lane, waited)
