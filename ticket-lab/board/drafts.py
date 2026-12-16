@@ -74,7 +74,7 @@ def save_draft(number, pkt, result):
     os.makedirs(os.path.dirname(p), exist_ok=True)
     with open(p, "w") as fh:
         json.dump({"pr": number, "thread": pkt["id"], "path": pkt["path"], "line": pkt["line"], "kind": pkt["kind"], "severity": pkt["severity"],
-                   "by": pkt["by"], "comment": pkt["body"][:600], "status": "drafted", **r}, fh, indent=1)
+                   "by": pkt["by"], "comment": pkt["body"][:600], "status": "drafted", **r}, fh)
     return p
 
 
@@ -106,7 +106,7 @@ def refresh(number, pkts):
         if s != d["status"]:
             d["status"] = s
             with open(draft_path(number, d["thread"]), "w") as fh:
-                json.dump(d, fh, indent=1)
+                json.dump(d, fh)  # one line per file: the board reads them line by line
         if s == "drafted":
             waiting.append(d)
     return waiting
