@@ -20,6 +20,37 @@ def working_days(start, end):
     return n
 
 
+def owners_of(path, rules):
+    """Last matching CODEOWNERS rule wins. rules = [(prefix, [logins])]. ponytail: directory prefixes and exact paths only, no globs (this repo has none)."""
+    hit = []
+    for pre, who in rules:
+        if path == pre.strip("/") or (pre.endswith("/") and path.startswith(pre.lstrip("/"))):
+            hit = who
+    return hit
+
+
+def parse_codeowners(text):
+    rules = []
+    for ln in text.splitlines():
+        parts = ln.split()
+        if parts and not parts[0].startswith("#"):
+            rules.append((parts[0], [w.lstrip("@").lower() for w in parts[1:]]))
+    return rules
+
+
+def suggest(files, rules, author, reviewed, n=3):
+    """Top n owners by how many changed files they own, minus the author and anyone who already reviewed. -> [(login, owned, total)]"""
+    skip = {(author or "").lower(), *(r.lower() for r in reviewed)}
+    count, rank = {}, {}
+    for fl in files:
+        for i, w in enumerate(owners_of(fl, rules)):
+            if w not in skip:
+                count[w] = count.get(w, 0) + 1
+                rank[w] = min(rank.get(w, i), i)  # earlier in the list = more commits
+    top = sorted(count, key=lambda w: (-count[w], rank[w], w))[:n]
+    return [(w, count[w], len(files)) for w in top]
+
+
 def decide(p, lane, waited):
     """Pure. p = PR dict (board fields + failing list); lane A/B/C; waited = working days since review was asked. -> [(action, why)]"""
     if p["state"] != "OPEN":
@@ -45,7 +76,10 @@ def decide(p, lane, waited):
         if waited >= 3:
             acts.append(("PING: reviewer stuck %.1f working days" % waited, "pick another reviewer or ask in channel"))
         elif waited >= 2:
-            acts.append(("draft nudge + who else could review", "waited %.1f working days" % waited))
+            fmt = lambda xs: ", ".join("%s (owns %d/%d files)" % x for x in xs) or "none"
+            asked = [x for x in p.get("suggest") or [] if x[0] in p.get("requested", [])]
+            new = [x for x in p.get("suggest") or [] if x[0] not in p.get("requested", [])]
+            acts.append(("draft nudge + who else could review", "waited %.1f working days; nudge owners already asked: %s; ask next: %s" % (waited, fmt(asked), fmt(new))))
         elif waited >= 1:
             acts.append(("draft nudge", "waited %.1f working days" % waited))
     return acts or [("nothing", "all quiet")]
@@ -53,6 +87,7 @@ def decide(p, lane, waited):
 
 EXTRA = ("timelineItems(last:20,itemTypes:[REVIEW_REQUESTED_EVENT,READY_FOR_REVIEW_EVENT,HEAD_REF_FORCE_PUSHED_EVENT,PULL_REQUEST_COMMIT]){nodes{__typename "
          "... on ReviewRequestedEvent{createdAt} ... on ReadyForReviewEvent{createdAt} ... on HeadRefForcePushedEvent{createdAt} ... on PullRequestCommit{commit{committedDate}}}} "
+         "author{login} files(first:100){nodes{path}} reviews(first:50){nodes{author{login}}} "
          "commits(last:1){nodes{commit{statusCheckRollup{contexts(first:100){nodes{__typename "
          "... on CheckRun{name conclusion} ... on StatusContext{context state}}}}}}}")
 
@@ -72,6 +107,11 @@ def extras(repo, prs):
     rc, out = board.run(["gh", "api", "graphql", "-f", "query=" + q], cwd=repo, timeout=60)
     res = {}
     try:
+        with open(os.path.join(repo, ".github", "CODEOWNERS")) as fh:
+            rules = parse_codeowners(fh.read())
+    except OSError:
+        rules = []
+    try:
         node = json.loads(out)["data"]["repository"]
     except (ValueError, KeyError, TypeError):
         return res
@@ -80,7 +120,10 @@ def extras(repo, prs):
         cm = ((n.get("commits") or {}).get("nodes") or [{}])[0] or {}
         ctx = (((cm.get("commit") or {}).get("statusCheckRollup") or {}).get("contexts") or {}).get("nodes") or []
         failing = [c.get("name") or c.get("context") for c in ctx if (c.get("conclusion") or c.get("state")) in BAD]
-        res[p["number"]] = {"since": since_of((n.get("timelineItems") or {}).get("nodes") or []), "failing": failing}
+        files = [x["path"] for x in (n.get("files") or {}).get("nodes") or []]
+        reviewed = {((x or {}).get("author") or {}).get("login") or "" for x in (n.get("reviews") or {}).get("nodes") or []}
+        res[p["number"]] = {"since": since_of((n.get("timelineItems") or {}).get("nodes") or []), "failing": failing,
+                            "suggest": suggest(files, rules, (n.get("author") or {}).get("login"), reviewed - {""})}
     return res
 
 

@@ -37,5 +37,15 @@ class T(unittest.TestCase):
         self.assertEqual(b.since_of(n), "2026-12-14T20:54:07Z")
         self.assertIsNone(b.since_of([]))
 
+    def test_suggest(self):
+        rules = b.parse_codeowners("# c\n/libs/ @me @amy @bo @cy\n/libs/ui/ @me @bo @dee\n")
+        s = b.suggest(["libs/ui/a.ts", "libs/ui/b.ts", "libs/x.ts"], rules, "me", {"Amy"})
+        self.assertEqual(s, [("bo", 3, 3), ("dee", 2, 3), ("cy", 1, 3)])  # last rule wins for ui/; author and reviewer dropped
+
+    def test_who_else_splits_asked(self):
+        p = pr(suggest=[("amy", 3, 3), ("bo", 1, 3)], requested=["amy"])
+        why = b.decide(p, "B", 2.5)[0][1]
+        self.assertIn("already asked: amy", why); self.assertIn("ask next: bo", why)
+
 if __name__ == "__main__":
     unittest.main()
