@@ -32,5 +32,10 @@ class T(unittest.TestCase):
         fri = datetime(2026, 12, 11, 12, tzinfo=timezone.utc); mon = datetime(2026, 12, 14, 12, tzinfo=timezone.utc)
         self.assertAlmostEqual(b.working_days(fri, mon), 0.5 + 0.5, places=2)
 
+    def test_push_restarts_wait(self):
+        n = [{"createdAt": "2026-12-14T15:42:19Z"}, {"commit": {"committedDate": "2026-12-14T20:51:19Z"}}, {"createdAt": "2026-12-14T20:54:07Z"}]
+        self.assertEqual(b.since_of(n), "2026-12-14T20:54:07Z")
+        self.assertIsNone(b.since_of([]))
+
 if __name__ == "__main__":
     unittest.main()

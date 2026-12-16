@@ -51,10 +51,17 @@ def decide(p, lane, waited):
     return acts or [("nothing", "all quiet")]
 
 
-EXTRA = ("timelineItems(last:20,itemTypes:[REVIEW_REQUESTED_EVENT,READY_FOR_REVIEW_EVENT]){nodes{__typename "
-         "... on ReviewRequestedEvent{createdAt} ... on ReadyForReviewEvent{createdAt}}} "
+EXTRA = ("timelineItems(last:20,itemTypes:[REVIEW_REQUESTED_EVENT,READY_FOR_REVIEW_EVENT,HEAD_REF_FORCE_PUSHED_EVENT,PULL_REQUEST_COMMIT]){nodes{__typename "
+         "... on ReviewRequestedEvent{createdAt} ... on ReadyForReviewEvent{createdAt} ... on HeadRefForcePushedEvent{createdAt} ... on PullRequestCommit{commit{committedDate}}}} "
          "commits(last:1){nodes{commit{statusCheckRollup{contexts(first:100){nodes{__typename "
          "... on CheckRun{name conclusion} ... on StatusContext{context state}}}}}}}")
+
+
+def since_of(nodes):
+    """When the reviewers' wait started: the latest review request, ready, push or new commit. A push can reset a review in flight."""
+    ts = [x.get("createdAt") or (x.get("commit") or {}).get("committedDate") for x in nodes]
+    ts = [x for x in ts if x]
+    return max(ts) if ts else None  # ponytail: a commit dated before the request can't win; ISO strings sort
 
 
 def extras(repo, prs):
@@ -70,11 +77,10 @@ def extras(repo, prs):
         return res
     for p in prs:
         n = node.get("p%d" % p["number"]) or {}
-        ts = [x["createdAt"] for x in (n.get("timelineItems") or {}).get("nodes") or [] if x.get("createdAt")]
         cm = ((n.get("commits") or {}).get("nodes") or [{}])[0] or {}
         ctx = (((cm.get("commit") or {}).get("statusCheckRollup") or {}).get("contexts") or {}).get("nodes") or []
         failing = [c.get("name") or c.get("context") for c in ctx if (c.get("conclusion") or c.get("state")) in BAD]
-        res[p["number"]] = {"since": max(ts) if ts else None, "failing": failing}
+        res[p["number"]] = {"since": since_of((n.get("timelineItems") or {}).get("nodes") or []), "failing": failing}
     return res
 
 
