@@ -24,7 +24,7 @@ const RULES = [
   [/E2E_LOGIN_PASSWORD|password is missing|invalid_grant|Wrong email or password/i, "test-account login failed: run ./localenv_generator.sh in the main checkout"],
   [/Executable doesn't exist|npx playwright install/i, "playwright browser missing: run npx playwright install chromium"],
   [/ECONNREFUSED[^\n]*:3000|net::ERR_CONNECTION_REFUSED/i, "app not reachable on :3000"],
-  [/rbctl|kubectl[^\n]*(Unauthorized|expired|login)|Unable to connect to the server/i, "cluster session missing or expired: rbctl login --env nonprod"],
+  [/rbctl|kubectl[^\n]*(Unauthorized|expired|login)|Unable to connect to the server|No valid id-token|cannot refresh without refresh-token/i, "cluster session missing or expired: rbctl login --env nonprod"],
 ];
 export const classify = (text) => RULES.find(([re]) => re.test(text ?? ""))?.[1] ?? null;
 

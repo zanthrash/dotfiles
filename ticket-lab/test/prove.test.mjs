@@ -35,6 +35,7 @@ test("summary: proven only when every route is ok; server started alone is never
 test("known failures get an actionable reason", () => {
   assert.match(classify("Error: E2E_LOGIN_PASSWORD is missing"), /localenv_generator/);
   assert.match(classify("kubectl: Unable to connect to the server"), /rbctl login/);
+  assert.match(classify("memcache.go err=No valid id-token, and cannot refresh without refresh-token"), /rbctl login/);
   assert.equal(classify("something else"), null);
 });
 
