@@ -70,6 +70,8 @@ Read the repo profile `~/.config/ticket-lab/repos/<repo folder>.md` if it exists
 
 **A failing check is not real until it reproduces.** Rerun it once with the cache and daemon cleared (nx: `nx reset`, then `--skip-nx-cache`) under the node version in the repo's `engines` (`fnm use`). If Nx prints "flaky task", the first result was state, not code: ignore it. Only a failure that reproduces goes to the user.
 
+**One test run at a time.** Several agents share this machine: run checks in the foreground, never start a second `nx`/`vitest` run while one is going, never leave one behind (a hung run: kill it and its workers, then rerun once). Keep `VITEST_MAX_WORKERS` as set; do not raise it. Before you finish or stop, check `pgrep -fl "node (vitest"` for your own worktree.
+
 **Baseline first:** before editing, run the repo checks once and note failures in the ticket file. Only failures that are new count against your change. When the baseline already fails, run the same check on the default branch (`git stash`-free: use `git worktree add` on `origin/<default>` in the scratchpad, remove it after). Default clean but this branch fails: the branch carries commits it should not (a stacked or leaked base). Stop, say which commits, and ask; do not burn rounds on it.
 
 Repeat, at most 3 rounds:
