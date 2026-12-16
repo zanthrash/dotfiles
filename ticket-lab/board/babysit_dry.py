@@ -136,6 +136,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--roots", default=os.environ.get("BOARD_ROOTS", "~/work,~/play,~/spike"))
     ap.add_argument("--now")
+    ap.add_argument("--save", action="store_true", help="write the morning-story snapshot the board reads")
     a = ap.parse_args(argv)
     now = datetime.fromisoformat(a.now.replace("Z", "+00:00")) if a.now else datetime.now(timezone.utc)
     rows = [r for r in board.collect(a.roots.split(",")) if r["pr"] and r["pr"]["state"] == "OPEN"]
@@ -144,7 +145,7 @@ def main(argv=None):
         by_repo.setdefault(r["repo_path"], []).append(r["pr"])
     ex = {rp: extras(rp, prs) for rp, prs in by_repo.items()}
     print("DRY RUN: nothing below was done.\n")
-    story = []
+    story, snap = [], []
     for r in rows:
         p = {"mergeable": None, "mergeState": None, "threads": {"human": 0, "bot": 0}, **r["pr"], **ex.get(r["repo_path"], {}).get(r["pr"]["number"], {})}
         lane = lane_of(r["path"])
@@ -155,10 +156,25 @@ def main(argv=None):
         for act, why in acts:
             print("   would: %s  (%s)" % (act, why))
         story.append((p["number"], r["jira"] or r["branch"], acts))
+        snap.append(snapshot_item(p, r["jira"] or r["branch"], lane, acts))
     print("\n--- morning story (mock) ---")
     for n, k, acts in story:
         quiet = acts == [("nothing", "all quiet")]
         print("%s #%s: %s" % (k, n, "all quiet overnight" if quiet else "; ".join(x for x, _ in acts)))
+
+    if a.save:
+        d = os.environ.get("TICKET_LAB_BABYSIT") or os.path.expanduser("~/.local/share/ticket-lab/babysit")
+        os.makedirs(d, exist_ok=True)
+        with open(os.path.join(d, "story.json"), "w") as fh:  # ponytail: latest snapshot only, overwritten; keep history once real actions run
+            json.dump({"at": now.strftime("%Y-%m-%dT%H:%M:%SZ"), "dry": True, "prs": snap}, fh, indent=1)
+        print("\nsaved story.json")
+
+
+def snapshot_item(p, key, lane, acts):
+    """One PR's story entry for the board. ping = needs you (the board turns it red)."""
+    quiet = acts == [("nothing", "all quiet")]
+    return {"id": key, "number": p["number"], "url": p.get("url"), "lane": lane, "quiet": quiet,
+            "acts": [{"act": x, "why": y, "ping": x.startswith("PING")} for x, y in acts if not quiet]}
 
 
 if __name__ == "__main__":

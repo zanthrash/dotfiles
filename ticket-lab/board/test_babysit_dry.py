@@ -47,5 +47,10 @@ class T(unittest.TestCase):
         why = b.decide(p, "B", 2.5)[0][1]
         self.assertIn("already asked: amy", why); self.assertIn("ask next: bo", why)
 
+    def test_snapshot(self):
+        s = b.snapshot_item({"number": 7, "url": "u"}, "A-1", "B", [("PING: x", "y"), ("draft nudge", "z")])
+        self.assertEqual([a["ping"] for a in s["acts"]], [True, False])
+        self.assertTrue(b.snapshot_item({"number": 7}, "A-1", "B", [("nothing", "all quiet")])["quiet"])
+
 if __name__ == "__main__":
     unittest.main()

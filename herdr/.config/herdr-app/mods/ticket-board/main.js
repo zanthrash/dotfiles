@@ -9,7 +9,7 @@ import {
   buildRows, attentionCount, repoChips, pickRepo, filterRepo, prLabel, actionsFor, agoLabel, ageLabel,
   withSections, subtitle, changeLabel, removeBlocker, localOnlyCommits, cleanupChoice, submitTarget, SUBMIT_KEYS, answerKeys, answerFor, badgeCounts, detailLines, cardView, cl, CONFIRM_STYLE, readable, keyCommand, moveSel, cycleRepo, ticketSlug, baseFor, parseCleanup,
 } from "./logic.js";
-import { kickoffView, morningView } from "./night.js";
+import { kickoffView, morningView, storyView } from "./night.js";
 import { dur, waitingHours, stuckList, whoToAsk, nudgeText, fastest } from "./actions.js";
 import { shortTitle, isNoise, withLifecycleRank, stageOf, needOf, holderOf, autoOf, metro, stageDetail, METRO, METRO_LABEL } from "./lifecycle.js";
 
@@ -164,12 +164,14 @@ export default class TicketBoard extends View {
   // The overnight views. Read-only: a preview of tonight's kickoff (bin/conductor kickoff --dry-run --json) and the last run's summary. Nothing is started from here.
   openNight(kind, cx) {
     if (this.night?.kind === kind) { this.night = null; return; }
-    this.night = { kind, loading: true, data: null, err: null };
+    this.night = { kind, loading: true, data: null, err: null, story: null };
     cx.spawn(async (cx) => {
       try {
         const out = json(await sh(kind === "kickoff" ? '"$1/bin/conductor" kickoff --dry-run --json' : '"$1/bin/conductor" summary --json', LAB));
         if (!out) throw new Error("bin/conductor gave no JSON (run ticket-lab/bin/doctor)");
-        if (this.night?.kind === kind) this.night = { kind, loading: false, data: out, err: null };
+        // the babysitter's last snapshot (babysit_dry.py --save); missing file is fine
+        const story = kind === "morning" ? json(await sh('cat "${TICKET_LAB_BABYSIT:-$HOME/.local/share/ticket-lab/babysit}/story.json" 2>/dev/null', LAB).catch(() => "")) : null;
+        if (this.night?.kind === kind) this.night = { kind, loading: false, data: out, err: null, story };
       } catch (e) { if (this.night?.kind === kind) this.night = { kind, loading: false, data: null, err: String(e?.message ?? e) }; }
       cx.notify();
     });
@@ -671,6 +673,16 @@ export default class TicketBoard extends View {
           body.push(headOf("OVERNIGHT RUN  ·  " + v.when, v.items.some((i) => i.bad) ? "bad" : "good", v.items.length));
           body.push(...v.items.map((i) => card([h_flex().gap(10).items_center().child(div().flex_none().text_size(FONT.body + 2).font_semibold().text_color(t.foreground).child(i.id)).when(i.bad, (e) => e.child(pillOf("needs you", tone.bad, true))),
             div().text_size(FONT.body).text_color(t.dim).child(i.state)], i.bad ? tone.bad : t.border)));
+        }
+        const sv = storyView(n.story, Date.now());
+        body.push(headOf("BABYSITTER" + (sv.empty ? "" : (sv.dry ? "  ·  DRY RUN, nothing was done  ·  " : "  ·  ") + sv.when), sv.items.some((i) => i.acts.some((a) => a.ping)) ? "bad" : "good", sv.items.length));
+        if (sv.empty) body.push(card([div().text_size(FONT.body).text_color(t.dim).child("No babysitter snapshot yet. In a terminal: python3 ticket-lab/board/babysit_dry.py --save")]));
+        else {
+          if (sv.stale) body.push(div().text_size(FONT.sub).text_color(tone.warn).child("Old snapshot. Run babysit_dry.py --save again."));
+          body.push(...sv.items.map((i) => card([
+            h_flex().gap(10).items_center().child(div().flex_none().text_size(FONT.body + 2).font_semibold().text_color(t.foreground).child(i.id + "  #" + i.number)).child(pillOf("lane " + i.lane, t.dim, false)).when(i.acts.some((a) => a.ping), (e) => e.child(pillOf("needs you", tone.bad, true))),
+            ...i.acts.map((a) => div().text_size(FONT.body).text_color(a.ping ? t.foreground : t.dim).child((a.ping ? "" : "would: ") + a.act + "  (" + a.why + ")"))], i.acts.some((a) => a.ping) ? tone.bad : t.border)));
+          if (sv.quiet.length) body.push(div().px(4).text_size(FONT.sub).text_color(t.dim).child("All quiet: " + sv.quiet.join(", ")));
         }
       }
       return v_flex().id("night").flex_1().min_w(0).min_h(0).h_full().gap(12).overflow_y_scrollbar()
