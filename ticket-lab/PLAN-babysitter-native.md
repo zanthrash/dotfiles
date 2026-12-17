@@ -35,6 +35,16 @@ Goal: answer AND address review comments from the board row. No github.com copy/
 - Threads load with the board on their own; no M key.
 - While a row's threads are still loading, its review metro bubble pulses (subtle). No spinner, no text.
 
+## One-shot (agreed 2026-12-17, replaces per-item y for /babysit)
+- `b` starts `/babysit <PR>` in the PR's babysit tab: one loop like /steward, every ~5 min until merged. Conflicts, CI, threads.
+- Posts and pushes on its own only in lane A/B with every /submit gate green. Lane C, gate fail, design/opinion push-back, hard conflict, unsure -> board card, stop.
+- Auto push-back only for stale (RAN proof), question, environmental. Opinion -> card.
+- CI logs: `bin/ci-log` with CIRCLECI_TOKEN env (never ~/.circleci/cli.yml); no token -> reproduce locally.
+- Conflicts: merge origin/<base> into the branch (trivial only, never for BEHIND), plain push. No rebase, no force: auto mode blocks force push.
+- Fixes in the PR's own worktree (must be clean). No ~/.cache fix worktree, no sweeper timer.
+- `bin/reply --commit <sha>` unlocks a true miss only when the sha is on GitHub; adds the commit link.
+- First runs are `dry` (one pass, nothing pushed or posted) until the user says go.
+
 ## Order
 1. Throwaway mock in the mod (fake data: 1 PR, 3 threads, approve panel, keys). User eyeballs in Herdr.
 2. Real build after mock feedback.

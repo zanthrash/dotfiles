@@ -14,6 +14,9 @@ class T(unittest.TestCase):
         self.assertIn("no drafted", R.refuse(LIVE, None))
         self.assertIn("no drafted", R.refuse(LIVE, {**DRAFT, "reply": " "}))
         self.assertIn("locked", R.refuse(LIVE, {**DRAFT, "class": "true_miss"}))
+        self.assertIsNone(R.refuse(LIVE, {**DRAFT, "class": "true_miss"}, fix_live=True))  # pushed fix unlocks it
+    def test_commit_must_be_a_sha(self):
+        self.assertEqual(R.main(["/x", "1", "T", "--commit", "main; rm"]), 2)
     def test_log_appends_one_line_per_action(self):
         R.log_action({"pr": 1, "act": "reply"}); R.log_action({"pr": 2, "act": "reply"})
         lines = open(os.path.join(os.environ["TICKET_LAB_BABYSIT"], "actions.jsonl")).read().splitlines()
