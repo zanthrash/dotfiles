@@ -38,10 +38,16 @@ export function whoToAsk(requested, radar, limit = 2) {
   };
 }
 
-// A short, polite message for the PR, to copy. Names the first person asked, else the fastest reviewer, else the team.
-export function nudgeText(row, radar, hours) {
-  const to = short((row.pr?.requested ?? []).find((n) => !String(n).includes("-")) ?? radar?.[0]?.who ?? "team");
-  return `Hi ${to}, ${row.pr?.title ? row.pr.title + " " : ""}(PR #${row.pr?.number}) has been waiting about ${dur(hours)} for review. Could you take a look when you get a chance? Thanks!`;
+// A short, polite Slack message for the PR, to copy. No name in it (you pick who gets it, see nudgeTo); always the PR link.
+export function nudgeText(row, hours) {
+  const pr = row.pr ?? {}, link = pr.url ?? "PR #" + pr.number;
+  return `Hi! ${pr.title ? '"' + pr.title + '" ' : ""}has been waiting about ${dur(hours)} for review: ${link} . Could you take a look when you get a chance? Thanks!`;
+}
+
+// Who to send the nudge to: the person asked on the PR who reviews fastest, else the first person asked, else the fastest reviewer. Team slugs are skipped.
+export function nudgeTo(row, radar) {
+  const asked = (row.pr?.requested ?? []).filter((n) => !String(n).includes("-")).map(short), fast = (radar ?? []).map((r) => short(r.who));
+  return fast.find((f) => asked.includes(f)) ?? asked[0] ?? fast[0] ?? null;
 }
 
 // Reviewers worth showing: the fastest few. Never someone with fewer than 2 reviews (one slow review is not a pattern).

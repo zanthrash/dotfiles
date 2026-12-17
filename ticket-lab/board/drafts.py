@@ -1,5 +1,7 @@
 """drafts: the babysitter's review-thread drafts. Read-only toward GitHub: it fetches threads and stores drafted replies on disk. It never posts, resolves, or pushes.
 Flow: fetch_threads -> packet() per thread -> a read-only classifier worker returns {class, reason, fix_plan, reply} -> save_draft() -> board shows DRAFT -> refresh() marks answered when your reply lands.
+CLI (used by the /babysit skill): drafts.py pending <repo> <pr>   -> JSON list of open threads you have not answered and that have no draft
+                                   drafts.py save <repo> <pr> <thread id> < result.json   -> validates and stores one draft
 """
 import json, os, re, subprocess, sys
 
@@ -97,6 +99,68 @@ def status_of(draft, pkt):
     return "answered" if pkt["answered"] else "drafted"
 
 
+def thread_state(pkt, draft):
+    """What the board shows for one thread. None = resolved (hidden). Pure: the board never rewrites draft files.
+    new = no draft yet; needs-fix = a true miss (its reply waits for the fix); drafted = a reply is ready; answered = you replied."""
+    if pkt["resolved"]:
+        return None
+    if pkt["answered"]:
+        return "answered"
+    if not draft:
+        return "new"
+    return "needs-fix" if draft.get("class") == "true_miss" else "drafted"
+
+
+def thread_list(number, nodes, viewer):
+    """The board's GraphQL thread nodes (first comment in full, reply authors in 'rest') -> one entry per open thread, joined to stored drafts by thread id."""
+    by = {d.get("thread"): d for d in load_drafts(number)}
+    out = []
+    for n in nodes:
+        first = (n.get("comments") or {}).get("nodes") or []
+        p = packet({**n, "comments": {"nodes": first[:1] + ((n.get("rest") or {}).get("nodes") or [])[1:]}}, viewer)
+        d = by.get(p["id"]) or {}
+        s = thread_state(p, d or None)
+        if s:
+            out.append({"id": p["id"], "path": p["path"], "line": p["line"], "by": p["by"], "kind": p["kind"], "severity": p["severity"], "outdated": p["outdated"],
+                        "url": (first[0] if first else {}).get("url"), "comment": p["body"][:600], "state": s,
+                        "cls": (d.get("class") or "").replace("_", " ") or None, "reply": d.get("reply")})
+    return out
+
+
+def pr_author(repo, number):
+    """Answered means the PR's author replied, whichever gh account is active."""
+    rc, out = board.run(["gh", "pr", "view", str(number), "--json", "author", "-q", ".author.login"], cwd=repo, timeout=40)
+    return out.strip() if rc == 0 else ""
+
+
+def pending(pkts, drafts):
+    """Threads the babysitter still has to draft: open, not answered by you, no stored draft."""
+    have = {d.get("thread") for d in drafts}
+    return [p for p in pkts if not p["resolved"] and not p["answered"] and p["id"] not in have]
+
+
+def main(argv=None):
+    a = argv if argv is not None else sys.argv[1:]
+    if len(a) == 3 and a[0] == "pending":
+        repo, n = a[1], int(a[2])
+        print(json.dumps(pending(fetch_threads(repo, n, pr_author(repo, n)), load_drafts(n)), indent=1))
+        return 0
+    if len(a) == 4 and a[0] == "save":
+        repo, n, tid = a[1], int(a[2]), a[3]
+        pkt = next((p for p in fetch_threads(repo, n, pr_author(repo, n)) if p["id"] == tid), None)
+        if pkt is None:
+            print("drafts: no open thread " + tid, file=sys.stderr)
+            return 1
+        try:
+            print(save_draft(n, pkt, json.loads(sys.stdin.read())))
+        except ValueError as e:
+            print("drafts: refused: " + str(e), file=sys.stderr)
+            return 1
+        return 0
+    print("usage: drafts.py pending <repo> <pr> | save <repo> <pr> <thread id> < result.json", file=sys.stderr)
+    return 2
+
+
 def refresh(number, pkts):
     """Re-stamp each stored draft from the live threads. -> the drafts still waiting for you."""
     by = {p["id"]: p for p in pkts}
@@ -110,3 +174,7 @@ def refresh(number, pkts):
         if s == "drafted":
             waiting.append(d)
     return waiting
+
+
+if __name__ == "__main__":
+    sys.exit(main())

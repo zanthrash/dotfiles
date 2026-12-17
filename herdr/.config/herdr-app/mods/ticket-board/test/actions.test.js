@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { dur, waitingHours, stuckList, whoToAsk, nudgeText, fastest } from "../actions.js";
+import { dur, waitingHours, stuckList, whoToAsk, nudgeText, nudgeTo, fastest } from "../actions.js";
 
 const H = 3600e3, NOW = 1000 * H;
 const pr = (o = {}) => ({ number: 7, state: "OPEN", isDraft: false, title: "move x", requested: ["arashidian_rba", "frontend-team"], ...o });
@@ -33,10 +33,17 @@ test("whoToAsk: shows who is already asked, and the fastest people who are not",
   assert.deepEqual(w.askInstead.map((x) => x.who), ["fast"]);   // ok (5h) and slow (38h) are not suggested
 });
 
-test("nudgeText: addresses the first person asked (not a team slug), else the fastest reviewer", () => {
-  assert.match(nudgeText(row("A-1"), [], 76), /^Hi arashidian, move x \(PR #7\) has been waiting about 3d 4h/);
-  assert.match(nudgeText({ pr: pr({ requested: ["frontend-team"], title: "" }) }, [{ who: "fast_rba" }], 5), /^Hi fast, \(PR #7\)/);
-  assert.match(nudgeText({ pr: pr({ requested: [] }) }, [], 5), /^Hi team,/);
+test("nudgeText: no name in the body, always a link; nudgeTo picks the fastest person asked, else first asked, else fastest", () => {
+  const p = { pr: pr({ requested: ["slow_rba", "quick_rba", "frontend-team"], url: "https://github.com/o/r/pull/7" }) };
+  const radar = [{ who: "quick_rba" }, { who: "slow_rba" }];
+  const text = nudgeText(p, 76);
+  assert.match(text, /^Hi! .*waiting about 3d 4h for review: https:\/\/github\.com\/o\/r\/pull\/7 /);
+  assert.doesNotMatch(text, /quick|slow/);
+  assert.match(nudgeText({ pr: pr({ title: "", url: undefined }) }, 5), /PR #7/);
+  assert.equal(nudgeTo(p, radar), "quick");
+  assert.equal(nudgeTo(p, []), "slow");
+  assert.equal(nudgeTo({ pr: pr({ requested: ["frontend-team"] }) }, [{ who: "fast_rba" }]), "fast");
+  assert.equal(nudgeTo({ pr: pr({ requested: [] }) }, []), null);
 });
 
 test("fastest: needs 2+ reviews and trims the login suffix", () => {

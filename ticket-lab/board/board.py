@@ -241,15 +241,16 @@ def with_checks(repo, pr):
 
 
 BOT_HINTS = ("bot", "unblocked", "copilot", "qlty", "snyk", "sonar")
-GQL_PR = ("reviewDecision mergeable mergeStateStatus "
+GQL_PR = ("number author{login} reviewDecision mergeable mergeStateStatus "
           "commits(last:1){nodes{commit{statusCheckRollup{state}}}} "
-          "reviewThreads(first:100){nodes{isResolved comments(first:1){nodes{author{login __typename}}}}} "
+          "reviewThreads(first:100){nodes{id isResolved isOutdated path line comments(first:1){nodes{author{login __typename} body url}} rest:comments(first:20){nodes{author{login}}}}} "
           "reviewRequests(first:30){nodes{requestedReviewer{... on User{login} ... on Team{slug}}}}")
 CHECKS_OF = {"SUCCESS": "PASSING", "FAILURE": "FAILING", "ERROR": "FAILING", "PENDING": "PENDING", "EXPECTED": "PENDING"}
 
 
-def details_from_graphql(node):
-    """One PR's GraphQL node -> the fields the board needs: review, checks, mergeable, mergeState, unresolved threads split human vs bot."""
+def details_from_graphql(node, viewer=""):
+    """One PR's GraphQL node -> the fields the board needs: review, checks, mergeable, mergeState, unresolved threads split human vs bot,
+    and threadList (each open thread with its babysitter state; only when the node has its number)."""
     commits = (node.get("commits") or {}).get("nodes") or []
     rollup = ((commits[0] or {}).get("commit") or {}).get("statusCheckRollup") if commits else None
     human = bot = 0
@@ -264,7 +265,13 @@ def details_from_graphql(node):
             human += 1
     return {"review": node.get("reviewDecision") or "", "checks": CHECKS_OF.get(rollup["state"], "NONE") if rollup else "NONE",
             "mergeable": node.get("mergeable"), "mergeState": node.get("mergeStateStatus"), "threads": {"human": human, "bot": bot},
-            "requested": [r.get("login") or r.get("slug") for r in ((x or {}).get("requestedReviewer") or {} for x in (node.get("reviewRequests") or {}).get("nodes") or []) if r.get("login") or r.get("slug")]}
+            "requested": [r.get("login") or r.get("slug") for r in ((x or {}).get("requestedReviewer") or {} for x in (node.get("reviewRequests") or {}).get("nodes") or []) if r.get("login") or r.get("slug")],
+            **({"threadList": _drafts().thread_list(node["number"], (node.get("reviewThreads") or {}).get("nodes") or [], (node.get("author") or {}).get("login") or viewer)} if node.get("number") else {})}
+
+
+def _drafts():
+    import drafts  # late: drafts imports board
+    return drafts
 
 
 def open_details(repo, prs):
@@ -272,12 +279,13 @@ def open_details(repo, prs):
     m = re.match(r"https://github\.com/([^/]+)/([^/]+)/pull/", prs[0]["url"]) if prs else None
     if not m:
         return {}
-    q = "query{repository(owner:%s,name:%s){%s}}" % (json.dumps(m.group(1)), json.dumps(m.group(2)),
+    q = "query{viewer{login} repository(owner:%s,name:%s){%s}}" % (json.dumps(m.group(1)), json.dumps(m.group(2)),
                                                      " ".join("p%d:pullRequest(number:%d){%s}" % (p["number"], p["number"], GQL_PR) for p in prs))
     rc, out = run(["gh", "api", "graphql", "-f", "query=" + q], cwd=repo, timeout=60)
     try:
-        repo_node = json.loads(out)["data"]["repository"]
-        return {p["number"]: details_from_graphql(repo_node["p%d" % p["number"]]) for p in prs if repo_node.get("p%d" % p["number"])}
+        data = json.loads(out)["data"]
+        repo_node, viewer = data["repository"], ((data.get("viewer") or {}).get("login") or "")
+        return {p["number"]: details_from_graphql(repo_node["p%d" % p["number"]], viewer) for p in prs if repo_node.get("p%d" % p["number"])}
     except (ValueError, KeyError, TypeError):
         return {}
 
@@ -332,7 +340,7 @@ def collect(roots, want_pr=True, show_all=False):
             if f["pr"] is None and (f["ahead"] > 0 or f["dirty"]):
                 f["pr"] = pr_for(repo, f["branch"])
             if f["pr"] and f["pr"]["state"] == "OPEN":
-                d = details.get(repo, {}).get(f["pr"]["number"])
+                d = details.get(repo, {}).get(f["pr"]["number"]) or open_details(repo, [f["pr"]]).get(f["pr"]["number"])  # found by branch name, outside the batch
                 f["pr"] = {**f["pr"], **d} if d else with_checks(repo, f["pr"])
         if f["pr"]:  # a key added to the PR title after the branch was pushed
             f["jira"] = ticket_parts(f["branch"], f["pr"].get("title"))[0]

@@ -30,5 +30,20 @@ class T(unittest.TestCase):
         self.assertEqual(D.refresh(9, []), [])
         self.assertEqual(D.load_drafts(9)[0]["status"], "resolved")
 
+    def test_board_thread_list_joins_drafts_and_hides_resolved(self):
+        def tn(tid, body="c", resolved=False, replies=()):
+            return {"id": tid, "isResolved": resolved, "isOutdated": False, "path": "a.ts", "line": 1,
+                    "comments": {"nodes": [{"author": {"login": "rev", "__typename": "User"}, "body": body, "url": "https://x/" + tid}]},
+                    "rest": {"nodes": [{"author": {"login": "rev"}}] + [{"author": {"login": r}} for r in replies]}}
+        D.save_draft(11, D.packet(tn("T_miss"), "me"), {**OK, "class": "true_miss"})
+        D.save_draft(11, D.packet(tn("T_op"), "me"), OK)
+        got = {t["id"]: (t["state"], t["cls"]) for t in D.thread_list(11, [tn("T_miss"), tn("T_op"), tn("T_new"), tn("T_ans", replies=["Me"]), tn("T_res", resolved=True)], "me")}
+        self.assertEqual(got, {"T_miss": ("needs-fix", "true miss"), "T_op": ("drafted", "opinion"), "T_new": ("new", None), "T_ans": ("answered", None)})
+
+    def test_pending_skips_answered_drafted_and_resolved(self):
+        mk = lambda tid, **k: {"id": tid, "resolved": False, "answered": False, **k}
+        got = D.pending([mk("a"), mk("b", answered=True), mk("c", resolved=True), mk("d")], [{"thread": "d"}])
+        self.assertEqual([p["id"] for p in got], ["a"])
+
 if __name__ == "__main__":
     unittest.main()

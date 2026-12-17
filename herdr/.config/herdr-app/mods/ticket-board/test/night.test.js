@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { kickoffView, morningView, storyView } from "../night.js";
+import { kickoffView, morningView } from "../night.js";
 
 test("kickoffView: shortens titles, says where each ticket starts from, and groups skips by reason", () => {
   const v = kickoffView({
@@ -29,18 +29,4 @@ test("morningView: no run is empty; an old run is stale; items pass through", ()
   assert.match(v.when, /^2d/);
   assert.equal(v.items.length, 1);
   assert.equal(morningView({ at: "2026-12-14T06:00:00Z", items: [] }, now).stale, false);
-});
-
-test("storyView: pings first, quiet PRs collapse to ids, old snapshot is stale", () => {
-  const now = Date.parse("2026-12-16T20:00:00Z");
-  const s = { at: "2026-12-16T18:00:00Z", dry: true, prs: [
-    { id: "A-1", quiet: false, acts: [{ act: "draft nudge", ping: false }] },
-    { id: "A-2", quiet: true, acts: [] },
-    { id: "A-3", quiet: false, acts: [{ act: "PING: ready", ping: true }] }] };
-  const v = storyView(s, now);
-  assert.deepEqual(v.items.map((i) => i.id), ["A-3", "A-1"]);
-  assert.deepEqual(v.quiet, ["A-2"]);
-  assert.equal(v.stale, false);
-  assert.equal(storyView({ ...s, at: "2026-12-15T18:00:00Z" }, now).stale, true);
-  assert.equal(storyView(null, now).empty, true);
 });

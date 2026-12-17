@@ -21,14 +21,6 @@ export function kickoffView(plan) {
 }
 
 // m: the JSON from `conductor summary --json` ({at, items:[{id, state, bad}]}). now in ms.
-// s: babysit_dry.py --save snapshot ({at, dry, prs:[{id, number, lane, quiet, acts:[{act, why, ping}]}]}). Busy PRs first, pings on top; quiet ones collapse to ids.
-export function storyView(s, now) {
-  if (!s || !s.at) return { empty: true, items: [], quiet: [] };
-  const hours = (now - Date.parse(s.at)) / 3600e3, prs = s.prs ?? [];
-  const items = prs.filter((p) => !p.quiet).sort((a, b) => Number(b.acts.some((x) => x.ping)) - Number(a.acts.some((x) => x.ping)));
-  return { empty: false, dry: s.dry !== false, when: dur(hours) + " ago", stale: hours > 12, items, quiet: prs.filter((p) => p.quiet).map((p) => p.id) };
-}
-
 export function morningView(m, now) {
   if (!m || !m.at) return { empty: true, when: null, items: [] };
   const hours = (now - Date.parse(m.at)) / 3600e3;

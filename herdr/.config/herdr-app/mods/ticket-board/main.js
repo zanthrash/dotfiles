@@ -9,8 +9,9 @@ import {
   buildRows, attentionCount, repoChips, pickRepo, filterRepo, prLabel, actionsFor, agoLabel, ageLabel,
   withSections, subtitle, changeLabel, removeBlocker, localOnlyCommits, cleanupChoice, submitTarget, SUBMIT_KEYS, answerKeys, answerFor, badgeCounts, detailLines, cardView, cl, CONFIRM_STYLE, readable, keyCommand, moveSel, cycleRepo, ticketSlug, baseFor, parseCleanup,
 } from "./logic.js";
-import { kickoffView, morningView, storyView } from "./night.js";
-import { dur, waitingHours, stuckList, whoToAsk, nudgeText, fastest } from "./actions.js";
+import { kickoffView, morningView } from "./night.js";
+import { STATES, HOLLOW, sortThreads, sendPlan, threadNeed } from "./threads.js";
+import { dur, waitingHours, stuckList, whoToAsk, nudgeText, nudgeTo } from "./actions.js";
 import { shortTitle, isNoise, withLifecycleRank, stageOf, needOf, holderOf, autoOf, metro, stageDetail, METRO, METRO_LABEL } from "./lifecycle.js";
 
 const HOME = home();
@@ -61,7 +62,8 @@ export default class TicketBoard extends View {
 
   refresh(cx) {
     if (this.loading) return;
-    this.loading = true; cx.notify();
+    this.loading = true; this.boardLoading = true; cx.notify();
+    cx.spawn(async (cx) => { while (this.boardLoading) { this.tick++; cx.notify(); await cx.sleep(450); } }); // drives the pulse on PRs whose threads are not in yet
     cx.spawn(async (cx) => {
       try {
         const bad = [];
@@ -75,6 +77,7 @@ export default class TicketBoard extends View {
         const known = [...new Set(this.board.map((w) => w.repo_path))];
         const early = Promise.all(known.map(readyFor));
         const b = json(await sh('"$1/bin/board" --json', LAB));
+        this.boardLoading = false;
         if (!b) throw new Error("bin/board --json gave no JSON (run ticket-lab/bin/doctor)");
         this.board = b; this.at = Date.now(); cx.notify();
         const bandP = this.loadBand();   // local file read, runs beside the ready sets
@@ -84,7 +87,7 @@ export default class TicketBoard extends View {
         this.ready = sets; this.err = bad[0] ?? null; await bandP;
         await sh('mkdir -p "$(dirname "$1")" && printf %s "$2" > "$1"', CACHE, JSON.stringify({ board: this.board, ready: this.ready, band: this.band, bandNow: this.bandNow, radar: this.radar, usualH: this.usualH, at: this.at }));
       } catch (e) { this.err = e.message; }
-      this.loading = false; cx.notify();
+      this.loading = false; this.boardLoading = false; cx.notify();
     });
   }
 
@@ -122,12 +125,50 @@ export default class TicketBoard extends View {
   say(text, bad = false) { this.note = { text, bad }; }
   leave() { if (props()?.overlay) closeOverlay(props().overlay); } // docked: nothing to close
 
+  // A PR row's review threads (bin/board --json pr.threadList), most urgent first, or null when it has none.
+  threadsOf(row) { const l = row?.pr?.threadList; return l?.length ? sortThreads(l) : null; }
+  // Keys inside a PR's threads. j k pick a thread, Enter opens it, y copies a ready reply, o opens the thread on GitHub, n skips, esc climbs out.
+  // ponytail: e (edit reply) and a (hand to agent) are not wired yet.
+  threadKey(cmd, e, row, cx) {
+    const f = this.focus, ts = (row?.key === f.key && this.threadsOf(row)) || [], ch = e.key_char ?? e.key;
+    if (!ts.length) { this.focus = null; return; } // the row moved or its threads went away on refresh
+    f.sel = Math.min(f.sel, ts.length - 1);
+    const x = ts[f.sel];
+    if (cmd === "close" || cmd === "stage-prev") { if (f.open) f.open = false; else this.focus = null; return; } // esc or h: one level back
+    if (cmd === "open-pr") { if (/^https:\/\//.test(String(x.url))) exec("open", [x.url]); return; }
+    if (cmd === "babysit") return this.babysit(row, cx);
+    if (cmd === "down" || cmd === "up") { f.sel = moveSel(f.sel, ts.length, cmd); f.open = false; return; }
+    if (cmd === "enter") { f.open = !f.open; return; }
+    if (!f.open || !x) return;
+    if (cmd === "copy-reply") { // y: post the drafted reply, after a strict y / n. bin/reply re-checks the live thread and refuses anything not ready.
+      if (!sendPlan(x).length) return this.say(x.state === "needs-fix" ? "Locked: this reply waits for its fix" : "No reply ready for this thread", true);
+      if (x.fix) return this.say("Fix + reply sending is not built yet", true);
+      this.confirm = { strict: true, title: "Post this reply on GitHub?", warn: "Posts as the PR's author on " + x.path + ":" + x.line + ". Reviewers get notified.",
+        lines: [x.reply.length > 300 ? x.reply.slice(0, 300) + "…" : x.reply],
+        yes: async () => {
+          const repoDir = row.repoPath ?? row.repo_path; // rows carry repoPath; a missing arg would shift the rest
+          if (!repoDir) throw new Error("No repo folder for this row");
+          const r = await sh('"$1/bin/reply" "$2" "$3" "$4" 2>&1', LAB, repoDir, String(row.pr.number), x.id);
+          if (r.code !== 0) throw new Error(r.stdout.trim().split("\n").pop() || "reply failed");
+          f.sel = Math.min(ts.length - 1, f.sel + 1);
+          return "Posted the reply on " + x.path + ":" + x.line;
+        } };
+      this.mode = "confirm";
+    }
+    else if (cmd === "count") { f.sel = Math.min(ts.length - 1, f.sel + 1); }
+  }
+
   // ---- keys ----
   key(e, cx) {
     const v = this.view();
     const r = keyCommand(e, { mode: this.mode, pending: this.pending, strict: Boolean(this.confirm?.strict) });
     this.pending = r.pending;
+    // Herdr closes the popup on Esc. Keep Esc here while there is something inside to back out of (threads, a confirm, a view, help).
+    if (r.cmd === "close" && (this.focus || this.night || this.confirm || this.help || this.mode !== "normal")) cx.stop_propagation();
     if (this.working) return cx.notify();
+    if (this.focus && this.mode !== "confirm") { this.threadKey(r.cmd, e, v.rows[this.sel], cx); return cx.notify(); }
+    { const row = v.rows[this.sel], ts = this.threadsOf(row); // Enter drops into the threads when one is ready for you, or when you walked to the review stage
+      if (r.cmd === "enter" && ts && (threadNeed(ts) || this.stage === "review")) { this.focus = { key: row.key, sel: 0, open: Boolean(threadNeed(ts)) }; this.stage = "review"; return cx.notify(); } }
     const cmd = r.cmd;
     if (!cmd) return cx.notify();
     if (this.help && cmd !== "help") { this.help = false; if (cmd === "close") return cx.notify(); }
@@ -136,8 +177,6 @@ export default class TicketBoard extends View {
       if (row) { const at = METRO.indexOf(this.stage ?? stageOf(row)); this.stage = METRO[Math.max(0, Math.min(METRO.length - 1, at + (cmd === "stage-next" ? 1 : -1)))]; }
     } else if (cmd === "draft") {
       this.draft(row, cx);
-    } else if (cmd === "copy-reply") {
-      this.copyReply(row, cx);
     } else if (cmd === "toggle-noise") {
       this.showNoise = !this.showNoise; this.sel = 0; this.stage = null;
     } else if (cmd === "next-need") {
@@ -150,7 +189,8 @@ export default class TicketBoard extends View {
       this.note = null;
     } else if (cmd === "repo-prev" || cmd === "repo-next") {
       this.repo = cycleRepo(v.chips, v.repo, cmd === "repo-next" ? 1 : -1); this.sel = 0; this.scroll.scroll_to_item(0);
-    } else if (cmd === "refresh") this.refresh(cx);
+    } else if (cmd === "babysit") this.babysit(row, cx);
+    else if (cmd === "refresh") this.refresh(cx);
     else if (cmd === "help") this.help = !this.help;
     else if (cmd === "close") { if (this.night) this.night = null; else if (this.confirm || this.mode !== "normal") this.cancel(); else this.leave(); }
     else if (cmd === "kickoff" || cmd === "morning") this.openNight(cmd, cx);
@@ -166,14 +206,13 @@ export default class TicketBoard extends View {
   // The overnight views. Read-only: a preview of tonight's kickoff (bin/conductor kickoff --dry-run --json) and the last run's summary. Nothing is started from here.
   openNight(kind, cx) {
     if (this.night?.kind === kind) { this.night = null; return; }
-    this.night = { kind, loading: true, data: null, err: null, story: null };
+    this.night = { kind, loading: true, data: null, err: null };
     cx.spawn(async (cx) => {
       try {
         const out = json(await sh(kind === "kickoff" ? '"$1/bin/conductor" kickoff --dry-run --json' : '"$1/bin/conductor" summary --json', LAB));
         if (!out) throw new Error("bin/conductor gave no JSON (run ticket-lab/bin/doctor)");
         // the babysitter's last snapshot (babysit_dry.py --save); missing file is fine
-        const story = kind === "morning" ? json(await sh('cat "${TICKET_LAB_BABYSIT:-$HOME/.local/share/ticket-lab/babysit}/story.json" 2>/dev/null', LAB).catch(() => "")) : null;
-        if (this.night?.kind === kind) this.night = { kind, loading: false, data: out, err: null, story };
+        if (this.night?.kind === kind) this.night = { kind, loading: false, data: out, err: null };
       } catch (e) { if (this.night?.kind === kind) this.night = { kind, loading: false, data: null, err: String(e?.message ?? e) }; }
       cx.notify();
     });
@@ -184,22 +223,30 @@ export default class TicketBoard extends View {
     const h = row && waitingHours(this.band[row.jira ?? row.ticket], this.bandNow || Date.now());
     if (!row?.pr || row.pr.state !== "OPEN") return this.say("Nothing to nudge: this ticket has no open PR", true);
     if (h == null) return this.say("Nothing to nudge: this PR is not waiting on reviewers", true);
-    const text = nudgeText(row, this.radar, h);
-    this.task(cx, async () => { await sh('printf %s "$1" | pbcopy', text); this.say("Copied. Paste it where you like: " + text); });
+    const text = nudgeText(row, h), to = nudgeTo(row, this.radar);
+    this.task(cx, async () => { await sh('printf %s "$1" | pbcopy', text); this.say("Copied for Slack" + (to ? ", send it to " + to : "") + ": " + text); });
   }
 
-  // Copies the next drafted review reply for the selected PR (press again for the next one). The board never posts anything; you paste it into the thread yourself.
-  copyReply(row, cx) {
+  // b: draft replies for the PR's new threads. Opens (or reuses) a "babysit" tab running Claude in the row's space, in the background,
+  // and types /babysit <PR> into it once Claude is idle. The skill is read-only; drafts reach the board on its next refresh.
+  babysit(row, cx) {
     const n = row?.pr?.number;
-    if (!n) return this.say("No PR on this row", true);
-    this.task(cx, async () => {
-      const out = await sh('for f in "${TICKET_LAB_BABYSIT:-$HOME/.local/share/ticket-lab/babysit}/drafts/$1"/*.json; do [ -f "$f" ] && { cat "$f"; echo; }; done 2>/dev/null', String(n));
-      const ds = out.stdout.split("\n").map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter((d) => d && d.status === "drafted");
-      if (!ds.length) return this.say("No draft replies for #" + n + ". Run babysit_dry.py --save", true);
-      this.replyAt = { ...(this.replyAt ?? {}), [n]: ((this.replyAt?.[n] ?? -1) + 1) % ds.length };
-      const d = ds[this.replyAt[n]];
-      await sh('printf %s "$1" | pbcopy', d.reply);
-      this.say("Copied reply " + (this.replyAt[n] + 1) + " of " + ds.length + " for " + d.path + ":" + d.line + " [" + d.class + "]. Paste it in the thread yourself.");
+    if (!n || row.pr.state !== "OPEN") return this.say("No open PR on this row", true);
+    if (!row.space || !spaces().some((s) => s.id === row.space)) return this.say("Open the space first (Enter), then press b", true);
+    const keys = ["ctrl-u", ..."/babysit", "space", ...String(n), "enter"];
+    this.working = true; this.say("Starting the babysitter for #" + n + "…");
+    this.task(cx, async (cx) => {
+      const tabOf = () => spaces().find((s) => s.id === row.space)?.tabs.find((t) => t.name === "babysit");
+      if (!tabOf()) run("tab.new", { space: row.space, name: "babysit", folder: row.path, argv: ["claude"], focus: false });
+      let term = null;
+      for (let i = 0; i < 80 && !term; i++) { // up to 20s: Claude starting, or finishing what it was doing
+        await cx.sleep(250);
+        const tb = tabOf(), p = tb && panes().find((p) => p.tab === tb.id && p.terminal);
+        if (p && (p.status === "idle" || p.status === "done")) term = p.terminal;
+      }
+      if (!term) throw new Error("The babysit tab is not ready (Claude still starting or busy). Try b again in a moment.");
+      for (const k of keys) { run("terminal.send_key", { keys: k, terminal: term }); await cx.sleep(30); }
+      this.say("Drafting #" + n + " in the babysit tab of its space. New drafts show up on the next refresh (r).");
     });
   }
 
@@ -460,6 +507,14 @@ export default class TicketBoard extends View {
     const cur = rows[this.sel];
 
     const kbd = (k) => div().px(7).h(22).flex().items_center().rounded(5).bg(t.raised).border_1().border_color(t.border).text_size(FONT.sub).font_semibold().text_color(t.foreground).child(k);
+    const pillOf = (txt, col, filled) => div().flex_none().px(9).h(22).flex().items_center().rounded(11).text_size(FONT.sub).font_semibold()
+      .when(filled, (e) => e.bg(col).text_color(t.surface)).when(!filled, (e) => e.border_1().border_color(col).text_color(col)).child(txt);
+    const headOf = (label, tn, n) => h_flex().gap(10).items_center().pb(6).border_b_1().border_color(t.border)
+      .child(div().size(10).flex_none().rounded_full().bg(tone[tn]))
+      .child(div().text_size(FONT.body + 1).font_semibold().text_color(tone[tn]).child(label))
+      .when(n != null, (e) => e.child(div().px(8).h(20).flex().items_center().rounded(10).bg(t.raised).text_size(FONT.sub).font_semibold().text_color(t.foreground).child(String(n))));
+    // Waiting too long on reviewers lives on the row now (was the separate "Today's actions" panel): row key -> {hours, usualH}.
+    const stuckBy = new Map(stuckList(rows, this.band, this.usualH, this.bandNow || Date.now(), Infinity).map((x) => [x.row.key, x]));
     const hint = (k, label) => h_flex().gap(6).items_center().child(kbd(k)).child(div().text_size(FONT.sub).text_color(t.dim).child(label));
 
     const chip = (id, label, n, on, set) => h_flex().id(`chip-${id}`).h(30).px(12).gap(7).items_center().rounded(6).cursor_pointer().text_size(FONT.body)
@@ -476,17 +531,25 @@ export default class TicketBoard extends View {
         .child(div().px(8).h(20).flex().items_center().rounded(10).bg(t.raised).text_size(FONT.sub).font_semibold().text_color(t.foreground).child(String(s.count))); };
 
     // The metro line, drawn: filled dot = stage done, bigger ring = where it is (its colour is the ticket's health), hollow = still ahead.
+    // Each review thread is a bead on the line right after the review stop. Hollow = nothing ready yet; ringed = the one you are on.
+    const beadsOf = (r, size) => { const ts = this.threadsOf(r); if (!ts) return []; const fsel = r === cur && this.focus ? this.focus.sel : -1, d = Math.max(8, Math.round(size * 0.6));
+      return ts.flatMap((x, j) => { const col = tone[STATES[x.state].tone] ?? t.dim;
+        return [div().w(4).h(2).flex_none().bg(t.border), div().size(j === fsel ? d + 4 : d).flex_none().rounded_full().border_1().border_color(j === fsel ? t.accent : col).when(!HOLLOW.has(x.state), (e) => e.bg(col))]; }); };
+    // An open PR whose threads have not arrived yet: its review stop pulses while the board loads.
+    const pulsing = (r) => this.boardLoading && r.pr?.state === "OPEN" && !Array.isArray(r.pr.threadList) && this.tick % 2 === 1;
     const metroText = (r, size) => { const ms = metro(r), lit = ms.map((s, i) => s.status !== "todo" ? i : -1).filter((i) => i >= 0), back = this.busy.has(r.key) ? this.tick % (lit.length + 1) : 0, undone = new Set(lit.slice(lit.length - back)); // cleaning up: the line unwinds from the right, again and again
       return h_flex().items_center().children(ms.map((s, i) => undone.has(i) ? { ...s, status: "todo" } : s).flatMap((s, i) => {
       const col = tone[s.tone] ?? t.dim, cur = s.status === "current", d = cur ? size + 8 : size;
       const dot = div().size(d).flex_none().flex().items_center().justify_center().rounded_full().border_1().border_color(col).when(s.status !== "todo", (el) => el.bg(col)).when(cur, (el) => el.child(div().size(d - 10).rounded_full().bg(t.surface)));
-      return i < METRO.length - 1 ? [dot, div().w(18).h(3).flex_none().rounded_full().bg(s.status === "done" ? tone.good : t.border)] : [dot];
+      const beads = s.id === "review" ? beadsOf(r, size) : [];
+      if (s.id === "review" && pulsing(r)) return [div().size(d + 4).flex_none().rounded_full().border_1().border_color(t.accent).bg(t.accent), div().w(18).h(3).flex_none().rounded_full().bg(t.border)];
+      return i < METRO.length - 1 ? [dot, ...beads, div().w(18).h(3).flex_none().rounded_full().bg(s.status === "done" ? tone.good : t.border)] : [dot, ...beads];
     })); };
     const HOLD = { you: ["you", "bad"], reviewers: ["reviewers", "info"], agent: ["agent", "dim"], none: ["", "dim"] };
     const rowLine = (r, i) => {
-      const need = needOf(r), on = i === this.sel, busy = this.busy.has(r.key), chk = this.checking === r.key, ask = !busy && this.mode === "confirm" && this.confirm?.busy === r.key;
+      const tsR = this.threadsOf(r), need = (tsR && threadNeed(tsR)) || needOf(r), on = i === this.sel, busy = this.busy.has(r.key), chk = this.checking === r.key, ask = !busy && this.mode === "confirm" && this.confirm?.busy === r.key;
       const color = busy ? t.working : tone[need ? need.tone : r.tone] ?? t.dim;
-      const [who, whoTone] = r.rank === 2 && !r.agent ? ["merged", "dim"] : HOLD[holderOf(r)];
+      const sk = stuckBy.get(r.key), [who, whoTone] = r.rank === 2 && !r.agent ? ["merged", "dim"] : sk && holderOf(r) === "reviewers" ? ["waiting " + dur(sk.hours), "warn"] : HOLD[holderOf(r)];
       const name = [...new Set([r.jira, r.ticket ?? r.branch].filter(Boolean))].join(" ") || r.branch || "(no ticket)";
       const base = (el) => el.id(r.key).flex_none().rounded(8).cursor_pointer().border_1().border_color(on ? t.accent : r.rank <= 1 ? t.border : t.surface)
         .when(on, (e) => e.bg(t.selected)).when(!on, (e) => e.hover((s) => s.bg(t.hover)))
@@ -589,7 +652,8 @@ export default class TicketBoard extends View {
           .child(div().size(34).flex().items_center().justify_center().rounded_full().border_1().border_color(col).when(filled, (el) => el.bg(col)).text_size(FONT.body).font_semibold().text_color(filled ? t.surface : col)
             .child(s.status === "done" ? "✓" : s.status === "current" ? (s.tone === "bad" ? "!" : s.tone === "warn" ? "?" : "●") : ""))
           .child(div().text_size(FONT.sub).when(at, (el) => el.font_semibold().text_color(t.foreground)).when(!at, (el) => el.text_color(t.dim)).child(s.label))
-          .child(div().h(3).w(40).rounded_full().when(at, (el) => el.bg(t.accent))))
+          .child(div().h(3).w(40).rounded_full().when(at, (el) => el.bg(t.accent)))
+          .when(s.id === "review" && !!this.threadsOf(cur), (el) => el.child(h_flex().gap(3).children(this.threadsOf(cur).map((x, j) => { const col = tone[STATES[x.state].tone] ?? t.dim, on = this.focus && j === this.focus.sel; return div().size(on ? 12 : 9).rounded_full().border_1().border_color(on ? t.accent : col).when(!HOLLOW.has(x.state), (e) => e.bg(col)); })))))
         .when(!last, (el) => el.child(div().flex_1().pt(15).child(div().h(4).rounded_full().bg(s.status === "done" ? tone.good : t.border))));
     };
     const needPanel = (n) => v_flex().flex_none().gap(8).p(16).rounded(10).bg(t.raised).border_1().border_color(tone[n.tone])
@@ -600,61 +664,57 @@ export default class TicketBoard extends View {
     const quietPanel = (txt) => v_flex().flex_none().gap(6).p(16).rounded(10).bg(t.raised).border_1().border_color(t.border)
       .child(lab("NO ACTION NEEDED")).child(div().text_size(FONT.body).text_color(t.foreground).child(txt));
     const pane = !cur ? v_flex().flex_1() : (() => {
-      const need = needOf(cur), shown = this.stage ?? stageOf(cur);
+      const sk = stuckBy.get(cur.key), w = sk ? whoToAsk(cur.pr?.requested, this.radar) : null;
+      const waitPanel = !sk ? null : v_flex().flex_none().gap(8).p(16).rounded(10).bg(t.raised).border_1().border_color(tone.warn)
+        .child(h_flex().gap(10).items_center().child(pillOf("WAITING TOO LONG", tone.warn, true))
+          .child(div().text_size(FONT.body + 2).font_semibold().text_color(t.foreground).child(dur(sk.hours) + " with reviewers"))
+          .child(div().text_size(FONT.sub).text_color(t.dim).child(sk.usualH != null ? "usual " + dur(sk.usualH) : "")))
+        .child(h_flex().gap(8).items_center().child(div().w(52).flex_none().text_size(FONT.sub).text_color(t.dim).child("asked"))
+          .child(div().min_w(0).truncate().text_size(FONT.body).text_color(w.asked.length ? t.foreground : t.dim).child(w.asked.length ? w.asked.join(", ") + (w.more ? "  +" + w.more : "") : "no one yet")))
+        .when(w.askInstead.length > 0, (e) => e.child(h_flex().gap(8).items_center().child(div().w(52).flex_none().text_size(FONT.sub).font_semibold().text_color(tone.good).child("try"))
+          .children(w.askInstead.map((x) => pillOf(x.who + "  usually " + dur(x.median_h), tone.good, false)))))
+        .child(div().text_size(FONT.sub).text_color(t.dim).child("“" + nudgeText(cur, sk.hours) + "”"))
+        .child(h_flex().gap(10).items_center().child(hint("d", "copy for Slack")).when(!!nudgeTo(cur, this.radar), (e) => e.child(div().text_size(FONT.sub).text_color(t.dim).child("send it to")).child(pillOf(nudgeTo(cur, this.radar), tone.good, true))));
+      const ts = this.threadsOf(cur), need = (ts && threadNeed(ts)) || needOf(cur), shown = this.stage ?? stageOf(cur);
+      // The review stage holds the PR's threads. Enter on the row drops in here; esc climbs back out.
+      const mpill = (txt, col, filled) => div().flex_none().px(9).h(22).flex().items_center().rounded(11).text_size(FONT.sub).font_semibold()
+        .when(filled, (e) => e.bg(col).text_color(t.surface)).when(!filled, (e) => e.border_1().border_color(col).text_color(col)).child(txt);
+      const threadsBox = () => { const f = this.focus, sel = f ? ts[f.sel] : null;
+        const box = (title, kids, col) => v_flex().flex_none().gap(4).p(12).rounded(8).bg(t.surface).border_1().border_color(col ?? t.border).child(lab(title)).children(kids);
+        const threadRow = (x, j) => { const s = STATES[x.state], on = f && j === f.sel;
+          return v_flex().flex_none().gap(3).px(12).py(8).rounded(8).border_1().border_color(on ? t.accent : t.border).when(on, (e) => e.bg(t.selected))
+            .child(h_flex().gap(8).items_center().child(mpill(s.label, tone[s.tone], s.tone !== "dim"))
+              .child(div().min_w(0).truncate().text_size(FONT.sub).text_color(t.dim).child(x.path + ":" + x.line)).child(div().flex_1())
+              .child(div().flex_none().text_size(FONT.sub).text_color(t.dim).child((x.cls ?? "not drafted yet") + (x.kind === "agent" ? "  ·  agent-written" : "") + (x.outdated ? "  ·  outdated" : ""))))
+            .child(div().min_w(0).truncate().text_size(FONT.body).text_color(s.tone === "dim" ? t.dim : t.foreground).child(x.comment)); };
+        const open = f?.open && sel ? (() => { const s = STATES[sel.state], plan = sendPlan(sel);
+          return [box("THEY SAID  ·  " + sel.by, [div().text_size(FONT.body).text_color(t.foreground).child(sel.comment)]),
+            ...(sel.fix ? [box("THE FIX  ·  " + sel.fix.sha + "  ·  " + sel.fix.gates.join(", "), sel.fix.diff.map((l) => div().text_size(FONT.sub).text_color(l.startsWith("+") ? tone.good : l.startsWith("-") ? tone.bad : t.dim).child(l)), tone.good)] : []),
+            ...(sel.why ? [box("WHY THE FIX FAILED", [div().text_size(FONT.body).text_color(tone.bad).child(sel.why)], tone.bad)] : []),
+            box("YOUR REPLY" + (s.locked ? "  ·  LOCKED until the fix is ready" : ""), [div().text_size(FONT.body).text_color(s.locked ? t.dim : t.foreground).child(sel.reply ?? "No draft yet: the babysitter has not looked at this thread.")]),
+            div().text_size(FONT.sub).text_color(t.dim).child(plan.length ? "y will " + plan.join(", then ") + " (you confirm first)." : sel.state === "needs-fix" ? "Locked: a reply never goes out before its fix." : sel.state === "new" ? "No draft yet." : "Nothing to send."),
+            h_flex().gap(16).child(hint("y", plan.length ? "post reply" : "—")).child(hint("o", "open thread")).child(hint("n", "next")).child(hint("esc h", "back to threads"))]; })() : null;
+        return v_flex().flex_none().gap(8).p(14).rounded(10).bg(t.raised).border_1().border_color(f ? t.accent : t.border)
+          .child(h_flex().gap(10).items_center().child(lab("REVIEW  ·  " + ts.length + " open thread" + (ts.length === 1 ? "" : "s"))).child(div().flex_1())
+            .child(f ? h_flex().gap(12).when(ts.some((x) => x.state === "new"), (e) => e.child(hint("b", "draft new"))).child(hint("j k", "thread")).child(hint("⏎", f.open ? "list" : "open")).child(hint("esc h", f.open ? "back" : "out")) : hint("⏎", "go in")))
+          .children(open ?? ts.map(threadRow)); };
+
       const name = [...new Set([cur.jira, cur.ticket ?? cur.branch].filter(Boolean))].join(" ") || "(no ticket)";
       return v_flex().id("pane").flex_1().min_w(0).min_h(0).h_full().gap(12).overflow_y_scrollbar()
         .child(v_flex().gap(2)
-          .child(h_flex().gap(10).items_center().child(div().text_size(FONT.head).font_semibold().text_color(t.foreground).child(name)).child(div().text_size(FONT.sub).text_color(t.dim).child([cur.repo, prLabel(cur.pr)].filter(Boolean).join("  ·  "))))
+          .child(h_flex().gap(10).items_center().child(div().text_size(FONT.head).font_semibold().text_color(t.foreground).child(name)).child(div().text_size(FONT.sub).text_color(t.dim).child([cur.repo, prLabel(cur.pr)].filter(Boolean).join("  ·  ")))
+            .when(!!(ts && this.focus), (e) => e.child(div().text_size(FONT.sub).font_semibold().text_color(t.accent).child("›  review  ›  " + (ts?.[this.focus?.sel]?.path ?? "") + (this.focus?.open ? "  ›  open" : "")))))
           .child(div().min_w(0).truncate().text_size(FONT.body).text_color(t.dim).child(cur.title ?? subtitle(cur) ?? "")))
         .child(h_flex().flex_none().items_start().children(metro(cur).map((s, i, a) => stageNode(s, i, i === a.length - 1))))
-        .child(need ? (cardPanel && cur.card ? cardPanel : needPanel(need)) : quietPanel(autoOf(cur)))
-        .child(v_flex().flex_none().gap(6).p(14).rounded(10).bg(t.raised)
+        .child(need ? (cardPanel && cur.card ? cardPanel : needPanel(need)) : waitPanel ?? quietPanel(autoOf(cur)))
+        .when(!!need && !!waitPanel, (el) => el.child(waitPanel))
+        .when(shown === "review" && !!ts, (el) => el.child(threadsBox()))
+        .when(!(shown === "review" && ts), (el) => el.child(v_flex().flex_none().gap(6).p(14).rounded(10).bg(t.raised)
           .child(lab(METRO_LABEL[shown].toUpperCase() + "  ·  details   (h l to walk the stages)"))
           .children(stageDetail(cur, shown).filter((x) => x.text).map((x) => { const [ic, col] = KIND[x.kind] ?? KIND.dim;
-            return h_flex().gap(10).items_center().child(div().w(18).flex_none().text_size(FONT.body).font_semibold().text_color(col).child(ic)).child(div().min_w(0).text_size(FONT.body).text_color(x.kind === "dim" ? t.dim : t.foreground).child(x.text)); })))
+            return h_flex().gap(10).items_center().child(div().w(18).flex_none().text_size(FONT.body).font_semibold().text_color(col).child(ic)).child(div().min_w(0).text_size(FONT.body).text_color(x.kind === "dim" ? t.dim : t.foreground).child(x.text)); }))))
         .when(!!need, (el) => el.child(v_flex().flex_none().gap(4).px(4).child(lab("WITHOUT YOU")).child(div().text_size(FONT.body).text_color(t.dim).child(autoOf(cur)))));
     })();
-
-    // ---- today's actions: what is stuck on other people, and who to ask ----
-    const aNow = this.bandNow || Date.now();
-    const stuck = COMPACT ? [] : stuckList(rows, this.band, this.usualH, aNow);
-    const fast = COMPACT ? [] : fastest(this.radar);
-    const pillOf = (txt, col, filled) => div().flex_none().px(9).h(22).flex().items_center().rounded(11).text_size(FONT.sub).font_semibold()
-      .when(filled, (e) => e.bg(col).text_color(t.surface)).when(!filled, (e) => e.border_1().border_color(col).text_color(col)).child(txt);
-    const headOf = (label, tn, n) => h_flex().gap(10).items_center().pb(6).border_b_1().border_color(t.border)
-      .child(div().size(10).flex_none().rounded_full().bg(tone[tn]))
-      .child(div().text_size(FONT.body + 1).font_semibold().text_color(tone[tn]).child(label))
-      .when(n != null, (e) => e.child(div().px(8).h(20).flex().items_center().rounded(10).bg(t.raised).text_size(FONT.sub).font_semibold().text_color(t.foreground).child(String(n))));
-    const speed = (h) => (h <= 4 ? "good" : h <= 24 ? "warn" : "bad");
-    const stuckCard = (x) => {
-      const w = whoToAsk(x.row.pr.requested, this.radar), on = x.row === cur;
-      return v_flex().flex_none().gap(6).px(12).py(10).rounded(8).border_1().border_color(on ? t.accent : t.border).when(on, (e) => e.bg(t.selected))
-        .child(h_flex().gap(10).items_center()
-          .child(div().flex_none().text_size(FONT.body + 3).font_semibold().text_color(t.foreground).child(x.key))
-          .child(pillOf(dur(x.hours), tone.warn, true))
-          .child(div().flex_none().text_size(FONT.sub).text_color(t.dim).child(x.usualH != null ? "usual " + dur(x.usualH) : ""))
-          .child(div().flex_1())
-          .when(on, (e) => e.child(h_flex().gap(6).items_center().child(kbd("d")).child(div().text_size(FONT.sub).text_color(t.dim).child("copy nudge")))))
-        .child(h_flex().gap(8).items_center().flex_wrap()
-          .child(div().w(52).flex_none().text_size(FONT.sub).text_color(t.dim).child("asked"))
-          .child(div().min_w(0).truncate().text_size(FONT.body).text_color(w.asked.length ? t.foreground : t.dim).child(w.asked.length ? w.asked.join(", ") + (w.more ? "  +" + w.more : "") : "no one yet")))
-        .when(w.askInstead.length > 0, (e) => e.child(h_flex().gap(8).items_center()
-          .child(div().w(52).flex_none().text_size(FONT.sub).font_semibold().text_color(tone.good).child("try"))
-          .children(w.askInstead.map((r) => pillOf(r.who + "  " + dur(r.median_h), tone.good, false)))));
-    };
-    const actionsPanel = COMPACT || (!stuck.length && !fast.length) ? null : v_flex().flex_none().gap(10).pt(12).border_t_1().border_color(t.border)
-      .child(h_flex().gap(12).items_center()
-        .child(div().text_size(FONT.head).font_semibold().text_color(t.foreground).child("Today's actions"))
-        .child(div().flex_1()).child(hint("d", "copy a nudge for the selected ticket")))
-      .child(h_flex().gap(20).items_start()
-        .child(v_flex().flex_1().min_w(0).gap(8).child(headOf("WAITING TOO LONG ON REVIEWERS", "warn", stuck.length))
-          .children(stuck.length === 0 ? [div().px(4).text_size(FONT.body).text_color(t.dim).child("Nothing is stuck. Reviews are moving.")] : stuck.map(stuckCard)))
-        .child(v_flex().w(360).flex_none().gap(8).child(headOf("FASTEST REVIEWERS  ·  30 days", "good", null))
-          .child(v_flex().gap(2).p(8).rounded(8).bg(t.raised)
-            .children(fast.map((r) => h_flex().gap(10).items_center().px(6).py(5)
-              .child(div().flex_1().min_w(0).truncate().text_size(FONT.body + 1).font_semibold().text_color(t.foreground).child(r.who))
-              .child(pillOf(dur(r.median_h), tone[speed(r.median_h)], true))
-              .child(div().w(70).flex_none().text_size(FONT.sub).text_color(t.dim).child(r.reviews + " reviews")))))));
 
     // ---- the overnight views, shown in place of the detail pane ----
     const nightPane = !this.night ? null : (() => {
@@ -691,19 +751,6 @@ export default class TicketBoard extends View {
           body.push(...v.items.map((i) => card([h_flex().gap(10).items_center().child(div().flex_none().text_size(FONT.body + 2).font_semibold().text_color(t.foreground).child(i.id)).when(i.bad, (e) => e.child(pillOf("needs you", tone.bad, true))),
             div().text_size(FONT.body).text_color(t.dim).child(i.state)], i.bad ? tone.bad : t.border)));
         }
-        const sv = storyView(n.story, Date.now());
-        body.push(headOf("BABYSITTER" + (sv.empty ? "" : (sv.dry ? "  ·  DRY RUN, nothing was done  ·  " : "  ·  ") + sv.when), sv.items.some((i) => i.acts.some((a) => a.ping)) ? "bad" : "good", sv.items.length));
-        if (sv.empty) body.push(card([div().text_size(FONT.body).text_color(t.dim).child("No babysitter snapshot yet. In a terminal: python3 ticket-lab/board/babysit_dry.py --save")]));
-        else {
-          if (sv.stale) body.push(div().text_size(FONT.sub).text_color(tone.warn).child("Old snapshot. Run babysit_dry.py --save again."));
-          body.push(...sv.items.map((i) => card([
-            h_flex().gap(10).items_center().child(div().flex_none().text_size(FONT.body + 2).font_semibold().text_color(t.foreground).child(i.id + "  #" + i.number)).child(pillOf("lane " + i.lane, t.dim, false)).when(i.acts.some((a) => a.ping), (e) => e.child(pillOf("needs you", tone.bad, true))),
-            ...i.acts.map((a) => div().text_size(FONT.body).text_color(a.ping ? t.foreground : t.dim).child((a.ping ? "" : "would: ") + a.act + "  (" + a.why + ")")),
-            ...(i.drafts ?? []).map((d) => v_flex().gap(2).p(8).rounded(6).bg(t.raised)
-              .child(h_flex().gap(8).items_center().child(pillOf("DRAFT", tone.warn, true)).child(pillOf(String(d.class).replace("_", " "), d.class === "true_miss" ? tone.bad : t.dim, d.class === "true_miss")).child(div().min_w(0).truncate().text_size(FONT.sub).text_color(t.dim).child(d.path + ":" + d.line)))
-              .child(div().text_size(FONT.body).text_color(t.foreground).child(d.reply)))], i.acts.some((a) => a.ping) ? tone.bad : t.border)));
-          if (sv.quiet.length) body.push(div().px(4).text_size(FONT.sub).text_color(t.dim).child("All quiet: " + sv.quiet.join(", ")));
-        }
       }
       return v_flex().id("night").flex_1().min_w(0).min_h(0).h_full().gap(12).overflow_y_scrollbar()
         .child(head(n.kind === "kickoff" ? "Night kickoff" : "Good morning", "esc closes", n.kind === "kickoff" ? "PREVIEW ONLY" : null)).children(body);
@@ -722,7 +769,7 @@ export default class TicketBoard extends View {
     const footer = h_flex().flex_none().gap(COMPACT ? 10 : 18).items_center().flex_wrap().pt(8).border_t_1().border_color(t.border)
       .children(acts.filter((a) => a.id !== "start-next").map((a) => hint(a.key === "enter" ? "⏎" : a.key, a.label)))
       .child(div().flex_1())
-      .when(!COMPACT, (el) => el.child(hint("j k", "ticket")).child(hint("h l", "stage")).child(hint("tab", "next need")).child(hint("d", "nudge")).child(hint("y", "copy reply")).child(hint("K", "kickoff")).child(hint("m", "morning")).child(hint("?", "more")).child(hint("q", "close")))
+      .when(!COMPACT, (el) => el.child(hint("j k", "ticket")).child(hint("h l", "stage")).child(hint("tab", "next need")).child(hint("d", "nudge")).child(hint("K", "kickoff")).child(hint("m", "morning")).child(hint("?", "more")).child(hint("q", "close")))
       .when(COMPACT, (el) => el.child(hint("?", "help")));
 
     return v_flex().id("ticket-board").track_focus(this.handle).on_key_down((e, cx) => this.key(e, cx))
@@ -740,7 +787,6 @@ export default class TicketBoard extends View {
       .child(COMPACT ? list : h_flex().flex_1().min_h(0).gap(16).items_stretch()
         .child(v_flex().w(420).flex_none().min_h(0).h_full().child(list))
         .child(nightPane ?? pane))
-      .when(!!actionsPanel, (el) => el.child(actionsPanel))
       .when(!!helpPanel, (el) => el.child(helpPanel))
       .when(!!panel, (el) => el.child(panel))
       .when(hidden > 0, (el) => el.child(div().flex_none().text_size(FONT.sub).text_color(t.dim).child(`${hidden} branch${hidden === 1 ? "" : "es"} with no ticket hidden. A shows them.`)))

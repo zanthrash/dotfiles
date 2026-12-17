@@ -287,7 +287,8 @@ export function keyCommand(e, state = {}) {
     case "l": case "right": return done("stage-next");
     case "A": return done("toggle-noise");
     case "d": return done("draft");
-    case "y": return done("copy-reply");
+    case "y": return done("copy-reply"); // inside a PR's threads only
+    case "b": return done("babysit");
     case "K": return done("kickoff");
     case "m": return done("morning");
     case "H": return done("repo-prev");
