@@ -34,7 +34,7 @@ export function threadNeed(ts) {
   if (!s.top && fresh) return { kind: "NEW COMMENTS", tone: "warn", head: s.line, key: "b", do: "Draft replies for " + fresh + " new thread" + (fresh === 1 ? "" : "s"),
     then: "The babysitter drafts them in the babysit tab of this space; they come back here as REPLY READY or NEEDS FIX." };
   if (!s.top) return null; const st = STATES[s.top.state];
-  return { kind: st.label, tone: st.tone, head: s.line, key: "⏎", do: st.enter + ": " + s.top.path + ":" + s.top.line,
+  return { kind: st.label, tone: st.tone, head: s.line, key: "t", do: st.enter + ": " + s.top.path + ":" + s.top.line,
     then: s.top.fix ? "Pushes the fix, then posts your reply with its link." : "Posts your reply. Nothing else changes." };
 }
 

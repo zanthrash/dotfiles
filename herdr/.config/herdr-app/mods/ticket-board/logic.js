@@ -289,6 +289,7 @@ export function keyCommand(e, state = {}) {
     case "d": return done("draft");
     case "y": return done("copy-reply"); // inside a PR's threads only
     case "b": return done("babysit");
+    case "t": return done("threads"); // into the PR's review threads (Enter stays "go to space")
     case "K": return done("kickoff");
     case "m": return done("morning");
     case "H": return done("repo-prev");

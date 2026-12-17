@@ -19,6 +19,7 @@ test("threads: fix and reply go together, locked threads send nothing, unknown s
   assert.deepEqual(sortThreads(T).map((t) => t.id), ["f", "d", "m", "n", "a"]);
   assert.equal(prSummary(T).line, "1 fix ready  ·  1 reply ready  ·  1 needs fix  ·  1 new");
   assert.equal(threadNeed(T).kind, "FIX READY");
+  assert.equal(threadNeed(T).key, "t"); // Enter stays "go to space"; t goes into threads
   assert.equal(threadNeed([by.m, by.n, by.a]).key, "b"); // only new threads: b drafts them
   assert.equal(threadNeed([by.m, by.a]), null); // nothing ready or new: the row keeps its old COMMENTS need
 });

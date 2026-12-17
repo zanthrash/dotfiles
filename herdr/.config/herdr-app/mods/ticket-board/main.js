@@ -163,12 +163,12 @@ export default class TicketBoard extends View {
     const v = this.view();
     const r = keyCommand(e, { mode: this.mode, pending: this.pending, strict: Boolean(this.confirm?.strict) });
     this.pending = r.pending;
-    // Herdr closes the popup on Esc. Keep Esc here while there is something inside to back out of (threads, a confirm, a view, help).
-    if (r.cmd === "close" && (this.focus || this.night || this.confirm || this.help || this.mode !== "normal")) cx.stop_propagation();
+    // ponytail: Herdr closes a popup on Esc before the mod sees it, so h is the back key inside threads. Switch mod.json overlay to "window" if Esc must work.
     if (this.working) return cx.notify();
     if (this.focus && this.mode !== "confirm") { this.threadKey(r.cmd, e, v.rows[this.sel], cx); return cx.notify(); }
-    { const row = v.rows[this.sel], ts = this.threadsOf(row); // Enter drops into the threads when one is ready for you, or when you walked to the review stage
-      if (r.cmd === "enter" && ts && (threadNeed(ts) || this.stage === "review")) { this.focus = { key: row.key, sel: 0, open: Boolean(threadNeed(ts)) }; this.stage = "review"; return cx.notify(); } }
+    if (r.cmd === "threads") { const row = v.rows[this.sel], ts = this.threadsOf(row); // t: into the PR's threads; Enter still goes to the space
+      if (!ts) this.say("No review threads on this row", true); else { this.focus = { key: row.key, sel: 0, open: threadNeed(ts)?.key === "t" }; this.stage = "review"; }
+      return cx.notify(); }
     const cmd = r.cmd;
     if (!cmd) return cx.notify();
     if (this.help && cmd !== "help") { this.help = false; if (cmd === "close") return cx.notify(); }
@@ -693,10 +693,10 @@ export default class TicketBoard extends View {
             ...(sel.why ? [box("WHY THE FIX FAILED", [div().text_size(FONT.body).text_color(tone.bad).child(sel.why)], tone.bad)] : []),
             box("YOUR REPLY" + (s.locked ? "  ·  LOCKED until the fix is ready" : ""), [div().text_size(FONT.body).text_color(s.locked ? t.dim : t.foreground).child(sel.reply ?? "No draft yet: the babysitter has not looked at this thread.")]),
             div().text_size(FONT.sub).text_color(t.dim).child(plan.length ? "y will " + plan.join(", then ") + " (you confirm first)." : sel.state === "needs-fix" ? "Locked: a reply never goes out before its fix." : sel.state === "new" ? "No draft yet." : "Nothing to send."),
-            h_flex().gap(16).child(hint("y", plan.length ? "post reply" : "—")).child(hint("o", "open thread")).child(hint("n", "next")).child(hint("esc h", "back to threads"))]; })() : null;
+            h_flex().gap(16).child(hint("y", plan.length ? "post reply" : "—")).child(hint("o", "open thread")).child(hint("n", "next")).child(hint("h", "back to threads"))]; })() : null;
         return v_flex().flex_none().gap(8).p(14).rounded(10).bg(t.raised).border_1().border_color(f ? t.accent : t.border)
           .child(h_flex().gap(10).items_center().child(lab("REVIEW  ·  " + ts.length + " open thread" + (ts.length === 1 ? "" : "s"))).child(div().flex_1())
-            .child(f ? h_flex().gap(12).when(ts.some((x) => x.state === "new"), (e) => e.child(hint("b", "draft new"))).child(hint("j k", "thread")).child(hint("⏎", f.open ? "list" : "open")).child(hint("esc h", f.open ? "back" : "out")) : hint("⏎", "go in")))
+            .child(f ? h_flex().gap(12).when(ts.some((x) => x.state === "new"), (e) => e.child(hint("b", "draft new"))).child(hint("j k", "thread")).child(hint("⏎", f.open ? "list" : "open")).child(hint("h", f.open ? "back" : "out")) : hint("t", "go in")))
           .children(open ?? ts.map(threadRow)); };
 
       const name = [...new Set([cur.jira, cur.ticket ?? cur.branch].filter(Boolean))].join(" ") || "(no ticket)";
@@ -762,14 +762,14 @@ export default class TicketBoard extends View {
           .child(h_flex().gap(24).flex_wrap()
             .child(v_flex().gap(4).child(hint("j k", "down, up")).child(hint("g g", "first row")).child(hint("G", "last row")).child(hint("ctrl-d u", "half a page")))
             .child(v_flex().gap(4).child(hint("h l", "walk the stages")).child(hint("tab", "next ticket that needs you")).child(hint("H L", "previous, next repo")).child(hint("r", "refresh")).child(hint("q", "close")).child(hint("?", "this help")))
-            .child(v_flex().gap(4).child(hint("enter", "go to space, or start a ready ticket")).child(hint("o", "open the PR")).child(hint("s", "type /submit and send it")).child(hint("a", "answer the agent's card with its recommendation")).child(hint("1-9", "answer with that numbered option")).child(hint("c", "clean up merged worktrees")).child(hint("x", "remove an agent worktree")).child(hint("n", "start the next N tickets"))))
+            .child(v_flex().gap(4).child(hint("enter", "go to space, or start a ready ticket")).child(hint("o", "open the PR")).child(hint("t", "review threads (h back out)")).child(hint("b", "draft replies for new threads")).child(hint("s", "type /submit and send it")).child(hint("a", "answer the agent's card with its recommendation")).child(hint("1-9", "answer with that numbered option")).child(hint("c", "clean up merged worktrees")).child(hint("x", "remove an agent worktree")).child(hint("n", "start the next N tickets"))))
       : null;
 
     const acts = cur ? actionsFor(cur) : [];
     const footer = h_flex().flex_none().gap(COMPACT ? 10 : 18).items_center().flex_wrap().pt(8).border_t_1().border_color(t.border)
       .children(acts.filter((a) => a.id !== "start-next").map((a) => hint(a.key === "enter" ? "⏎" : a.key, a.label)))
       .child(div().flex_1())
-      .when(!COMPACT, (el) => el.child(hint("j k", "ticket")).child(hint("h l", "stage")).child(hint("tab", "next need")).child(hint("d", "nudge")).child(hint("K", "kickoff")).child(hint("m", "morning")).child(hint("?", "more")).child(hint("q", "close")))
+      .when(!COMPACT, (el) => el.child(hint("j k", "ticket")).when(!!this.threadsOf(cur), (el) => el.child(hint("t", "threads"))).child(hint("h l", "stage")).child(hint("tab", "next need")).child(hint("d", "nudge")).child(hint("K", "kickoff")).child(hint("m", "morning")).child(hint("?", "more")).child(hint("q", "close")))
       .when(COMPACT, (el) => el.child(hint("?", "help")));
 
     return v_flex().id("ticket-board").track_focus(this.handle).on_key_down((e, cx) => this.key(e, cx))
