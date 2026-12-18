@@ -43,7 +43,7 @@ Whenever you stop for the user, first write `.ticket/card.json` (`mkdir -p .tick
 
 5. **Gates** (every fix, from /submit step 1): repo checks (tests, build, lint the repo uses); `intent-validator` with the comment or CI failure as the ticket, and `code-reviewer` (in-session subagents); `gate .` when `.ticket/` exists (any BLOCKED stops); `prove .` when the fix touches app code and the repo has a profile. Any fail: `git reset --hard $start` drops only this pass's fix commits (dry: `git restore .`), card, stop.
 
-6. **Ship** (lane A or B, all gates green): one `git push` for all commits. Then for each thread: true miss `reply . <PR> <thread> --commit <its draft's commit>` (reply refuses until that sha is on GitHub, and adds the commit link); stale, question, environmental `reply . <PR> <thread>`. Push fails: post nothing, card. `log-event <ticket> reply <PR> "<note>"` per reply.
+6. **Ship** (lane A or B, all gates green): one `git push` for all commits. Then for each thread: true miss `reply . <PR> <thread> --commit <its draft's commit>` (reply refuses until that sha is on GitHub, and adds the commit link); stale, question, environmental `reply . <PR> <thread>`. Push fails: post nothing, card. A PR description edit (`gh pr edit --body-file`) counts as a reply: only when a reviewer asked for it, same rules (lane C asks first), add lines only, never remove the user's text. `log-event <ticket> reply <PR> "<note>"` per reply.
 
 7. **Report** one card, at most ten lines: one line per thing done (`conflict  rebased  pushed`, `ci  lint  fixed abc1234`, `path:line  true_miss  RAN  fixed abc1234  replied`), then what is waiting on the user.
 
