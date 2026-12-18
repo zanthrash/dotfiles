@@ -233,7 +233,7 @@ export default class TicketBoard extends View {
     const n = row?.pr?.number;
     if (!n || row.pr.state !== "OPEN") return this.say("No open PR on this row", true);
     if (!row.space || !spaces().some((s) => s.id === row.space)) return this.say("Open the space first (Enter), then press b", true);
-    const keys = ["ctrl-u", ..."/babysit", "space", ...String(n), "space", ..."dry", "enter"]; // ponytail: dry until the user says go, then drop "dry"
+    const keys = ["ctrl-u", ..."/babysit", "space", ...String(n), "enter"]; // live loop (user said go 2026-12-18); type "/babysit N dry" by hand for a dry pass
     this.working = true; this.say("Starting the babysitter for #" + n + "…");
     this.task(cx, async (cx) => {
       const tabOf = () => spaces().find((s) => s.id === row.space)?.tabs.find((t) => t.name === "babysit");
