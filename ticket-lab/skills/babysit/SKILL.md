@@ -10,7 +10,7 @@ Run in the PR's own worktree. Tools in `~/dotfiles/ticket-lab/bin`: `drafts`, `r
 
 **Never:** merge, resolve threads, re-request review, push to the default branch, force-push or rebase (conflicts are merged, so a normal push always works), read `~/.circleci/cli.yml`, or message anyone outside the PR.
 
-**dry:** do one pass with every check, commit nothing, push nothing, post nothing. Leave fixes as uncommitted changes and say `git restore .` undoes them. Report what each step *would* do, then stop.
+**dry:** do one pass with every check, commit nothing, push nothing, post nothing. Put each fix's `git diff` in the report, then undo it (`git restore .` plus delete any file you created; the tree was clean at start, so only your changes go). End clean so a live run can start. Report what each step *would* do, then stop.
 
 ## Stop with a card
 
