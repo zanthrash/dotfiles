@@ -63,7 +63,9 @@ def check_result(r):
             raise ValueError("bad " + k)
     if r.get("fix_plan") is not None and not isinstance(r["fix_plan"], str):
         raise ValueError("bad fix_plan")
-    return {"class": r["class"], "reason": r["reason"].strip(), "fix_plan": r.get("fix_plan"), "reply": r["reply"].strip()}
+    if r.get("commit") is not None and not re.fullmatch(r"[0-9a-f]{7,40}", str(r["commit"])):
+        raise ValueError("bad commit")
+    return {"class": r["class"], "reason": r["reason"].strip(), "fix_plan": r.get("fix_plan"), "reply": r["reply"].strip(), "commit": r.get("commit")}
 
 
 def draft_path(number, thread_id):
@@ -139,11 +141,17 @@ def pending(pkts, drafts):
     return [p for p in pkts if not p["resolved"] and not p["answered"] and p["id"] not in have]
 
 
+def ready(pkts, drafts):
+    """Drafted threads still waiting to be posted: open, not answered by you. Each draft as stored (class, reply, commit)."""
+    live = {p["id"] for p in pkts if not p["resolved"] and not p["answered"]}
+    return [d for d in drafts if d.get("thread") in live and d.get("status") != "answered"]
+
+
 def main(argv=None):
     a = argv if argv is not None else sys.argv[1:]
-    if len(a) == 3 and a[0] == "pending":
+    if len(a) == 3 and a[0] in ("pending", "ready"):
         repo, n = a[1], int(a[2])
-        print(json.dumps(pending(fetch_threads(repo, n, pr_author(repo, n)), load_drafts(n)), indent=1))
+        print(json.dumps((pending if a[0] == "pending" else ready)(fetch_threads(repo, n, pr_author(repo, n)), load_drafts(n)), indent=1))
         return 0
     if len(a) == 4 and a[0] == "save":
         repo, n, tid = a[1], int(a[2]), a[3]
@@ -157,7 +165,7 @@ def main(argv=None):
             print("drafts: refused: " + str(e), file=sys.stderr)
             return 1
         return 0
-    print("usage: drafts.py pending <repo> <pr> | save <repo> <pr> <thread id> < result.json", file=sys.stderr)
+    print("usage: drafts.py pending|ready <repo> <pr> | save <repo> <pr> <thread id> < result.json", file=sys.stderr)
     return 2
 
 

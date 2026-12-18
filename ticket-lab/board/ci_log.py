@@ -4,13 +4,28 @@ Usage: ci_log.py <repo path> <pr number> [lines=150]
 """
 import json, os, re, subprocess, sys, urllib.request
 
+NEW = re.compile(r"app\.circleci\.com/workflow/([0-9a-f-]{36})/job/([0-9a-f-]{36})")
 JOB = re.compile(r"app\.circleci\.com/pipelines/(?:gh|github)/([^/]+)/([^/]+)/\d+/workflows/[^/]+/jobs/(\d+)")
 
 
 def parse_job(link):
-    """CircleCI job link -> (org, repo, job number) or None."""
+    """Old-style CircleCI job link -> (org, repo, job number) or None."""
     m = JOB.search(link or "")
     return (m.group(1), m.group(2), int(m.group(3))) if m else None
+
+
+def resolve_job(link, token):
+    """Any CircleCI job link -> (org, repo, job number) or None. New links (/workflow/<id>/job/<id>) need one API call."""
+    if parse_job(link):
+        return parse_job(link)
+    m = NEW.search(link or "")
+    if not m:
+        return None
+    for j in get(f"https://circleci.com/api/v2/workflow/{m.group(1)}/job", token).get("items", []):
+        if j.get("id") == m.group(2) and j.get("job_number") and j.get("project_slug", "").count("/") == 2:
+            _, org, rp = j["project_slug"].split("/")
+            return org, rp, j["job_number"]
+    return None
 
 
 def get(url, token=None):
@@ -33,8 +48,8 @@ def main(argv=None):
     token = os.environ.get("CIRCLECI_TOKEN")
     for c in failed:
         print(f"== {c['name']}  {c['link']}")
-        job = parse_job(c["link"])
-        if not job or not token:
+        job = resolve_job(c["link"], token) if token else None
+        if not job:
             continue
         org, rp, num = job
         build = get(f"https://circleci.com/api/v1.1/project/github/{org}/{rp}/{num}", token)

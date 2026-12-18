@@ -44,6 +44,15 @@ class T(unittest.TestCase):
         mk = lambda tid, **k: {"id": tid, "resolved": False, "answered": False, **k}
         got = D.pending([mk("a"), mk("b", answered=True), mk("c", resolved=True), mk("d")], [{"thread": "d"}])
         self.assertEqual([p["id"] for p in got], ["a"])
+    def test_ready_lists_unposted_drafts_only(self):
+        mk = lambda tid, **k: {"id": tid, "resolved": False, "answered": False, **k}
+        ds = [{"thread": "a"}, {"thread": "b"}, {"thread": "c"}, {"thread": "d", "status": "answered"}]
+        got = D.ready([mk("a"), mk("b", answered=True), mk("c", resolved=True), mk("d")], ds)
+        self.assertEqual([d["thread"] for d in got], ["a"])
+    def test_commit_must_be_a_sha(self):
+        ok = {"class": "true_miss", "reason": "ran it", "reply": "Changed it."}
+        self.assertEqual(D.check_result({**ok, "commit": "abc1234"})["commit"], "abc1234")
+        with self.assertRaises(ValueError): D.check_result({**ok, "commit": "main"})
 
 if __name__ == "__main__":
     unittest.main()
