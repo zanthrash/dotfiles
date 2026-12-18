@@ -561,6 +561,7 @@ export default class TicketBoard extends View {
         .child(h_flex().gap(10).items_center()
           .child(div().w(4).h(loud ? 22 : 14).flex_none().rounded_full().bg(on ? color : t.surface))
           .child(div().min_w(0).truncate().text_size(loud ? FONT.body + 3 : FONT.body).font_semibold().text_color(loud ? t.foreground : t.dim).child(name))
+          .when(r.pr?.state === "OPEN", (el) => el.child(div().flex_none().px(8).h(20).flex().items_center().rounded(10).border_1().border_color(t.accent).text_size(FONT.sub).font_semibold().text_color(t.accent).child("#" + r.pr.number)))
           .child(div().flex_1())
           .when(busy || chk || ask, (el) => el.child(div().flex_none().px(8).h(20).flex().items_center().rounded(10).text_size(FONT.sub).font_semibold()
             .when(ask, (e) => e.border_1().border_color(t.working).text_color(t.working)).when(!ask, (e) => e.bg(t.working).text_color(t.surface)).child(busy ? "SWEEPING UP" : chk ? "CHECKING" : "CLEAN UP? y / n")))
