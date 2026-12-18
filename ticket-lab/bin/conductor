@@ -1,0 +1,4 @@
+#!/bin/sh
+# conductor kickoff [--dry-run] [--cap N] [--json] | summary [--json]. See lib/conductor.mjs. --json is read-only: a preview for the board.
+LIB="$(cd "$(dirname "$0")/.." && pwd)/lib/conductor.mjs"
+exec node -e 'import("file://"+process.argv[1]).then((m)=>{const a=process.argv.slice(2),i=a.indexOf("--cap"),json=a.includes("--json");console.log(a[0]==="summary"?m.morning({json}):m.kickoff({dry:a.includes("--dry-run")||json,capOverride:i<0?null:Number(a[i+1]),json}))})' "$LIB" "$@"

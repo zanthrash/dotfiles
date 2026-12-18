@@ -1,0 +1,3 @@
+#!/bin/sh
+# usage: log-event <TICKET> <rebase|ci_fix|reply> [PR number] [note]
+exec python3 -I "$(cd "$(dirname "$0")/.." && pwd)/board/log_event.py" "$@"

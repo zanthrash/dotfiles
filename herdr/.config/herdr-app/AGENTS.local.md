@@ -20,7 +20,7 @@ mods/nvim-panel, mods/nav-* are also stowed from there). Edit files in `~/dotfil
 ## Coordinator pattern
 
 - Skill: `~/.claude/skills/herdr-coordinator`. One coordinator per task list; never a global one.
-- Templates (stowed from `~/dotfiles/herdr-core`): `implementer`, `implementer-auto`, `reviewer`, `reviewer-codex`,
+- Templates (stowed from `~/dotfiles/herdr-core`): `implementer`, `implementer-auto`, `implementer-opus`, `reviewer`, `reviewer-codex`,
   in `~/.config/herdr-core/templates`. Modes: strict | normal | auto.
 - Observed (2026-12-05): `hc run --bg --outlive-parent --label herdr.space=<id> --label herdr.tab=<id> <template> "task"`
   puts the worker in that space as a pane with the caller as parent and `die_with_parent: false`. Also observed end to end in a trusted folder: task delivery,

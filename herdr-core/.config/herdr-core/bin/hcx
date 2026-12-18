@@ -376,11 +376,14 @@ def _start(a, stack):
         problems.append(f"REFUSED: {n} live workers for coordinator {cid} (max_workers={cap}); wait for one to finish")
         if not a.dry_run:
             raise Fail(problems[-1])
-    template = "implementer-auto" if mode == "auto" else "implementer"
+    if a.opus and mode == "auto":
+        raise Fail("REFUSED: --opus has no auto variant (auto is personal repos only); use --mode normal or strict")
+    template = "implementer-auto" if mode == "auto" else "implementer-opus" if a.opus else "implementer"
     base = cfg.get("base_branch")
     scope = a.scope or "the files this task needs; keep the diff focused"
     conv = ("; Conventions: " + ", ".join(cfg["conventions"])) if cfg["conventions"] else ""
     msg = (f"Coordinator: {cid or '<coordinator>'}. MODE: {mode}. SCOPE: {scope}. GATES: {gates}. "
+           f"COMMITS: authorised on this branch (local commits; never --no-verify). "
            f"TASK: {a.task}. Ticket: none.{conv}")
     worker = f"w-{a.slug}"
     task = {"slug": a.slug, "list": a.list, "repo": repo.main, "branch": a.branch, "base": base, "mode": mode,
@@ -754,6 +757,7 @@ def build_parser():
     s.add_argument("--task", required=True)
     s.add_argument("--scope")
     s.add_argument("--gates")
+    s.add_argument("--opus", action="store_true", help="run the worker on Opus (template implementer-opus); for strict or risky tasks")
     s.set_defaults(fn=cmd_start)
     s = sub.add_parser("review", parents=[common, dry], help="start/message the reviewer, bump the round")
     s.add_argument("slug")

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.zanthrash.ticket-conductor-kickoff</string>
+  <key>ProgramArguments</key><array><string>/Users/zanthrash/dotfiles/ticket-lab/bin/conductor</string><string>kickoff</string></array>
+  <key>EnvironmentVariables</key><dict><key>PATH</key><string>/Users/zanthrash/.qlty/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string></dict>
+  <key>StartCalendarInterval</key><dict><key>Hour</key><integer>18</integer><key>Minute</key><integer>0</integer></dict>
+  <key>StandardOutPath</key><string>/Users/zanthrash/.cache/ticket-lab/conductor-kickoff.log</string>
+  <key>StandardErrorPath</key><string>/Users/zanthrash/.cache/ticket-lab/conductor-kickoff.err</string>
+</dict>
+</plist>

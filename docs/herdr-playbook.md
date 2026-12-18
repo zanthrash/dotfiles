@@ -4,7 +4,7 @@ How to use the Herdr coordinator day to day. This is the "how", not the "why" or
 
 - Analysis, operating model, first-run notes: [herdr-coordinator.md](herdr-coordinator.md)
 - The coordinator's exact procedure (the agent follows this, not you): `~/.claude/skills/herdr-coordinator/SKILL.md`
-- Role templates: `~/.config/herdr-core/templates/` (`implementer`, `implementer-auto`, `reviewer`, `reviewer-codex`)
+- Role templates: `~/.config/herdr-core/templates/` (`implementer`, `implementer-auto`, `implementer-opus`, `reviewer`, `reviewer-codex`)
 - Herdr's own manual: `~/.config/herdr-app/AGENTS.md`, `hc --skill`, `herdr-app --skill`
 
 **Trust level of this playbook.** Tested: two real `normal`-mode runs on `~/dotfiles` (see section 10 for the list of
@@ -30,7 +30,7 @@ and low risk, skip it. If two tasks would edit the same file, serialize them or 
 1. **Pick one task list** (issues, a PRD, beads, a markdown plan) for one repo.
 2. **Pick a mode per task** (section 3).
 3. **Write or collect task specs** (section 4). Ten minutes here saves a review round.
-4. **Start the coordinator** in its own Herdr tab in the main checkout and tell it which list, repo, modes and gates, e.g.
+4. **Start the coordinator** with `coord "<task list, modes, gates>"` (fish function, `fish/.config/fish/functions/coord.fish`; runs `claude --model opus --effort high` for you) in its own Herdr tab in the main checkout and tell it which list, repo, modes and gates, e.g.
    "Use the herdr-coordinator skill. Repo ~/work/api. Tasks: #412, #415. Mode normal for both. Gates: `make test lint typecheck`."
 5. **Check the plan** it shows you (one screen). Fix overlaps now. In `strict` mode nothing starts until you approve.
 6. **Triage while it runs** (section 6): sidebar status, `cmd-]` / `cmd-[` to jump agents. Do not babysit; the coordinator wakes you via its report.
@@ -50,6 +50,23 @@ There is no default for work repos: the coordinator must ask. When unsure, go on
 until you have seen it work on personal ones (it has not been run yet).
 
 Nothing is pushed in `strict` or `normal`. `auto` pushes a **draft** PR only; ready-for-review and merge stay yours.
+
+### Models and permissions
+
+| Role | Model | Permission mode |
+|---|---|---|
+| Coordinator (the planner) | Opus, high effort, set by the `coord` launcher (no template controls it) | your global default |
+| `implementer` | your global default (Sonnet, medium effort) | `acceptEdits`: edits auto-approved, other commands follow the repo allowlist; `hc send/read/get` allowed |
+| `implementer-opus` | Opus, high effort | same as `implementer` |
+| `reviewer` | Opus, high effort | `default`; may write only `.herdr-review/**` and run `hc send` |
+| `implementer-auto` | your global default | `auto` (personal repos only) |
+
+Use `implementer-opus` (`hcx start ... --opus`) for `strict` tasks (auth, billing, migrations, shared libs), unclear specs, or a task that is still on CHANGES after round 2. `--opus` is refused with `--mode auto`.
+Task specs carry `COMMITS: authorised` (added by `hcx start`), which overrides a repo rule like "commit only when asked"; do not send workers through skills that leave work uncommitted (`work-refactor-ticket`), because the reviewer cannot see uncommitted changes.
+Workers and reviewers start with no MCP servers (`--mcp-config ~/.config/herdr-core/mcp-none.json --strict-mcp-config`): faster start, less context. They still have CLIs such as `acli`, `gh` and `hc`. The coordinator (started by `coord`) keeps your normal MCP servers. If a task needs an MCP server, give it to that worker through a different template, not by editing these.
+Workers and reviewers also get a Style rule in their template: ignore global brevity or persona rules and write complete sentences.
+Auto-compaction is on globally (`autoCompactEnabled` in `~/.claude/settings.json`); the work repo's `CLAUDE.md` has a "Compact instructions" block that keeps the task spec. State still lives in the ledger and report files, not in chat.
+Notification hooks (sounds, tuios, tmux, superset) in `~/.claude/settings.json` are skipped when `HC_TERMINAL_ID` or `HERDR_ENV` is set, so they do not run in herdr terminals. peon-ping and the rex hooks are removed.
 
 ## 4. Writing a good task spec
 

@@ -96,5 +96,77 @@ class RealGit(unittest.TestCase):
             self.assertEqual(inflight, {"ticket-10", "ticket-11"})
 
 
+class Jira(unittest.TestCase):
+    """Shapes copied from a real acli run on an epic (status.statusCategory.key, issuelinks inward 'is blocked by')."""
+    ISSUES = [
+        {"key": "EMFTD-146", "fields": {"summary": "rule", "status": {"statusCategory": {"key": "new"}}, "issuelinks": []}},
+        {"key": "EMFTD-122", "fields": {"summary": "wip", "status": {"statusCategory": {"key": "indeterminate"}}}},
+        {"key": "EMFTD-119", "fields": {"summary": "docs", "status": {"statusCategory": {"key": "done"}}}},
+        {"key": "EMFTD-152", "fields": {"summary": "flip", "status": {"statusCategory": {"key": "new"}}, "issuelinks": [
+            {"type": {"name": "Blocks", "inward": "is blocked by"}, "inwardIssue": {"key": "EMFTD-146"}},
+            {"type": {"name": "Blocks", "inward": "is blocked by"}, "inwardIssue": {"key": "EMFTD-119"}},
+            {"type": {"name": "Relates", "inward": "relates to"}, "inwardIssue": {"key": "EMFTD-999"}}]}},
+    ]
+
+    def test_parse_and_classify(self):
+        ts, active = ready.jira_tickets(self.ISSUES)
+        self.assertEqual(active, {"EMFTD-122"})
+        self.assertEqual(ts[3]["blocked_by"], ["EMFTD-146", "EMFTD-119"])   # Relates link ignored
+        rows = ready.classify(ts, merged=set(), inflight=active)
+        st = {r["id"]: r["state"] for r in rows}
+        self.assertEqual((st["EMFTD-119"], st["EMFTD-122"], st["EMFTD-146"], st["EMFTD-152"]), ("done", "in-flight", "ready", "waiting"))
+        rows = ready.classify(ts, merged={"EMFTD-146"}, inflight=active)
+        self.assertEqual({r["id"]: r["state"] for r in rows}["EMFTD-152"], "ready")
+
+    def test_slug(self):
+        self.assertEqual(ready.jira_slug("EMFTD-123", "[layering][move] Move dayjs-locale from shared/ui to platform/i18n"), "EMFTD-123-move-dayjs-locale-from-shared-ui-to")
+        self.assertEqual(ready.jira_slug("EMFTD-1", "[x]"), "EMFTD-1")
+
+    def test_fetch_pages_and_auth(self):
+        calls = []
+        pages = [{"issues": [{"key": "A-1"}], "nextPageToken": "p2", "isLast": False}, {"issues": [{"key": "A-2"}], "isLast": True}]
+        def get(url, user, token):
+            calls.append((url, user, token))
+            return pages[len(calls) - 1]
+        got = ready.fetch_epic("A-9", get=get, cfg=("https://x.atlassian.net", "u", "t"))
+        self.assertEqual([i["key"] for i in got], ["A-1", "A-2"])
+        self.assertIn("parent+%3D+A-9", calls[0][0])
+        self.assertIn("nextPageToken=p2", calls[1][0])
+        with self.assertRaises(SystemExit):
+            ready.fetch_epic("A-9", get=lambda *a: {"issues": [], "isLast": True}, cfg=("u", "u", "t"))   # empty answer is an error
+        with self.assertRaises(SystemExit):
+            ready.fetch_epic("a-9 OR 1=1", get=get, cfg=("u", "u", "t"))   # bad key never reaches JQL
+
+    def test_config_file_and_perms(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "jira.env")
+            open(p, "w").write("export JIRA_URL='https://x.atlassian.net/'\nJIRA_USERNAME=me\nJIRA_API_TOKEN=tok\n")
+            os.chmod(p, 0o644)
+            with self.assertRaises(SystemExit):
+                ready.jira_config(p, environ={})          # group/world readable: refused
+            os.chmod(p, 0o600)
+            self.assertEqual(ready.jira_config(p, environ={}), ("https://x.atlassian.net", "me", "tok"))
+            self.assertEqual(ready.jira_config(p, environ={"JIRA_USERNAME": "other"})[1], "other")   # env wins
+            with self.assertRaises(SystemExit):
+                ready.jira_config(os.path.join(d, "none"), environ={})
+
+    def test_remember_and_forget_epics(self):
+        with tempfile.TemporaryDirectory() as d:
+            subprocess.run(["git", "init", "-q", d], check=True)
+            self.assertEqual(ready.read_epics(d), [])
+            ready.remember_epic(d, "EMFTD-116"); ready.remember_epic(d, "EMFTD-116"); ready.remember_epic(d, "ABC-2")
+            self.assertEqual(ready.read_epics(d), ["EMFTD-116", "ABC-2"])   # no duplicates, order kept
+            self.assertTrue(os.path.isfile(os.path.join(d, ".git", "ticket-lab-epics")))
+            ready.forget_epics(d)
+            self.assertEqual(ready.read_epics(d), [])
+            ready.forget_epics(d)   # forgetting nothing is fine
+
+    def test_branch_key(self):
+        self.assertEqual(ready.jira_ids("EMFTD-123-move-x"), "EMFTD-123")
+        self.assertEqual(ready.jira_ids("zan/EMFTD-123-move-x"), "EMFTD-123")
+        self.assertIsNone(ready.jira_ids("ticket-10-x"))
+        self.assertIsNone(ready.jira_ids("feature/emftd-1"))
+
+
 if __name__ == "__main__":
     unittest.main()

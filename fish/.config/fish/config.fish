@@ -86,8 +86,6 @@ if status is-interactive
     atuin init fish | source
 end
 
-# peon-ping quick controls
-function peon; bash /Users/zanthrash/.claude/hooks/peon-ping/peon.sh $argv; end
 
 # TUIOS: after a reboot, restored panes are fresh shells. Reopen nvim in the "edit" pane (work-layout names it);
 # Claude resumes on its own (tuios resume_agents). Tests/servers stay off. docs/tuios-workflow.md

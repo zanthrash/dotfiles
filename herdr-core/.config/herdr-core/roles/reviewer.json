@@ -1,5 +1,6 @@
 {
   "permissions": {
+    "defaultMode": "default",
     "deny": [
       "NotebookEdit",
       "Bash(hc run:*)",
@@ -12,7 +13,8 @@
       "Bash(git commit:*)"
     ],
     "allow": [
-      "Edit(.herdr-review/**)"
+      "Edit(.herdr-review/**)",
+      "Bash(hc send:*)"
     ]
   }
 }

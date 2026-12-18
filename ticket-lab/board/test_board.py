@@ -1,4 +1,4 @@
-import os, subprocess, sys, tempfile, unittest
+import json, os, subprocess, sys, tempfile, unittest
 sys.path.insert(0, os.path.dirname(__file__))
 import board
 
@@ -87,5 +87,98 @@ class RealGit(unittest.TestCase):
             self.assertEqual(r["jira"], "PROJ-9")
 
 
+class TestGraphqlDetails(unittest.TestCase):
+    def node(self, **o):
+        return {"reviewDecision": "APPROVED", "mergeable": "MERGEABLE", "mergeStateStatus": "CLEAN",
+                "commits": {"nodes": [{"commit": {"statusCheckRollup": {"state": "SUCCESS"}}}]}, "reviewThreads": {"nodes": []}, **o}
+
+    def test_maps_review_checks_and_merge_state(self):
+        d = board.details_from_graphql(self.node())
+        self.assertEqual((d["review"], d["checks"], d["mergeable"], d["mergeState"]), ("APPROVED", "PASSING", "MERGEABLE", "CLEAN"))
+        d = board.details_from_graphql(self.node(commits={"nodes": [{"commit": {"statusCheckRollup": {"state": "FAILURE"}}}]}, reviewDecision=None))
+        self.assertEqual((d["review"], d["checks"]), ("", "FAILING"))
+        self.assertEqual(board.details_from_graphql(self.node(commits={"nodes": []}))["checks"], "NONE")
+
+    def test_threads_split_human_from_bot_and_skip_resolved(self):
+        th = lambda resolved, login, typ="User": {"isResolved": resolved, "comments": {"nodes": [{"author": {"login": login, "__typename": typ}}]}}
+        d = board.details_from_graphql(self.node(reviewThreads={"nodes": [th(False, "dana"), th(False, "lee"), th(True, "sam"), th(False, "unblocked", "Bot"), th(False, "qlty-bot")]}))
+        self.assertEqual(d["threads"], {"human": 2, "bot": 2})
+
+    def test_requested_reviewers_are_people_and_teams(self):
+        n = self.node(reviewRequests={"nodes": [{"requestedReviewer": {"login": "dana"}}, {"requestedReviewer": {"slug": "frontend"}}, {"requestedReviewer": {}}, {"requestedReviewer": None}]})
+        self.assertEqual(board.details_from_graphql(n)["requested"], ["dana", "frontend"])
+
+    def test_deleted_author_counts_as_human(self):
+        t = {"isResolved": False, "comments": {"nodes": [{"author": None}]}}
+        self.assertEqual(board.details_from_graphql(self.node(reviewThreads={"nodes": [t]}))["threads"], {"human": 1, "bot": 0})
+
+
 if __name__ == "__main__":
     unittest.main()
+
+
+class NeedsYouTest(unittest.TestCase):
+    def test_reason_file_wins_unless_pr_merged(self):
+        base = {"dirty": False, "unpushed": 0, "age_days": 1, "ahead": 1, "needs_you": "plan approval"}
+        self.assertEqual(board.stage({**base, "pr": None}), "needs you")
+        self.assertEqual(board.stage({**base, "pr": {"state": "MERGED", "isDraft": False}}), "merged: safe to remove")
+
+
+class CardTest(unittest.TestCase):
+    def _wt(self, files):
+        d = tempfile.mkdtemp()
+        os.makedirs(os.path.join(d, ".ticket"))
+        for name, text in files.items():
+            with open(os.path.join(d, ".ticket", name), "w") as f:
+                f.write(text)
+        return d
+
+    def test_card_is_clipped_and_answer_must_be_alnum(self):
+        d = self._wt({"card.json": '{"type":"decision","title":"pick","recommend":"yes","answer":"yes"}'})
+        self.assertEqual(board.read_card(d)["answer"], "yes")
+        d = self._wt({"card.json": '{"title":"pick","answer":"rm -rf /"}'})
+        c = board.read_card(d)
+        self.assertIsNone(c["answer"])  # never typed into a terminal
+        self.assertEqual(c["type"], "note")
+
+    def test_old_needs_you_line_still_works_and_empty_is_none(self):
+        self.assertEqual(board.read_card(self._wt({"needs-you": "plan approval\n"}))["title"], "plan approval")
+        self.assertIsNone(board.read_card(self._wt({})))
+
+    def test_agent_state_word_sets_stage_when_no_pr(self):
+        self.assertEqual(board.agent_state(self._wt({"state": "Verifying\n"})), "verifying")
+        self.assertIsNone(board.agent_state(self._wt({"state": "bogus"})))
+        base = {"dirty": False, "unpushed": 0, "age_days": 1, "ahead": 1, "pr": None}
+        self.assertEqual(board.stage({**base, "agent_state": "verifying"}), "verifying")
+
+
+class ProofHonestyTest(unittest.TestCase):
+    def _git_wt(self, result=None):
+        d = tempfile.mkdtemp()
+        for a in (["init", "-q"], ["-c", "user.email=a@b", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "x"]):
+            subprocess.run(["git", "-C", d] + a, check=True, capture_output=True)
+        os.makedirs(os.path.join(d, ".ticket", "proof"))
+        if result is not None:
+            with open(os.path.join(d, ".ticket", "proof", "result.json"), "w") as f:
+                json.dump(result, f)
+        return d
+
+    def test_no_result_means_not_ok(self):
+        self.assertEqual(board.proof_ok(self._git_wt()), (False, "no proof run"))
+
+    def test_matching_fingerprint_ok_and_edit_makes_it_stale(self):
+        d = self._git_wt()
+        with open(os.path.join(d, ".ticket", "proof", "result.json"), "w") as f:
+            json.dump({"status": "proven", "fingerprint": board.fingerprint(d)}, f)
+        self.assertEqual(board.proof_ok(d), (True, ""))
+        with open(os.path.join(d, "a.txt"), "w") as f:
+            f.write("x")
+        subprocess.run(["git", "-C", d, "add", "-N", "a.txt"], check=True)
+        self.assertFalse(board.proof_ok(d)[0])
+
+    def test_not_proven_and_card_context(self):
+        d = self._git_wt({"status": "not-proven", "fingerprint": "x"})
+        self.assertEqual(board.proof_ok(d), (False, "proof said not-proven"))
+        with open(os.path.join(d, ".ticket", "card.json"), "w") as f:
+            json.dump({"title": "t", "context": ["a", "b"]}, f)
+        self.assertEqual(board.read_card(d)["context"], ["a", "b"])

@@ -1,0 +1,3 @@
+#!/bin/sh
+# prove: run the real app logged in and drive the touched routes. See lib/prove.mjs.
+exec node "$(dirname "$0")/../lib/prove-cli.mjs" "$@"
